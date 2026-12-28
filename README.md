@@ -73,7 +73,7 @@ Click **Show run history** below the Run group to swap the live log for a table 
 
 Click **Waystones...** in the main window. It crafts a whole stash tab of waystones and sorts the results. While this window is open, F6 and F8 belong to it. F9 always stops.
 
-It counts your currency, reads every stone in the source tab, and checks the inventory for free slots. Nothing is crafted in the inventory: it only carries currency and finished stones. A line at the top of the screen shows the current step. Then it makes one full pass over the tab per currency, from the top-left slot to the bottom-right one:
+It counts your currency and reads every stone in the source tab. A line at the top of the screen shows the current step. Then it makes one full pass over the tab per currency, from the top-left slot to the bottom-right one:
 
 1. Scroll of Wisdom
 2. Orb of Alchemy (normal and magic stones only)
@@ -81,7 +81,7 @@ It counts your currency, reads every stone in the source tab, and checks the inv
 4. Exalted Orb again
 5. Vaal Orb
 
-It does not click stones the game would refuse, such as an exalt on a stone with 6 modifiers. At the end it moves every finished stone to the tab chosen by your sorting rules, in batches through your inventory.
+For each pass it right-clicks the currency in the currency tab, holds Shift, opens the source tab and clicks every stone. It does not click stones the game would refuse, such as an exalt on a stone with 6 modifiers. At the end it moves every finished stone to the tab chosen by your sorting rules, in batches through your inventory.
 
 Setup, once:
 
@@ -94,8 +94,9 @@ Setup, once:
 
 Good to know:
 
-- Keep some inventory slots free. The tool uses them to carry currency and stones. It uses the four currencies above if they are already in your inventory, and never clicks anything else that was there.
-- **Hold Shift** picks up a stack once and then only clicks stones, which is faster. It needs the game to copy item text while an orb is on the cursor, so test it on 3 slots first.
+- Currency comes only from the currency tab. Nothing that is already in your inventory is used or moved.
+- Crafting needs one empty inventory slot, to clear the currency from the cursor. Sorting carries stones through the free slots and skips the taken ones, so more free slots means fewer trips.
+- Do not press Shift during a run: letting go of it can drop the currency from the cursor.
 - Put the stones in without gaps, column by column from the top left. The first empty slot after them ends the reading, so the tab can be partly full. Turn on **Read the whole tab, skip gaps** if your stones have gaps.
 - After a stop, put stones that are still in your inventory back into the source tab and press start again. It does only what is left. If it was stopped while sorting, it remembers how far the stones went and reads past the gaps.
 - It stops on a stone of the wrong tier, a missing currency, a full target tab, a lost window focus, or any result it did not expect.

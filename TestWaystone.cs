@@ -31,7 +31,7 @@ namespace AutoCraft
         public readonly Item[] Inv = new Item[60];
         public readonly Dictionary<string, Item> Bank = new Dictionary<string, Item>();
         public string Open = "source";
-        public string HeldOrb; int heldFrom; bool shift;
+        public string HeldOrb; public bool Shift;
         public readonly List<string> Order = new List<string>();
         public int FullAfter = int.MaxValue, StaleReads, InvReads, LastSlot, StopAtClick = int.MaxValue, Clicks;
         public bool StaleHover;
@@ -64,7 +64,7 @@ namespace AutoCraft
 
         public int SourceReads;
 
-        public void HoldShift(bool down) { shift = down; }
+        public void HoldShift(bool down) { Shift = down; }
 
         public string Read(Point p, ReadMode mode)
         {
@@ -85,6 +85,8 @@ namespace AutoCraft
             now += 50;
             if (++Clicks > StopAtClick) throw new StopRun("F9", false);
             hover = p;
+            // without Shift, a click on a tab would lose the orb
+            if (k == ClickKind.Left && !Shift && (p == Cfg.Source.Tab.P || p == Cfg.Currency.Tab.P)) HeldOrb = null;
             if (p == Cfg.Source.Folder.P && Cfg.Source.Folder.Set) return;
             if (p == Cfg.Source.Tab.P) { Open = "source"; return; }
             if (p == Cfg.Currency.Tab.P) { Open = "currency"; return; }
@@ -92,15 +94,15 @@ namespace AutoCraft
             Item[] box; int idx;
             Item it = At(p, out box, out idx);
             if (k == ClickKind.Right && it == null) { HeldOrb = null; return; } // clears the cursor
-            if (k == ClickKind.Right) { if (it == null || it.Orb == null || box != Inv) throw new Exception("right click on a non-orb"); HeldOrb = it.Orb; heldFrom = idx; return; }
+            if (k == ClickKind.Right) { if (box == Inv || it.Orb == null) throw new Exception("right click on something of the player"); HeldOrb = it.Orb; return; }
             if (k == ClickKind.Left)
             {
                 if (HeldOrb == null) throw new Exception("left click with empty cursor would pick up the item");
                 Use(HeldOrb, it);
                 if (Order.Count == 0 || Order[Order.Count - 1] != HeldOrb + (HeldOrb == Orbs.Exalted ? it.Mods : 0)) Order.Add(HeldOrb + (HeldOrb == Orbs.Exalted ? it.Mods : 0));
-                bool empty = --Inv[heldFrom].Count == 0;
-                if (empty) Inv[heldFrom] = null;
-                if (empty || !shift) HeldOrb = null;
+                bool empty = --Bank[HeldOrb].Count == 0;
+                if (empty) Bank.Remove(HeldOrb);
+                if (empty || !Shift) HeldOrb = null;
                 return;
             }
             if (it == null) return;
@@ -113,13 +115,8 @@ namespace AutoCraft
             }
             int slot = Array.IndexOf(Inv, null);
             if (slot < 0) return;
-            if (Open == "currency")
-            {
-                int n = Math.Min(20, it.Count);
-                Inv[slot] = new Item { Orb = it.Orb, Count = n };
-                it.Count -= n; if (it.Count == 0) Bank.Remove(it.Orb);
-            }
-            else { Inv[slot] = it; box[idx] = null; }
+            if (Open == "currency") throw new Exception("moved currency into the inventory");
+            Inv[slot] = it; box[idx] = null;
         }
 
         void Use(string orb, Item it)
@@ -202,29 +199,28 @@ namespace AutoCraft
             Check(Math.Abs(c.GridFirst.X - 31) <= 1 && Math.Abs(c.GridLast.Y - 778) <= 1, "switching back to quad restores the grid");
 
             // full quad tab, from start to finish, with stale hover answers
-            foreach (int mode in new[] { 0, 1, 2 })
+            foreach (bool stale in new[] { false, true })
             {
-                bool stale = mode > 0;
-                c = Config(24); c.HoldShift = mode == 2;
+                c = Config(24);
                 FakeGame g = Game(c, 576, 2000); g.StaleHover = stale;
-                string own = string.Join("|", g.Inv.Select(x => x != null && x.Orb == null ? x.Text() : "").ToArray());
+                string own = string.Join("|", g.Inv.Select(x => x != null ? x.Text() : "").ToArray());
                 var r = new WaystoneRunner(c, g, delegate { });
                 string end = Try(r, true, true);
-                Check(end == "", "full tab finishes" + (stale ? ", stale hover" : "") + (c.HoldShift ? ", Shift held" : "") + " " + end);
+                Check(end == "", "full tab finishes" + (stale ? ", stale hover" : "") + " " + end);
                 Check(r.Crafted == 576 && r.Sorted == 576 && r.Outcomes.Values.Sum() == 576, "all 576 crafted and sorted: " + r.Totals());
                 Check(g.Tabs["source"].All(x => x == null), "source tab is empty");
                 bool right = true;
                 foreach (string t in c.Targets.Keys) foreach (FakeGame.Item x in g.Tabs[t]) if (x != null && (!x.Corr || c.Route(WaystoneItem.Parse(x.Text())).Target != t)) right = false;
                 Check(right && c.Targets.Keys.Sum(t => g.Tabs[t].Count(x => x != null)) == 576, "every stone is in the right tab");
-                Check(own == string.Join("|", g.Inv.Select(x => x != null && x.Orb == null ? x.Text() : "").ToArray()), "the player's own inventory is untouched");
-                Check(g.HeldOrb == null, "cursor is empty at the end");
+                Check(own == string.Join("|", g.Inv.Select(x => x != null ? x.Text() : "").ToArray()), "the player's own inventory is untouched");
+                Check(g.HeldOrb == null && !g.Shift, "cursor is empty and Shift is up at the end");
                 Check(string.Join(",", g.Order.ToArray()) == "Scroll of Wisdom0,Orb of Alchemy0,Exalted Orb5,Exalted Orb6,Vaal Orb0", "one full pass per currency, in order");
-                if (mode != 1) Console.WriteLine("      simulated clicks: " + g.Clicks);
+                if (!stale) Console.WriteLine("      simulated clicks: " + g.Clicks);
             }
 
             c = Config(12); FakeGame h = Game(c, 144, 2000); h.Bank[Orbs.Vaal].Count = 40;
             string m = Try(new WaystoneRunner(c, h, delegate { }), true, true);
-            Check(m == "Out of currency: Vaal Orb.", "stops when a currency runs out: " + m);
+            Check(m == "Out of currency: Vaal Orb." && !h.Shift && h.Tabs["source"].Count(x => x.Corr) == 40, "stops when a currency runs out: " + m);
 
             c = Config(12); h = Game(c, 144, 2000); h.Tabs["source"][17] = null;
             var so = new WaystoneRunner(c, h, delegate { });
@@ -250,7 +246,7 @@ namespace AutoCraft
             Check(lines.Any(l => l.Contains("127 stone(s) found") && l.Contains("column 6, row 7")) && !lines.Any(l => l.Contains("between stones")), "reports the last stone, and no gaps after it");
 
             // stop halfway through crafting and through sorting, then only press start again
-            foreach (int stop in new[] { 300, 700, 1000, 1150, 1200, 1250, 1300, 1350 })
+            foreach (int stop in new[] { 100, 300, 500, 530, 560, 600, 650, 700, 750 })
             {
                 c = Config(24); h = Game(c, 127, 2000); h.StopAtClick = stop;
                 so = new WaystoneRunner(c, h, delegate { });
@@ -279,7 +275,7 @@ namespace AutoCraft
             so = new WaystoneRunner(c, h, delegate { });
             m = Try(so, true, false);
             Check(m == "" && so.Crafted == 3 && h.Tabs["source"].Count(x => x.Corr) == 3, "a 3-stone test touches 3 stones: " + so.Totals() + m);
-            Check(h.InvReads < 40, "a small test checks only part of the inventory: " + h.InvReads + " reads");
+            Check(h.InvReads == 1, "crafting looks at one inventory slot only: " + h.InvReads + " read(s)");
             Check(h.LastSlot == 2, "the limit ends the reading: last slot read is " + (h.LastSlot + 1));
             so = new WaystoneRunner(c, h, delegate { }); so.OnSortUntil = v => c.SortUntil = v;
             m = Try(so, false, true);
@@ -297,6 +293,10 @@ namespace AutoCraft
                 Check(m == "" && h.LastSlot == 6, (craft ? "craft with corrupted stones" : "sort only with uncrafted stones") + " also ends at the limit " + m);
             }
 
+            c = Config(12); h = Game(c, 144, 2000); for (int i = 0; i < 60; i++) h.Inv[i] = new FakeGame.Item { Id = 90000 + i, Corr = true };
+            m = Try(new WaystoneRunner(c, h, delegate { }), true, false);
+            Check(m.StartsWith("The inventory is full") && !h.Shift, "a full inventory stops with a clear message: " + m);
+
             c = Config(12); h = Game(c, 144, 2000); h.FullAfter = 10;
             m = Try(new WaystoneRunner(c, h, delegate { }), true, true);
             Check(m.Contains("probably full"), "stops when a target tab is full: " + m);
@@ -311,7 +311,7 @@ namespace AutoCraft
 
             c = Config(12); h = Game(c, 144, 2000); h.StopAtClick = 200;
             m = Try(new WaystoneRunner(c, h, delegate { }), true, true);
-            Check(m == "F9" && h.Clicks == 201, "a stop request ends the run at once");
+            Check(m == "F9" && h.Clicks == 201 && h.HeldOrb != null && !h.Shift, "a stop in the middle of a pass ends the run at once and releases Shift");
             h.StopAtClick = int.MaxValue; h.HeldOrb = null;
             m = Try(new WaystoneRunner(c, h, delegate { }), true, true);
             Check(m == "", "a stopped run can be started again " + m);

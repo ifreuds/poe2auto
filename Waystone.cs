@@ -113,8 +113,6 @@ namespace AutoCraft
 
         // one full pass over the tab for each entry, in this order
         public static readonly string[] Passes = { Wisdom, Alchemy, Exalted, Exalted, Vaal };
-
-        public static int StackSize(string orb) { return orb == Wisdom ? 40 : 20; }
     }
 
     public static class CraftRules
@@ -243,7 +241,6 @@ namespace AutoCraft
         public int TabWaitMs { get; set; }
         public int StallTimeoutMs { get; set; }
         public int EmptyWaitMs { get; set; }
-        public bool HoldShift { get; set; }          // pick an orb stack up once, then only click stones
         public int StoneLimit { get; set; }          // 0 = all stones, otherwise only the first ones, for a test
 
         public Pt GridFirst { get; set; }
@@ -383,11 +380,11 @@ namespace AutoCraft
         readonly Action<string> log;
         readonly List<Stone> stones = new List<Stone>();
         readonly Dictionary<string, int> inBank = new Dictionary<string, int>();
-        string held;     // currency on the cursor
-        int heldStack;   // inventory slot it came from
-        // inventory: slots the run may use. Everything else in the inventory is never clicked.
+        string held;     // currency on the cursor, kept there by holding Shift
+        int heldLeft;    // how many of it are left in the currency tab
+        int emptySlot = -1; // an empty inventory slot, used to clear the cursor
+        // Inventory slots that sorting may use. Everything else in the inventory is never moved.
         readonly List<int> free = new List<int>();
-        readonly SortedDictionary<int, StackItem> orbs = new SortedDictionary<int, StackItem>();
         bool limited;    // reading ended at the stone limit, so more stones may follow
         string lastText;
         Point lastPoint;
@@ -407,16 +404,20 @@ namespace AutoCraft
         {
             List<string> missing = cfg.Missing(craft, sort);
             if (missing.Count > 0) throw new StopRun("Set these first: " + string.Join(", ", missing.ToArray()), true);
-            if (craft) CheckCurrencyTab();
-            OpenTab(cfg.Source);
-            ReadAll(craft);
-            ScanInventory();
-            if (craft)
+            try
             {
-                LogNeeds();
-                for (int i = 0; i < Orbs.Passes.Length; i++) Pass(i, Orbs.Passes[i]);
+                if (craft) CheckCurrencyTab();
+                OpenTab(cfg.Source);
+                ReadAll(craft);
+                if (craft)
+                {
+                    LogNeeds();
+                    for (int i = 0; i < Orbs.Passes.Length; i++) Pass(i, Orbs.Passes[i]);
+                    DropOrb();
+                }
+                if (sort) SortAll();
             }
-            if (sort) SortAll();
+            finally { game.HoldShift(false); }
         }
 
         void Progress(string s) { if (OnProgress != null) OnProgress(s); }
@@ -464,22 +465,19 @@ namespace AutoCraft
             }
         }
 
-        void ScanInventory()
+        // Finds free slots for sorting, only as many as the largest batch needs. One look per slot is
+        // enough: later only a slot holding a stone we just moved is clicked, so an item that
+        // was missed here is still safe.
+        void ScanInventory(int enough)
         {
-            // The game fills the first free slots, so a small run does not need the whole inventory.
-            // Slots that are not checked are never used.
-            int enough = stones.Count + Orbs.All.Length;
-            free.Clear(); orbs.Clear();
-            for (int i = 0; i < WaystoneConfig.InvCols * WaystoneConfig.InvRows; i++)
+            free.Clear();
+            int total = WaystoneConfig.InvCols * WaystoneConfig.InvRows;
+            for (int i = 0; i < total && free.Count < enough; i++)
             {
-                if (free.Count >= enough) break;
-                Progress("Looking for free inventory slots (" + (i + 1) + " of 60), nothing is crafted here");
-                string t = Read(cfg.InvSlot(i), ReadMode.Normal);
-                if (t == null) { free.Add(i); continue; }
-                StackItem s = StackItem.Parse(t);
-                if (s != null && Orbs.All.Contains(s.Name)) orbs[i] = s;
+                Progress("Looking for free inventory slots to move stones, " + free.Count + " found");
+                if (Read(cfg.InvSlot(i), ReadMode.Quick) == null) free.Add(i);
             }
-            log("Inventory: " + free.Count + " free slots found, " + orbs.Count + " usable currency stacks.");
+            log("Inventory: " + free.Count + " free slot(s) to move stones with.");
         }
 
         // ---------- crafting ----------
@@ -543,8 +541,7 @@ namespace AutoCraft
                     else if (CraftRules.CanUse(orb, it, cfg)) need++;
                 }
                 int bank; inBank.TryGetValue(orb, out bank);
-                int have = bank + orbs.Values.Where(o => o.Name == orb).Sum(o => o.Count);
-                if (need > 0) log(orb + ": about " + need + " needed, " + have + " available" + (have < need ? " - this will run out" : ""));
+                if (need > 0) log(orb + ": about " + need + " needed, " + bank + " in the currency tab" + (bank < need ? " - this will run out" : ""));
             }
         }
 
@@ -558,7 +555,7 @@ namespace AutoCraft
             {
                 Progress(name + ": " + (i + 1) + " of " + todo.Count);
                 Stone s = todo[i];
-                TakeOrb(orb, todo.Count - i, s);
+                TakeOrb(orb, s);
                 WaystoneItem before = s.Item;
                 s.Item = Apply(orb, s.Slot, before);
                 string bad = CraftRules.Unexpected(orb, before, s.Item);
@@ -569,32 +566,39 @@ namespace AutoCraft
                 int n; Outcomes.TryGetValue(outcome, out n); Outcomes[outcome] = n + 1;
                 if (OnVaal != null) OnVaal(before, s.Item, outcome);
             }
-            DropOrb();
         }
 
-        // Puts the currency on the cursor, fetching more from the currency tab when needed.
-        void TakeOrb(string orb, int stillNeeded, Stone next)
+        // Picks the currency up in the currency tab and brings it to the source tab. Shift stays down,
+        // so it remains on the cursor until another currency is needed or it runs out.
+        void TakeOrb(string orb, Stone next)
         {
             if (held == orb) return;
             DropOrb();
-            int stack = FindOrb(orb);
-            if (stack < 0)
-            {
-                Refill(orb, stillNeeded);
-                stack = FindOrb(orb);
-                if (Read(cfg.GridSlot(next.Slot), ReadMode.Sure) != next.Item.Text)
-                    throw new StopRun("The stone at " + Where(next.Slot) + " looks different after fetching currency. Check the source tab position.", true);
-            }
-            game.Click(cfg.InvSlot(stack), ClickKind.Right);
-            if (cfg.HoldShift) game.HoldShift(true);
-            held = orb; heldStack = stack;
+            Pt pos;
+            if (!cfg.OrbSlots.TryGetValue(orb, out pos) || !pos.Set)
+                throw new StopRun("A stone needs " + orb + ", but its slot in the currency tab is not set.", true);
+            OpenTab(cfg.Currency);
+            StackItem s = StackItem.Parse(Read(pos.P, ReadMode.Sure));
+            if (s == null || s.Count <= 0) throw new StopRun("Out of currency: " + orb + ".", true);
+            if (s.Name != orb) throw new StopRun("The slot saved for " + orb + " holds " + s.Name + ". Set it again.", true);
+            game.Click(pos.P, ClickKind.Right);
+            game.HoldShift(true);
+            held = orb; heldLeft = s.Count;
+            OpenTab(cfg.Source);
+            if (Read(cfg.GridSlot(next.Slot), ReadMode.Sure) != next.Item.Text)
+                throw new StopRun("The stone at " + Where(next.Slot) + " looks different after fetching " + orb + ". It was not clicked. Check the source tab position.", true);
         }
 
-        // A right-click on an empty inventory slot clears an orb from the cursor.
+        // A right-click on an empty inventory slot clears the currency from the cursor.
         void DropOrb()
         {
-            if (cfg.HoldShift) game.HoldShift(false);
-            if (held != null && free.Count > 0) game.Click(cfg.InvSlot(free[0]), ClickKind.Right);
+            game.HoldShift(false);
+            if (held == null) return;
+            // items fill the inventory from the top left, so the last slots are usually empty
+            for (int i = WaystoneConfig.InvCols * WaystoneConfig.InvRows - 1; i >= 0 && emptySlot < 0; i--)
+                if (Read(cfg.InvSlot(i), ReadMode.Normal) == null) emptySlot = i;
+            if (emptySlot < 0) throw new StopRun("The inventory is full. One empty slot is needed to put " + held + " away.", true);
+            game.Click(cfg.InvSlot(emptySlot), ClickKind.Right);
             held = null;
         }
 
@@ -609,63 +613,17 @@ namespace AutoCraft
                 string t = game.Read(p, ReadMode.Sure);
                 lastText = t; lastPoint = p;
                 if (t == null)
-                    throw new StopRun("Could not read the stone at " + Where(slot) + " after using " + orb + ". Check your cursor: it may hold the stone or the orb." +
-                        (cfg.HoldShift ? " If this happens on the first stone, turn off \"Hold Shift\"." : ""), true);
+                    throw new StopRun("Could not read the stone at " + Where(slot) + " after using " + orb + ". Check your cursor: it may hold the stone or the orb.", true);
                 if (t != before.Text)
                 {
                     Used++;
-                    StackItem s = orbs[heldStack];
-                    if (--s.Count <= 0)
-                    {
-                        orbs.Remove(heldStack); free.Add(heldStack); free.Sort();
-                        held = null; // the stack is used up, so the cursor is empty
-                    }
-                    if (!cfg.HoldShift) held = null;
+                    if (--heldLeft <= 0) held = null; // used up, so the cursor is empty
                     return WaystoneItem.Parse(t);
                 }
                 if (game.NowMs - start >= cfg.StallTimeoutMs)
                     throw new StopRun(orb + " did not change the stone at " + Where(slot) + ". You may be out of it, or the game is lagging.", true);
                 game.Pause(10);
             }
-        }
-
-        int FindOrb(string orb)
-        {
-            foreach (KeyValuePair<int, StackItem> k in orbs) if (k.Value.Name == orb) return k.Key;
-            return -1;
-        }
-
-        void Refill(string orb, int needed)
-        {
-            Pt pos;
-            if (!cfg.OrbSlots.TryGetValue(orb, out pos) || !pos.Set)
-                throw new StopRun("A stone needs " + orb + ", but its slot in the currency tab is not set.", true);
-            if (free.Count == 0) throw new StopRun("No free inventory slot to fetch " + orb + ".", true);
-            Progress("Fetching " + orb + "...");
-            OpenTab(cfg.Currency);
-            int moved = 0;
-            int size = Orbs.StackSize(orb);
-            int want = Math.Min((needed + size - 1) / size, free.Count);
-            for (int i = 0; i < want; i++)
-            {
-                StackItem s = StackItem.Parse(Read(pos.P, i == 0 ? ReadMode.Sure : ReadMode.Normal));
-                if (s == null || s.Count <= 0) break;
-                if (s.Name != orb) throw new StopRun("The slot saved for " + orb + " holds " + s.Name + ". Set it again.", true);
-                game.Click(pos.P, ClickKind.Ctrl);
-                game.Pause(150);
-                moved++;
-            }
-            if (moved == 0) throw new StopRun("Out of currency: " + orb + ".", true);
-            OpenTab(cfg.Source);
-            int found = 0;
-            foreach (int i in free.ToList())
-            {
-                StackItem s = StackItem.Parse(Read(cfg.InvSlot(i), ReadMode.Normal));
-                if (s == null || s.Name != orb) continue;
-                orbs[i] = s; free.Remove(i);
-                if (++found == moved) break;
-            }
-            if (found == 0) throw new StopRun(orb + " did not arrive in the inventory.", true);
         }
 
         // ---------- sorting ----------
@@ -675,6 +633,8 @@ namespace AutoCraft
             foreach (Stone s in stones) if (CraftRules.Finished(s.Item, cfg)) s.Rule = cfg.Route(s.Item);
             Left = stones.Count(s => s.Rule == null);
             if (Left < stones.Count) SaveSortUntil(stones[stones.Count - 1].Slot);
+            if (Left < stones.Count)
+                ScanInventory(stones.Where(s => s.Rule != null).GroupBy(s => s.Rule.Target).Max(g => g.Count()));
             foreach (string target in stones.Where(s => s.Rule != null).Select(s => s.Rule.Target).Distinct().ToList())
             {
                 List<Stone> mine = stones.Where(s => s.Rule != null && s.Rule.Target == target).ToList();
@@ -712,25 +672,25 @@ namespace AutoCraft
 
             // Only touch inventory slots that were free and now hold a stone we just moved.
             List<string> expect = batch.Select(s => s.Item.Text).ToList();
-            var held = new List<int>();
+            var arrived = new List<int>();
             foreach (int i in free)
             {
                 string t = Read(cfg.InvSlot(i), ReadMode.Normal);
-                if (t != null && expect.Remove(t)) held.Add(i);
+                if (t != null && expect.Remove(t)) arrived.Add(i);
                 if (expect.Count == 0) break;
             }
             if (expect.Count > 0)
-                throw new StopRun(expect.Count + " stone(s) did not arrive in the inventory. " + held.Count + " stone(s) for " + target + " are in your inventory.", true);
+                throw new StopRun(expect.Count + " stone(s) did not arrive in the inventory. " + arrived.Count + " stone(s) for " + target + " are in your inventory.", true);
 
             OpenTab(cfg.Targets[target]);
-            for (int attempt = 0; attempt < 2 && held.Count > 0; attempt++)
+            for (int attempt = 0; attempt < 2 && arrived.Count > 0; attempt++)
             {
-                foreach (int i in held) { game.Click(cfg.InvSlot(i), kind); game.Pause(cfg.ActionDelayMs); }
+                foreach (int i in arrived) { game.Click(cfg.InvSlot(i), kind); game.Pause(cfg.ActionDelayMs); }
                 game.Pause(150);
-                held = held.Where(i => Read(cfg.InvSlot(i), ReadMode.Normal) != null).ToList();
+                arrived = arrived.Where(i => Read(cfg.InvSlot(i), ReadMode.Quick) != null).ToList();
             }
-            if (held.Count > 0)
-                throw new StopRun(held.Count + " stone(s) did not go into " + target + " and are still in your inventory. The tab is probably full.", true);
+            if (arrived.Count > 0)
+                throw new StopRun(arrived.Count + " stone(s) did not go into " + target + " and are still in your inventory. The tab is probably full.", true);
             OpenTab(cfg.Source);
         }
 

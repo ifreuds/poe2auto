@@ -121,7 +121,9 @@ namespace AutoCraft
             {
                 CheckTarget(p);
                 uint before = Native.GetClipboardSequenceNumber();
-                Inp.SendCombo(copyMods, Inp.VK_C, shiftDown ? Inp.VK_SHIFT : (ushort)0);
+                // With Shift already down, Ctrl alone makes it Ctrl+Shift+C, which copies the same text.
+                if (shiftDown) Inp.SendCombo(new ushort[] { Inp.VK_CONTROL }, Inp.VK_C);
+                else Inp.SendCombo(copyMods, Inp.VK_C);
                 long sent = NowMs, end = sent + wait;
                 while (NowMs < end)
                 {
@@ -260,7 +262,7 @@ namespace AutoCraft
         DataGridView grid;
         NumericUpDown numTier, numSkipVaal, numDelay, numTabWait, numLimit;
         ComboBox cmbSize, cmbDeposit, cmbCopy;
-        CheckBox chkGap, chkHoldShift;
+        CheckBox chkGap;
         Button btnBoth, btnCraft, btnSort, btnStop, btnGrid;
         Label lblStatus;
         TextBox txtLog;
@@ -282,7 +284,7 @@ namespace AutoCraft
 
         void BuildUi()
         {
-            Text = "AutoCraft - waystones, version 6"; // raise with every build that is handed out
+            Text = "AutoCraft - waystones, version 7"; // raise with every build that is handed out
             Font = new Font("Segoe UI", 9f);
             FormBorderStyle = FormBorderStyle.FixedSingle;
             MaximizeBox = false;
@@ -326,8 +328,6 @@ namespace AutoCraft
             g2.Controls.Add(new Label { Text = "0 = always corrupt", Location = new Point(290, 254), AutoSize = true, ForeColor = Color.Gray });
             chkGap = new CheckBox { Text = "Read the whole tab, skip gaps (off = stop at first empty slot)", Location = new Point(13, 278), AutoSize = true };
             g2.Controls.Add(chkGap);
-            chkHoldShift = new CheckBox { Text = "Hold Shift: pick up each orb stack once (faster)", Location = new Point(13, 302), AutoSize = true };
-            g2.Controls.Add(chkHoldShift);
             Controls.Add(g2);
 
             var g3 = new GroupBox { Text = "3) Sorting: the first matching row decides the tab (0 = ignore a limit)", Bounds = new Rectangle(10, 344, 970, 196) };
@@ -525,7 +525,6 @@ namespace AutoCraft
             cmbDeposit.SelectedItem = cfg.DepositClick;
             cmbCopy.SelectedItem = cfg.CopyHotkey;
             chkGap.Checked = cfg.SkipGaps;
-            chkHoldShift.Checked = cfg.HoldShift;
             foreach (SortRule r in cfg.Rules)
                 grid.Rows.Add(r.Enabled, r.Target, r.Tier, r.MinDrop, r.MinEffectiveness, r.MinRarity, r.MinPackSize, r.MinMods, r.NeedAll, r.Corrupted, r.Avoid);
             loading = false;
@@ -555,7 +554,6 @@ namespace AutoCraft
             cfg.DepositClick = (string)cmbDeposit.SelectedItem ?? "Ctrl+Shift";
             cfg.CopyHotkey = (string)cmbCopy.SelectedItem ?? "Ctrl+Shift+C";
             cfg.SkipGaps = chkGap.Checked;
-            cfg.HoldShift = chkHoldShift.Checked;
             cfg.Rules = grid.Rows.Cast<DataGridViewRow>().Where(r => !r.IsNewRow).Select(r => new SortRule
             {
                 Enabled = Bool(r, "On"),
