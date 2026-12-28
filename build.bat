@@ -8,7 +8,7 @@ if not exist "%CSC%" (
     pause
     exit /b 1
 )
-"%CSC%" /nologo /target:winexe /platform:anycpu /out:AutoCraft.exe /r:System.Web.Extensions.dll AutoCraft.cs
+"%CSC%" /nologo /target:winexe /platform:anycpu /out:AutoCraft.exe /r:System.Web.Extensions.dll AutoCraft.cs Waystone.cs WaystoneForm.cs
 if errorlevel 1 (
     echo.
     echo BUILD FAILED

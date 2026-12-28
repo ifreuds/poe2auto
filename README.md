@@ -69,9 +69,40 @@ All hotkeys are global — they work while the game window has focus.
 
 Click **Show run history** below the Run group to swap the live log for a table of every finished run: date, duration, attempts, ms per attempt, result (matched / stopped / error / max) and the matched mod or error. Runs are appended to `history.jsonl` next to the exe, so the table survives restarts. **Clear history** deletes that file after a confirmation.
 
+## Waystones
+
+Click **Waystones...** in the main window. It crafts a whole stash tab of waystones and sorts the results. While this window is open, F6 and F8 belong to it. F9 always stops.
+
+It reads every slot first, then makes one full pass over the tab per currency, from the top-left slot to the bottom-right one:
+
+1. Scroll of Wisdom
+2. Orb of Alchemy (normal and magic stones only)
+3. Exalted Orb
+4. Exalted Orb again
+5. Vaal Orb
+
+It does not click stones the game would refuse, such as an exalt on a stone with 6 modifiers. At the end it moves every finished stone to the tab chosen by your sorting rules, in batches through your inventory.
+
+Setup, once:
+
+1. In game, open the stash and your inventory, and keep the tab list open (pinned), so tab names stay in the same place.
+2. In the **Positions** list, select a row, hover the spot in game and press **F6**. The next row is selected for you. The slot positions start with values for a quad tab inside a folder at 1920x1080.
+3. If a tab is inside a folder, set its folder row too. The tool then clicks the folder first and the tab second.
+4. Edit the **Sorting** rows. The first matching row wins. A stone that matches no row stays where it is.
+5. Test first: set **Only the first slots** to 3 and click **Craft only**. This corrupts 3 stones. Then click **Sort only**. When both work, set it back to 0.
+
+Good to know:
+
+- Keep some inventory slots free. The tool uses them to carry currency and stones. It uses the four currencies above if they are already in your inventory, and never clicks anything else that was there.
+- **Hold Shift** picks up a stack once and then only clicks stones, which is faster. It needs the game to copy item text while an orb is on the cursor, so test it on 3 slots first.
+- It stops on an empty slot, a stone of the wrong tier, a missing currency, a full target tab, a lost window focus, or any result it did not expect.
+- After a stop part-way through sorting, use **Sort only** for the rest.
+- Every Vaal result is added to `waystones.jsonl`, so you can see your real odds over time.
+- If stones do not go into the target tab, change **Move stones with** from `Ctrl+Shift` to `Ctrl`. With `Ctrl`, a stash affinity for waystones can send them to a different tab.
+
 ## Rebuilding from source
 
-Edit `AutoCraft.cs`, then double-click `build.bat`. It compiles with the C# compiler that ships with Windows — no Visual Studio needed.
+Edit the `.cs` files, then double-click `build.bat`. It compiles with the C# compiler that ships with Windows — no Visual Studio needed.
 
 ## Note
 

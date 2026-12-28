@@ -1,5 +1,5 @@
 // Console test for CraftParser — compiled separately, not part of AutoCraft.exe.
-// Build: csc /target:exe /main:AutoCraft.ParserTest /out:ParserTest.exe /r:System.Web.Extensions.dll AutoCraft.cs TestParser.cs
+// Build: csc /target:exe /main:AutoCraft.ParserTest /out:ParserTest.exe /r:System.Web.Extensions.dll AutoCraft.cs Waystone.cs WaystoneForm.cs TestParser.cs
 using System;
 using System.Collections.Generic;
 using System.IO;

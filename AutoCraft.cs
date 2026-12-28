@@ -478,6 +478,7 @@ namespace AutoCraft
         CheckBox chkTopMost, chkShiftHold, chkHumanize;
         TextBox txtSearch, txtLog;
         ListView lvMods, lvHistory;
+        WaystoneForm waystones;
 
         public MainForm()
         {
@@ -667,6 +668,10 @@ namespace AutoCraft
             lblHistorySummary = new Label { Text = "", Location = new Point(258, 570), AutoSize = true, ForeColor = Color.Gray };
             Controls.Add(lblHistorySummary);
 
+            var btnWaystones = new Button { Text = "Waystones...", Bounds = new Rectangle(870, 566, 110, 24) };
+            btnWaystones.Click += delegate { ShowWaystones(); };
+            Controls.Add(btnWaystones);
+
             // log
             txtLog = new TextBox
             {
@@ -697,6 +702,17 @@ namespace AutoCraft
             Controls.Add(lvHistory);
         }
 
+        // The waystone window takes over F6 and F8 while it is open.
+        bool WaystonesOpen { get { return waystones != null && waystones.Visible; } }
+
+        void ShowWaystones()
+        {
+            if (waystones == null) waystones = new WaystoneForm(this, () => running);
+            waystones.TopMost = TopMost;
+            waystones.Show();
+            waystones.Activate();
+        }
+
         void ShowHistory(bool show)
         {
             lvHistory.Visible = show;
@@ -720,10 +736,13 @@ namespace AutoCraft
             {
                 switch (m.WParam.ToInt32())
                 {
-                    case HK_CAP_CURRENCY: CapturePosition(true); break;
-                    case HK_CAP_ITEM: CapturePosition(false); break;
-                    case HK_START: StartRun(); break;
-                    case HK_STOP: RequestStop("F9 hotkey"); break;
+                    case HK_CAP_CURRENCY: if (WaystonesOpen) waystones.CaptureSelected(); else CapturePosition(true); break;
+                    case HK_CAP_ITEM: if (!WaystonesOpen) CapturePosition(false); break;
+                    case HK_START: if (WaystonesOpen) waystones.Start(true, true); else StartRun(); break;
+                    case HK_STOP:
+                        RequestStop("F9 hotkey");
+                        if (waystones != null) waystones.RequestStop();
+                        break;
                 }
             }
             base.WndProc(ref m);
@@ -740,6 +759,7 @@ namespace AutoCraft
             {
                 try { w.Join(2500); } catch { }
             }
+            if (waystones != null) { waystones.StopAndWait(); waystones.SaveConfig(); }
             Inp.ReleaseAllInputs();
             SaveConfig();
             Native.UnregisterHotKey(Handle, HK_CAP_CURRENCY);
@@ -1034,6 +1054,7 @@ namespace AutoCraft
 
         void StartRun()
         {
+            if (waystones != null && waystones.Running) { Log("The waystone run is still active. Stop it first (F9)."); return; }
             if (running) { Log("Already running — press F9 to stop."); return; }
             // no MessageBox on hotkey-reachable failure paths: a modal dialog pumps messages,
             // so repeated F8 presses (often with the game covering the dialog) would stack

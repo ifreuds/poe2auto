@@ -6,6 +6,9 @@
 config.json
 history.jsonl
 autocraft.log
+waystone.json*
+waystones.jsonl
+waystone.log
 
 # Local tool settings
 .claude/settings.local.json

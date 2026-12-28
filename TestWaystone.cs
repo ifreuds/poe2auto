@@ -1,0 +1,266 @@
+// Console test for the waystone crafter, run against a simulated stash. Not part of AutoCraft.exe.
+// Build: csc /target:exe /main:AutoCraft.WaystoneTest /out:WaystoneTest.exe /r:System.Web.Extensions.dll AutoCraft.cs Waystone.cs WaystoneForm.cs TestWaystone.cs
+using System;
+using System.Collections.Generic;
+using System.Drawing;
+using System.Linq;
+using System.Web.Script.Serialization;
+
+namespace AutoCraft
+{
+    // A small stash: tabs, an inventory and a cursor that can hold an orb or an item.
+    public class FakeGame : IGame
+    {
+        public class Item
+        {
+            public string Orb; public int Count;
+            public int Tier = 15; public string Rarity = "Rare"; public bool Unid, Corr; public int Mods = 4, Id, Bonus = 15, Eff;
+            public string Text()
+            {
+                if (Orb != null) return "Item Class: Stackable Currency\r\nRarity: Currency\r\n" + Orb + "\r\n--------\r\nStack Size: " + Count.ToString("N0", System.Globalization.CultureInfo.InvariantCulture) + "/5,000\r\n";
+                string t = "Item Class: Waystones\r\nRarity: " + Rarity + "\r\n" + (Unid ? "" : "Stone " + Id + "\r\n") + "Waystone (Tier " + Tier + ")\r\n--------\r\n";
+                if (Unid) return t + "Item Level: 82\r\n--------\r\nUnidentified\r\n";
+                t += "Monster Effectiveness: +" + Eff + "% (augmented)\r\nWaystone Drop Chance: +" + Mods * Bonus + "% (augmented)\r\n--------\r\n";
+                for (int i = 0; i < Mods; i++) t += "{ " + (i % 2 == 0 ? "Prefix" : "Suffix") + " Modifier \"M" + i + "\" (Tier: 1) }\r\n" + (Id + i) + "% thing " + i + "\r\n";
+                return t + (Corr ? "--------\r\nCorrupted\r\n" : "");
+            }
+        }
+
+        public readonly WaystoneConfig Cfg;
+        public readonly Dictionary<string, Item[]> Tabs = new Dictionary<string, Item[]>();
+        public readonly Item[] Inv = new Item[60];
+        public readonly Dictionary<string, Item> Bank = new Dictionary<string, Item>();
+        public string Open = "source";
+        public string HeldOrb; int heldFrom; bool shift;
+        public readonly List<string> Order = new List<string>();
+        public int FullAfter = int.MaxValue, StaleReads, StopAtClick = int.MaxValue, Clicks;
+        public bool StaleHover;
+        readonly Random rng = new Random(7);
+        Point hover; long now;
+
+        public FakeGame(WaystoneConfig c)
+        {
+            Cfg = c;
+            Tabs["source"] = new Item[c.GridSize * c.GridSize];
+            foreach (string t in c.Targets.Keys) Tabs[t] = new Item[576];
+        }
+
+        Item At(Point p, out Item[] box, out int idx)
+        {
+            for (int i = 0; i < 60; i++) if (Cfg.InvSlot(i) == p) { box = Inv; idx = i; return Inv[i]; }
+            if (Open == "currency")
+            {
+                box = null; idx = -1;
+                foreach (var k in Cfg.OrbSlots) if (k.Value.P == p) return Bank.ContainsKey(k.Key) ? Bank[k.Key] : null;
+                return null;
+            }
+            box = Tabs[Open];
+            for (int i = 0; i < Cfg.GridSize * Cfg.GridSize; i++) if (Cfg.GridSlot(i) == p) { idx = i; return box[i]; }
+            idx = -1; return null;
+        }
+
+        public long NowMs { get { return now; } }
+        public void Pause(int ms) { now += ms; }
+
+        public void HoldShift(bool down) { shift = down; }
+
+        public string Read(Point p, bool sure)
+        {
+            now += 100;
+            Item[] b; int i;
+            Item it;
+            if (StaleHover && p != hover) { it = At(hover, out b, out i); hover = p; if (it != null) { StaleReads++; return it.Text(); } }
+            hover = p;
+            it = At(p, out b, out i);
+            return it == null ? null : it.Text();
+        }
+
+        public void Click(Point p, ClickKind k)
+        {
+            now += 50;
+            if (++Clicks > StopAtClick) throw new StopRun("F9", false);
+            hover = p;
+            if (p == Cfg.Source.Folder.P && Cfg.Source.Folder.Set) return;
+            if (p == Cfg.Source.Tab.P) { Open = "source"; return; }
+            if (p == Cfg.Currency.Tab.P) { Open = "currency"; return; }
+            foreach (var t in Cfg.Targets) if (t.Value.Tab.P == p) { Open = t.Key; return; }
+            Item[] box; int idx;
+            Item it = At(p, out box, out idx);
+            if (k == ClickKind.Right && it == null) { HeldOrb = null; return; } // clears the cursor
+            if (k == ClickKind.Right) { if (it == null || it.Orb == null || box != Inv) throw new Exception("right click on a non-orb"); HeldOrb = it.Orb; heldFrom = idx; return; }
+            if (k == ClickKind.Left)
+            {
+                if (HeldOrb == null) throw new Exception("left click with empty cursor would pick up the item");
+                Use(HeldOrb, it);
+                if (Order.Count == 0 || Order[Order.Count - 1] != HeldOrb + (HeldOrb == Orbs.Exalted ? it.Mods : 0)) Order.Add(HeldOrb + (HeldOrb == Orbs.Exalted ? it.Mods : 0));
+                bool empty = --Inv[heldFrom].Count == 0;
+                if (empty) Inv[heldFrom] = null;
+                if (empty || !shift) HeldOrb = null;
+                return;
+            }
+            if (it == null) return;
+            if (box == Inv)
+            {
+                if (it.Orb != null) throw new Exception("deposited currency");
+                int f = Array.IndexOf(Tabs[Open], null);
+                if (f < 0 || f >= FullAfter) return;
+                Tabs[Open][f] = it; Inv[idx] = null; return;
+            }
+            int slot = Array.IndexOf(Inv, null);
+            if (slot < 0) return;
+            if (Open == "currency")
+            {
+                int n = Math.Min(20, it.Count);
+                Inv[slot] = new Item { Orb = it.Orb, Count = n };
+                it.Count -= n; if (it.Count == 0) Bank.Remove(it.Orb);
+            }
+            else { Inv[slot] = it; box[idx] = null; }
+        }
+
+        void Use(string orb, Item it)
+        {
+            if (it.Corr) throw new Exception("used " + orb + " on a corrupted stone");
+            if (orb == Orbs.Wisdom) { if (!it.Unid) throw new Exception("wisdom on identified"); it.Unid = false; }
+            else if (orb == Orbs.Alchemy) { if (it.Rarity == "Rare") throw new Exception("alchemy on rare"); it.Rarity = "Rare"; it.Mods = 4; }
+            else if (orb == Orbs.Exalted) { if (it.Mods >= 6) throw new Exception("exalt on full"); it.Mods++; }
+            else
+            {
+                it.Corr = true;
+                switch (rng.Next(4)) { case 0: break; case 1: it.Tier += rng.Next(2) * 2 - 1; it.Id += 1000; break; case 2: it.Id += 1000; break; default: it.Mods += rng.Next(5); break; }
+            }
+        }
+    }
+
+    public static class WaystoneTest
+    {
+        static int fails;
+        static void Check(bool ok, string what) { Console.WriteLine((ok ? "PASS  " : "FAIL  ") + what); if (!ok) fails++; }
+
+        const string Unid = "Item Class: Waystones\r\nRarity: Rare\r\nWaystone (Tier 15)\r\n--------\r\nItem Level: 82\r\n--------\r\nUnidentified\r\n--------\r\nCan be used in a Map Device, allowing you to enter a Map. Waystones can only be used once.\r\n";
+        const string Corrupt = "Item Class: Waystones\r\nRarity: Rare\r\nCruel Frontier\r\nWaystone (Tier 15)\r\n--------\r\nMonster Level: 79\r\nRevives Available: 0 (augmented)\r\nItem Rarity: +14% (augmented)\r\nPack Size: +29% (augmented)\r\nMonster Rarity: +18% (augmented)\r\nMonster Effectiveness: +13% (augmented)\r\nWaystone Drop Chance: +85% (augmented)\r\n--------\r\nItem Level: 82\r\n--------\r\n{ Prefix Modifier \"Destructive\" (Tier: 1) }\r\nMonsters have 222(200-240)% increased Critical Hit Chance\r\nMonsters have +24(21-25)% Critical Damage Bonus\r\n{ Prefix Modifier \"Venomous\" (Tier: 1) }\r\nMonsters have 27(27-33)% chance to Poison on Hit\r\n{ Prefix Modifier \"Precise\" (Tier: 1) }\r\nMonsters have 39(30-40)% increased Accuracy Rating\r\n{ Prefix Modifier \"Puncturing\" (Tier: 1) }\r\nMonsters have 15(15-20)% chance to inflict Bleeding on Hit\r\n{ Suffix Modifier \"of Enduring\" (Tier: 1) }\r\nMonsters are Armoured\r\n{ Suffix Modifier \"of Evasion\" (Tier: 1) }\r\nMonsters are Evasive\r\n{ Suffix Modifier \"of the Prism\" (Tier: 1) }\r\n+33(30-34)% Monster Elemental Resistances\r\n--------\r\nCan be used in a Map Device, allowing you to enter a Map. Waystones can only be used once.\r\n--------\r\nCorrupted\r\n";
+
+        static WaystoneConfig Config(int size)
+        {
+            var c = new WaystoneConfig { GridSize = size };
+            c.Rules = WaystoneConfig.DefaultRules();
+            c.Source.Folder = new Pt(750, 128); c.Source.Tab = new Pt(73, 145);
+            c.Currency.Tab = new Pt(750, 104);
+            int y = 0;
+            foreach (string o in Orbs.All) c.OrbSlots[o] = new Pt(700, 500 + 60 * y++);
+            foreach (SortRule r in c.Rules) c.Targets[r.Target] = new TabRef { Tab = new Pt(1000, 100 + 20 * y++) };
+            return c;
+        }
+
+        static FakeGame Game(WaystoneConfig c, int stones, int orbsEach)
+        {
+            var g = new FakeGame(c);
+            for (int i = 0; i < stones; i++) g.Tabs["source"][i] = new FakeGame.Item { Id = i, Unid = i % 5 != 4, Rarity = i % 5 == 4 ? "Normal" : "Rare", Mods = i % 5 == 4 ? 0 : 4, Eff = i % 11 == 0 ? 45 : 0, Bonus = 14 + i % 4 };
+            foreach (string o in Orbs.All) g.Bank[o] = new FakeGame.Item { Orb = o, Count = orbsEach };
+            // things of the player that must never move
+            for (int i = 0; i < 12; i++) g.Inv[i * 4] = new FakeGame.Item { Id = 90000 + i, Corr = true };
+            g.Inv[1] = new FakeGame.Item { Orb = "Greater Exalted Orb", Count = 3 };
+            g.Inv[2] = new FakeGame.Item { Orb = Orbs.Vaal, Count = 5 };
+            return g;
+        }
+
+        static string Try(WaystoneRunner r, bool craft, bool sort)
+        {
+            try { r.Run(craft, sort); return ""; } catch (StopRun s) { return s.Message; }
+        }
+
+        public static int Main()
+        {
+            WaystoneItem u = WaystoneItem.Parse(Unid), k = WaystoneItem.Parse(Corrupt);
+            Check(u.IsWaystone && u.Unidentified && u.Rarity == "Rare" && u.Tier == 15 && u.ModCount == 0, "reads the unidentified stone");
+            Check(k.Corrupted && k.ModCount == 7 && k.Drop == 85 && k.Effectiveness == 13 && k.ItemRarity == 14 && k.PackSize == 29 && k.MonsterRarity == 18, "reads the corrupted 7-mod stone");
+            Check(k.ModLines.Count == 8, "two-line modifier counts once");
+            var c = Config(24);
+            Check(CraftRules.CanUse(Orbs.Wisdom, u, c) && !CraftRules.CanUse(Orbs.Alchemy, u, c) && !Orbs.All.Any(o => CraftRules.CanUse(o, k, c)), "unidentified takes wisdom only first, corrupted takes nothing");
+            var six = new WaystoneItem { IsWaystone = true, Rarity = "Rare", Tier = 15, ModCount = 6, Effectiveness = 45 };
+            Check(CraftRules.CanUse(Orbs.Vaal, six, c) && !CraftRules.CanUse(Orbs.Exalted, six, c) && !CraftRules.Finished(six, c), "good stones are still corrupted by default");
+            c.SkipVaalAtEffectiveness = 40;
+            Check(!CraftRules.CanUse(Orbs.Vaal, six, c) && CraftRules.Finished(six, c), "the skip option works when turned on");
+            c.SkipVaalAtEffectiveness = 0;
+            Check(c.Route(k).Target == "T15 corrupt", "7-mod T15 goes to T15 corrupt");
+            k.ModCount = 8; Check(c.Route(k).Target == "T15 8-mod", "8-mod T15 goes to T15 8-mod");
+            k.Drop = 140; Check(c.Route(k).Target == "T15 bossing", "140% drop goes to T15 bossing");
+            k.Tier = 16; Check(c.Route(k).Target == "T16 sell", "good T16 goes to T16 sell");
+            k.Drop = 100; Check(c.Route(k).Target == "T16", "other T16 goes to T16");
+            Check(!new SortRule { Target = "x", Avoid = "chance to Poison on Hit" }.Matches(k), "a rule can avoid a modifier");
+            Check(!new SortRule { Target = "x", MinDrop = 90, MinMods = 9, NeedAll = true }.Matches(k), "need-all requires every limit");
+            Check(StackItem.Parse("Item Class: Stackable Currency\nRarity: Currency\nExalted Orb\n--------\nStack Size: 1,357/5,000").Count == 1357, "reads a stack of 1,357");
+            Check(c.GridSlot(0) == new Point(31, 175) && c.GridSlot(1).X == 31 && c.GridSlot(575) == new Point(634, 778), "grid runs down columns");
+
+            // full quad tab, from start to finish, with stale hover answers
+            foreach (int mode in new[] { 0, 1, 2 })
+            {
+                bool stale = mode > 0;
+                c = Config(24); c.HoldShift = mode == 2;
+                FakeGame g = Game(c, 576, 2000); g.StaleHover = stale;
+                string own = string.Join("|", g.Inv.Select(x => x != null && x.Orb == null ? x.Text() : "").ToArray());
+                var r = new WaystoneRunner(c, g, delegate { });
+                string end = Try(r, true, true);
+                Check(end == "", "full tab finishes" + (stale ? ", stale hover" : "") + (c.HoldShift ? ", Shift held" : "") + " " + end);
+                Check(r.Crafted == 576 && r.Sorted == 576 && r.Outcomes.Values.Sum() == 576, "all 576 crafted and sorted: " + r.Totals());
+                Check(g.Tabs["source"].All(x => x == null), "source tab is empty");
+                bool right = true;
+                foreach (string t in c.Targets.Keys) foreach (FakeGame.Item x in g.Tabs[t]) if (x != null && (!x.Corr || c.Route(WaystoneItem.Parse(x.Text())).Target != t)) right = false;
+                Check(right && c.Targets.Keys.Sum(t => g.Tabs[t].Count(x => x != null)) == 576, "every stone is in the right tab");
+                Check(own == string.Join("|", g.Inv.Select(x => x != null && x.Orb == null ? x.Text() : "").ToArray()), "the player's own inventory is untouched");
+                Check(g.HeldOrb == null, "cursor is empty at the end");
+                Check(string.Join(",", g.Order.ToArray()) == "Scroll of Wisdom0,Orb of Alchemy0,Exalted Orb5,Exalted Orb6,Vaal Orb0", "one full pass per currency, in order");
+                if (mode != 1) Console.WriteLine("      simulated clicks: " + g.Clicks);
+            }
+
+            c = Config(12); FakeGame h = Game(c, 144, 2000); h.Bank[Orbs.Vaal].Count = 40;
+            string m = Try(new WaystoneRunner(c, h, delegate { }), true, true);
+            Check(m == "Out of currency: Vaal Orb.", "stops when a currency runs out: " + m);
+
+            c = Config(12); h = Game(c, 144, 2000); h.Tabs["source"][17] = null;
+            var gr = new WaystoneRunner(c, h, delegate { });
+            m = Try(gr, true, true);
+            Check(m.StartsWith("Empty slot at column 2, row 6") && gr.Used == 0, "stops at a missing stone before spending: " + m);
+            c.SkipEmptySlots = true; var so = new WaystoneRunner(c, h, delegate { });
+            m = Try(so, true, true);
+            Check(m == "" && so.Crafted == 143 && so.Sorted == 143, "skip empty slots does the rest: " + so.Totals() + m);
+
+            c = Config(12); h = Game(c, 144, 2000); c.SlotLimit = 3;
+            so = new WaystoneRunner(c, h, delegate { });
+            m = Try(so, true, false);
+            Check(m == "" && so.Crafted == 3 && h.Tabs["source"].Count(x => x.Corr) == 3, "a 3-slot test touches 3 stones: " + so.Totals() + m);
+            c.SlotLimit = 0; so = new WaystoneRunner(c, h, delegate { });
+            m = Try(so, false, true);
+            Check(m == "" && so.Sorted == 3 && so.Left == 141, "sort only moves finished stones: " + so.Totals() + m);
+
+            c = Config(12); h = Game(c, 144, 2000); h.FullAfter = 10;
+            m = Try(new WaystoneRunner(c, h, delegate { }), true, true);
+            Check(m.Contains("probably full"), "stops when a target tab is full: " + m);
+
+            c = Config(12); h = Game(c, 144, 2000); h.Tabs["source"][3].Tier = 14; h.Tabs["source"][3].Unid = false;
+            m = Try(new WaystoneRunner(c, h, delegate { }), true, true);
+            Check(m.Contains("is tier 14, not 15"), "stops on a wrong tier: " + m);
+
+            c = Config(12); h = Game(c, 144, 2000); h.Bank[Orbs.Vaal].Orb = "Chaos Orb";
+            m = Try(new WaystoneRunner(c, h, delegate { }), true, true);
+            Check(m.Contains("holds Chaos Orb") && h.HeldOrb == null, "stops on a wrong currency slot before crafting: " + m);
+
+            c = Config(12); h = Game(c, 144, 2000); h.StopAtClick = 200;
+            m = Try(new WaystoneRunner(c, h, delegate { }), true, true);
+            Check(m == "F9" && h.Clicks == 201, "a stop request ends the run at once");
+            h.StopAtClick = int.MaxValue; h.HeldOrb = null;
+            m = Try(new WaystoneRunner(c, h, delegate { }), true, true);
+            Check(m == "", "a stopped run can be started again " + m);
+
+            c = Config(12); c.Targets.Remove("T14");
+            m = Try(new WaystoneRunner(c, new FakeGame(c), delegate { }), true, true);
+            Check(m == "Set these first: tab \"T14\"", "lists missing setup: " + m);
+
+            var ser = new JavaScriptSerializer();
+            WaystoneConfig back = ser.Deserialize<WaystoneConfig>(ser.Serialize(Config(24)));
+            Check(back.Rules.Count == 7 && back.OrbSlots.Count == 4 && back.Targets["T16"].Tab.Set && back.Source.Folder.X == 750, "settings survive saving and loading");
+
+            Console.WriteLine(fails == 0 ? "ALL PASSED" : fails + " FAILED");
+            return fails;
+        }
+    }
+}
