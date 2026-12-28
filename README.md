@@ -77,11 +77,14 @@ It counts your currency and reads every stone in the source tab. A line at the t
 
 1. Scroll of Wisdom
 2. Orb of Alchemy (normal and magic stones only)
-3. Exalted Orb
-4. Exalted Orb again
-5. Vaal Orb
+3. Exalted Orb, twice in a row on each stone (until it has 6 modifiers)
+4. Vaal Orb
 
-For each pass it right-clicks the currency in the currency tab, holds Shift, opens the source tab and clicks every stone. It does not click stones the game would refuse, such as an exalt on a stone with 6 modifiers. At the end it moves every finished stone to the tab chosen by your sorting rules, in batches through your inventory.
+For each pass it right-clicks the currency in the currency tab, holds Shift, opens the source tab and clicks every stone. It does not click stones the game would refuse, such as an exalt on a stone with 6 modifiers.
+
+To save time it waits for the result on every 10th stone only. Every stone is read once right before its Vaal Orb and once after it, so a lost click is noticed and repaired, and an unfinished stone is not corrupted. To wait for every stone, close AutoCraft and set `CheckEvery` to 1 in `waystone.json`.
+
+At the end it moves every finished stone to the tab chosen by your sorting rules, in batches through your inventory.
 
 Setup, once:
 

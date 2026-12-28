@@ -112,7 +112,7 @@ namespace AutoCraft
         public static readonly string[] All = { Wisdom, Alchemy, Exalted, Vaal };
 
         // one full pass over the tab for each entry, in this order
-        public static readonly string[] Passes = { Wisdom, Alchemy, Exalted, Exalted, Vaal };
+        public static readonly string[] Passes = { Wisdom, Alchemy, Exalted, Vaal };
     }
 
     public static class CraftRules
@@ -152,10 +152,31 @@ namespace AutoCraft
             {
                 case Orbs.Wisdom: ok = !after.Unidentified && !after.Corrupted && after.Tier == before.Tier; break;
                 case Orbs.Alchemy: ok = after.Rarity == "Rare" && !after.Corrupted && after.Tier == before.Tier; break;
-                case Orbs.Exalted: ok = after.ModCount == before.ModCount + 1 && !after.Corrupted && after.Tier == before.Tier; break;
+                case Orbs.Exalted: ok = after.Rarity == "Rare" && after.ModCount > before.ModCount && after.ModCount <= MaxMods && !after.Corrupted && after.Tier == before.Tier; break;
                 default: ok = after.Corrupted && Math.Abs(after.Tier - before.Tier) <= 1; break;
             }
             return ok ? null : "before: " + before.Summary() + "; after: " + after.Summary();
+        }
+
+        // How often a currency is used on one stone before moving on.
+        public static int Uses(string orb, WaystoneItem it) { return orb == Orbs.Exalted ? MaxMods - it.ModCount : 1; }
+
+        // What the stone should be after the currency, for stones that are not read right away.
+        public static WaystoneItem Predict(string orb, WaystoneItem it, int uses)
+        {
+            return new WaystoneItem
+            {
+                IsWaystone = true, Rarity = "Rare", Tier = it.Tier, Text = "", Effectiveness = it.Effectiveness,
+                ModCount = orb == Orbs.Alchemy ? 4 : orb == Orbs.Exalted ? it.ModCount + uses : it.ModCount,
+                Corrupted = orb == Orbs.Vaal
+            };
+        }
+
+        // Does the stone look as predicted? A Vaal Orb can change anything else.
+        public static bool AsPredicted(WaystoneItem guess, WaystoneItem real)
+        {
+            if (!real.IsWaystone || real.Unidentified || real.Corrupted != guess.Corrupted) return false;
+            return guess.Corrupted || (real.Rarity == guess.Rarity && real.ModCount == guess.ModCount);
         }
 
         public static string VaalOutcome(WaystoneItem before, WaystoneItem after)
@@ -241,6 +262,7 @@ namespace AutoCraft
         public int TabWaitMs { get; set; }
         public int StallTimeoutMs { get; set; }
         public int EmptyWaitMs { get; set; }
+        public int CheckEvery { get; set; }          // while crafting, wait for the result on every n-th stone; 1 = all
         public int StoneLimit { get; set; }          // 0 = all stones, otherwise only the first ones, for a test
 
         public Pt GridFirst { get; set; }
@@ -263,6 +285,7 @@ namespace AutoCraft
             TabWaitMs = 500;
             StallTimeoutMs = 2500;
             EmptyWaitMs = 250;
+            CheckEvery = 10;
             // measured on a 1920x1080 screenshot; the grid is for a quad tab inside a folder
             GridFirst = new Pt(31, 175);
             GridLast = new Pt(634, 778);
@@ -373,7 +396,12 @@ namespace AutoCraft
 
     public class WaystoneRunner
     {
-        class Stone { public int Slot; public WaystoneItem Item; public SortRule Rule; }
+        class Stone
+        {
+            public int Slot; public WaystoneItem Item; public SortRule Rule;
+            public bool Guess;               // Item is a prediction, the stone was not read since
+            public WaystoneItem BeforeVaal;  // set until the Vaal result was read
+        }
 
         readonly WaystoneConfig cfg;
         readonly IGame game;
@@ -387,6 +415,7 @@ namespace AutoCraft
         bool limited;    // reading ended at the stone limit, so more stones may follow
         string lastText;
         Point lastPoint;
+        int sameStoneGap = 60; // extra ms between two orbs on one stone, grows when the second one gets lost
 
         public int Crafted, Sorted, Left, Used;
         public readonly SortedDictionary<string, int> Outcomes = new SortedDictionary<string, int>();
@@ -411,8 +440,7 @@ namespace AutoCraft
                 if (craft)
                 {
                     LogNeeds();
-                    for (int i = 0; i < Orbs.Passes.Length; i++) Pass(i, Orbs.Passes[i]);
-                    DropOrb();
+                    Craft();
                 }
                 if (sort) SortAll();
             }
@@ -436,6 +464,8 @@ namespace AutoCraft
             string t = game.Read(p, mode);
             for (int i = 0; i < 2 && t != null && t == lastText && p != lastPoint; i++)
             {
+                // unidentified stones all have the same text, so one more look is enough for them
+                if (t.Contains("Unidentified")) { t = game.Read(p, mode); break; }
                 game.Pause(60);
                 t = game.Read(p, mode);
             }
@@ -464,9 +494,8 @@ namespace AutoCraft
             }
         }
 
-        // Finds free slots for sorting, only as many as the largest batch needs. One look per slot is
-        // enough: later only a slot holding a stone we just moved is clicked, so an item that
-        // was missed here is still safe.
+        // Finds free slots for sorting, only as many as the largest batch needs. Full batches use these
+        // slots without reading each one again, so every slot gets a second look here.
         void ScanInventory(int enough)
         {
             free.Clear();
@@ -474,7 +503,7 @@ namespace AutoCraft
             for (int i = 0; i < total && free.Count < enough; i++)
             {
                 Progress("Looking for free inventory slots to move stones, " + free.Count + " found");
-                if (Read(cfg.InvSlot(i), ReadMode.Quick) == null) free.Add(i);
+                if (Read(cfg.InvSlot(i), ReadMode.Normal) == null) free.Add(i);
             }
             log("Inventory: " + free.Count + " free slot(s) to move stones with.");
         }
@@ -494,8 +523,10 @@ namespace AutoCraft
             {
                 if (cfg.StoneLimit > 0 && stones.Count >= cfg.StoneLimit) { limited = true; log("Reading ends here: the limit of " + cfg.StoneLimit + " stone(s) is reached."); break; }
                 Progress("Reading the source tab, slot " + (slot + 1) + " of " + total + ", " + stones.Count + " stone(s) found");
-                // after a full empty column, look at each slot only once to save time
-                string text = Read(cfg.GridSlot(slot), emptyRun >= cfg.GridSize ? ReadMode.Quick : ReadMode.Normal);
+                // Gaps of our own sorting are expected, and so are more empty slots after a full empty
+                // column. Look at those only once to save time.
+                bool quick = slot <= cfg.SortUntil && cfg.SortUntil > 0 || emptyRun >= cfg.GridSize;
+                string text = Read(cfg.GridSlot(slot), quick ? ReadMode.Quick : ReadMode.Normal);
                 bool canEnd = !cfg.SkipGaps && slot > cfg.SortUntil;
                 if (text == null && canEnd)
                 {
@@ -536,7 +567,7 @@ namespace AutoCraft
                     if (it.Corrupted) continue;
                     // unidentified and normal stones are expected to end up with 4 modifiers
                     int mods = it.Unidentified || it.Rarity != "Rare" ? 4 : it.ModCount;
-                    if (orb == Orbs.Exalted) need += Math.Min(2, Math.Max(0, CraftRules.MaxMods - mods));
+                    if (orb == Orbs.Exalted) need += Math.Max(0, CraftRules.MaxMods - mods);
                     else if (CraftRules.CanUse(orb, it, cfg)) need++;
                 }
                 int bank; inBank.TryGetValue(orb, out bank);
@@ -544,27 +575,89 @@ namespace AutoCraft
             }
         }
 
+        // Most stones are only clicked, and read later: right before the Vaal Orb and once after it.
+        // A stone that missed an orb gets it in the next round, where every stone is checked.
+        void Craft()
+        {
+            for (int round = 0; ; round++)
+            {
+                for (int i = 0; i < Orbs.Passes.Length; i++) Pass(i, Orbs.Passes[i], round > 0);
+                DropOrb();
+                List<Stone> unread = stones.Where(s => s.Guess).ToList();
+                long start = game.NowMs;
+                for (int i = 0; i < unread.Count; i++)
+                {
+                    Progress("Reading the results, " + (i + 1) + " of " + unread.Count);
+                    Refresh(unread[i]);
+                }
+                if (unread.Count > 0) log("Results read: " + unread.Count + " stone(s), " + Seconds(start));
+                int open = stones.Count(s => !CraftRules.Finished(s.Item, cfg));
+                if (open == 0) return;
+                if (round == 2) throw new StopRun(open + " stone(s) could not be finished. Press start again to continue with them.", true);
+                log(open + " stone(s) missed a currency. Doing those again, one by one.");
+            }
+        }
+
+        string Seconds(long start) { return ((game.NowMs - start) / 1000.0).ToString("0.0", System.Globalization.CultureInfo.InvariantCulture) + " s"; }
+
         // One currency over the whole tab, slot by slot.
-        void Pass(int index, string orb)
+        void Pass(int index, string orb, bool checkAll)
         {
             string name = "Pass " + (index + 1) + " of " + Orbs.Passes.Length + ", " + orb;
             List<Stone> todo = stones.Where(s => CraftRules.CanUse(orb, s.Item, cfg)).ToList();
-            log(name + ": " + todo.Count + " stone(s)");
+            if (todo.Count == 0) { log(name + ": no stone needs it"); return; }
+            long start = game.NowMs;
+            // what an unidentified stone turns into cannot be predicted
+            int every = checkAll || orb == Orbs.Wisdom ? 1 : Math.Max(1, cfg.CheckEvery);
             for (int i = 0; i < todo.Count; i++)
             {
                 Progress(name + ": " + (i + 1) + " of " + todo.Count);
+                bool check = i < 3 || i % every == 0 || i == todo.Count - 1;
                 Stone s = todo[i];
-                TakeOrb(orb, s);
-                WaystoneItem before = s.Item;
-                s.Item = Apply(orb, s.Slot, before);
-                string bad = CraftRules.Unexpected(orb, before, s.Item);
-                if (bad != null) throw new StopRun(orb + " gave an unexpected result at " + Where(s.Slot) + " (" + bad + ").", true);
-                if (orb != Orbs.Vaal) continue;
-                Crafted++;
-                string outcome = CraftRules.VaalOutcome(before, s.Item);
-                int n; Outcomes.TryGetValue(outcome, out n); Outcomes[outcome] = n + 1;
-                if (OnVaal != null) OnVaal(before, s.Item, outcome);
+                while (CraftRules.CanUse(orb, s.Item, cfg))
+                {
+                    TakeOrb(orb, s);
+                    if (orb == Orbs.Vaal)
+                    {
+                        // corrupting is final, so be sure that nothing is missing
+                        if (s.Guess) Refresh(s);
+                        if (Orbs.All.Any(o => o != orb && CraftRules.CanUse(o, s.Item, cfg))) break;
+                    }
+                    if (!CraftRules.CanUse(orb, s.Item, cfg)) break;
+                    Use(orb, s, Math.Min(heldLeft, CraftRules.Uses(orb, s.Item)), check, false);
+                }
             }
+            log(name + ": " + todo.Count + " stone(s), " + Seconds(start));
+        }
+
+        // Reads a stone that was only predicted so far.
+        void Refresh(Stone s)
+        {
+            Point p = cfg.GridSlot(s.Slot);
+            WaystoneItem it = WaystoneItem.Parse(Read(p, ReadMode.Sure));
+            if (!CraftRules.AsPredicted(s.Item, it))
+            {
+                // a late answer for the slot before, or a lost click: look again before believing it
+                game.Pause(100);
+                lastText = game.Read(p, ReadMode.Sure); lastPoint = p;
+                it = WaystoneItem.Parse(lastText);
+            }
+            if (!it.IsWaystone) throw new StopRun("No waystone at " + Where(s.Slot) + " any more. Check your cursor: it may hold the stone.", true);
+            Known(s, it);
+        }
+
+        // The stone was read, so its real state is known.
+        void Known(Stone s, WaystoneItem it)
+        {
+            WaystoneItem before = s.BeforeVaal;
+            s.Item = it; s.Guess = false; s.BeforeVaal = null;
+            if (before == null || !it.Corrupted) return;
+            string bad = CraftRules.Unexpected(Orbs.Vaal, before, it);
+            if (bad != null) throw new StopRun(Orbs.Vaal + " gave an unexpected result at " + Where(s.Slot) + " (" + bad + ").", true);
+            Crafted++;
+            string outcome = CraftRules.VaalOutcome(before, it);
+            int n; Outcomes.TryGetValue(outcome, out n); Outcomes[outcome] = n + 1;
+            if (OnVaal != null) OnVaal(before, it, outcome);
         }
 
         // Picks the currency up in the currency tab and brings it to the source tab. Shift stays down,
@@ -584,7 +677,8 @@ namespace AutoCraft
             game.HoldShift(true);
             held = orb; heldLeft = s.Count;
             OpenTab(cfg.Source);
-            if (Read(cfg.GridSlot(next.Slot), ReadMode.Sure) != next.Item.Text)
+            if (next.Guess) Refresh(next);
+            else if (Read(cfg.GridSlot(next.Slot), ReadMode.Sure) != next.Item.Text)
                 throw new StopRun("The stone at " + Where(next.Slot) + " looks different after fetching " + orb + ". It was not clicked. Check the source tab position.", true);
         }
 
@@ -597,26 +691,56 @@ namespace AutoCraft
             held = null;
         }
 
-        // One orb, then nothing else is clicked until the stone reads differently.
-        WaystoneItem Apply(string orb, int slot, WaystoneItem before)
+        // Uses the currency on the cursor. Without a check the result is only predicted. With a check,
+        // nothing else is clicked until the stone shows the result.
+        void Use(string orb, Stone s, int uses, bool check, bool again)
         {
-            Point p = cfg.GridSlot(slot);
-            game.Click(p, ClickKind.Left);
+            Point p = cfg.GridSlot(s.Slot);
+            WaystoneItem before = s.Item;
+            for (int i = 0; i < uses; i++)
+            {
+                if (i > 0) game.Pause(sameStoneGap);
+                game.Click(p, ClickKind.Left);
+            }
+            Used += uses;
+            heldLeft -= uses;
+            if (heldLeft <= 0) held = null; // used up, so the cursor is empty
+            if (orb == Orbs.Vaal) s.BeforeVaal = before;
+            if (!check)
+            {
+                s.Item = CraftRules.Predict(orb, before, uses);
+                s.Guess = true;
+                return;
+            }
             long start = game.NowMs;
             while (true)
             {
                 string t = game.Read(p, ReadMode.Sure);
                 lastText = t; lastPoint = p;
                 if (t == null)
-                    throw new StopRun("Could not read the stone at " + Where(slot) + " after using " + orb + ". Check your cursor: it may hold the stone or the orb.", true);
-                if (t != before.Text)
+                    throw new StopRun("Could not read the stone at " + Where(s.Slot) + " after using " + orb + ". Check your cursor: it may hold the stone or the orb.", true);
+                WaystoneItem it = t == before.Text ? before : WaystoneItem.Parse(t);
+                int landed = 0;
+                if (it != before)
                 {
-                    Used++;
-                    if (--heldLeft <= 0) held = null; // used up, so the cursor is empty
-                    return WaystoneItem.Parse(t);
+                    string bad = CraftRules.Unexpected(orb, before, it);
+                    if (bad != null) throw new StopRun(orb + " gave an unexpected result at " + Where(s.Slot) + " (" + bad + ").", true);
+                    landed = orb == Orbs.Exalted ? it.ModCount - before.ModCount : uses;
                 }
-                if (game.NowMs - start >= cfg.StallTimeoutMs)
-                    throw new StopRun(orb + " did not change the stone at " + Where(slot) + ". You may be out of it, or the game is lagging.", true);
+                if (landed >= uses) { Known(s, it); return; }
+                if (game.NowMs - start >= (again ? cfg.StallTimeoutMs : 1000))
+                {
+                    int lost = uses - landed;
+                    if (again)
+                        throw new StopRun(orb + " did not change the stone at " + Where(s.Slot) + ". You may be out of it, or the game is lagging.", true);
+                    // The click got lost. If it still arrives now, the game refuses the extra one.
+                    Used -= lost; heldLeft += lost; held = orb;
+                    if (uses > 1) sameStoneGap = Math.Min(400, sameStoneGap + 60);
+                    log(orb + " was lost at " + Where(s.Slot) + ", trying once more.");
+                    s.Item = it;
+                    Use(orb, s, lost, true, true);
+                    return;
+                }
                 game.Pause(10);
             }
         }
@@ -633,14 +757,22 @@ namespace AutoCraft
             foreach (string target in stones.Where(s => s.Rule != null).Select(s => s.Rule.Target).Distinct().ToList())
             {
                 List<Stone> mine = stones.Where(s => s.Rule != null && s.Rule.Target == target).ToList();
-                for (int i = 0; i < mine.Count; )
+                var texts = new HashSet<string>(mine.Select(s => s.Item.Text));
+                var queue = new List<Stone>(mine);
+                bool first = true;
+                int stuck = 0;
+                while (queue.Count > 0)
                 {
                     if (free.Count == 0) throw new StopRun("No free inventory slot to move stones.", true);
-                    List<Stone> batch = mine.Skip(i).Take(free.Count).ToList();
-                    Progress("Moving " + (i + batch.Count) + " of " + mine.Count + " to " + target);
-                    MoveBatch(batch, target);
-                    i += batch.Count;
-                    Sorted += batch.Count;
+                    List<Stone> batch = queue.Take(free.Count).ToList();
+                    queue.RemoveRange(0, batch.Count);
+                    Progress("Moving stones to " + target + ", " + (mine.Count - queue.Count) + " of " + mine.Count);
+                    List<Stone> stayed = MoveBatch(batch, target, texts, first, queue.Count == 0);
+                    stuck = stayed.Count == batch.Count ? stuck + 1 : 0;
+                    if (stuck == 3) throw new StopRun("The stones for " + target + " do not move into the inventory.", true);
+                    queue.AddRange(stayed);
+                    Sorted += batch.Count - stayed.Count;
+                    first = false;
                 }
                 log(mine.Count + " stone(s) moved to " + target + ".");
             }
@@ -651,42 +783,71 @@ namespace AutoCraft
 
         void SaveSortUntil(int slot) { if (OnSortUntil != null) OnSortUntil(slot); }
 
-        void MoveBatch(List<Stone> batch, string target)
+        // Moves one batch and returns the stones that stayed in the source tab.
+        // texts = all stones of this target. A full batch is checked at its last slots only.
+        // The last batch of a target checks every slot, so nothing can end up in the next target's tab.
+        List<Stone> MoveBatch(List<Stone> batch, string target, HashSet<string> texts, bool first, bool last)
         {
             // With Ctrl+Shift the stones go to the open tab, not to the tab with the waystone affinity.
             ClickKind kind = cfg.DepositClick == "Ctrl" ? ClickKind.Ctrl : ClickKind.CtrlShift;
-            foreach (Stone s in batch)
-            {
-                Point p = cfg.GridSlot(s.Slot);
-                if (Read(p, ReadMode.Sure) != s.Item.Text)
-                    throw new StopRun("The stone at " + Where(s.Slot) + " is not the one read before. Nothing was moved from that slot.", true);
-                game.Click(p, kind);
-                game.Pause(cfg.ActionDelayMs);
-            }
+            if (Read(cfg.GridSlot(batch[0].Slot), ReadMode.Sure) != batch[0].Item.Text)
+                throw new StopRun("The stone at " + Where(batch[0].Slot) + " is not the one read before. Nothing was moved from that slot.", true);
+            foreach (Stone s in batch) { game.Click(cfg.GridSlot(s.Slot), kind); game.Pause(cfg.ActionDelayMs); }
             game.Pause(150);
+            lastText = batch[batch.Count - 1].Item.Text; lastPoint = cfg.GridSlot(batch[batch.Count - 1].Slot);
 
-            // Only touch inventory slots that were free and now hold a stone we just moved.
-            List<string> expect = batch.Select(s => s.Item.Text).ToList();
-            var arrived = new List<int>();
-            foreach (int i in free)
+            // Only slots that were free before are used, and they must hold stones of this target.
+            var stayed = new List<Stone>();
+            List<int> arrived;
+            bool allArrived = false;
+            if (batch.Count == free.Count)
             {
-                string t = Read(cfg.InvSlot(i), ReadMode.Normal);
-                if (t != null && expect.Remove(t)) arrived.Add(i);
-                if (expect.Count == 0) break;
+                // the game fills free slots in order, so the last one is filled only if all are
+                string t = Read(cfg.InvSlot(free[free.Count - 1]), ReadMode.Normal);
+                allArrived = t != null && texts.Contains(t) && Read(cfg.GridSlot(batch[batch.Count - 1].Slot), ReadMode.Quick) == null;
             }
-            if (expect.Count > 0)
-                throw new StopRun(expect.Count + " stone(s) did not arrive in the inventory. " + arrived.Count + " stone(s) for " + target + " are in your inventory.", true);
+            if (allArrived) arrived = free.ToList();
+            else
+            {
+                arrived = new List<int>();
+                List<Stone> missing = batch.ToList();
+                foreach (int i in free)
+                {
+                    string t = Read(cfg.InvSlot(i), ReadMode.Normal);
+                    if (t == null || !texts.Contains(t)) continue;
+                    arrived.Add(i);
+                    int m = missing.FindIndex(s => s.Item.Text == t);
+                    if (m >= 0) missing.RemoveAt(m);
+                    if (missing.Count == 0) break;
+                }
+                foreach (Stone s in missing)
+                {
+                    if (Read(cfg.GridSlot(s.Slot), ReadMode.Normal) != s.Item.Text)
+                        throw new StopRun("The stone from " + Where(s.Slot) + " did not arrive in the inventory. " + arrived.Count + " stone(s) for " + target + " are in your inventory.", true);
+                    stayed.Add(s);
+                }
+            }
 
             OpenTab(cfg.Targets[target]);
-            for (int attempt = 0; attempt < 2 && arrived.Count > 0; attempt++)
+            List<int> check = !last || stayed.Count > 0 ? arrived.Skip(Math.Max(0, arrived.Count - 1)).ToList() : first ? arrived : free.ToList();
+            List<int> click = arrived;
+            for (int attempt = 0; attempt < 3; attempt++)
             {
-                foreach (int i in arrived) { game.Click(cfg.InvSlot(i), kind); game.Pause(cfg.ActionDelayMs); }
+                foreach (int i in click) { game.Click(cfg.InvSlot(i), kind); game.Pause(cfg.ActionDelayMs); }
                 game.Pause(150);
-                arrived = arrived.Where(i => Read(cfg.InvSlot(i), ReadMode.Quick) != null).ToList();
+                click = StillThere(check, texts);
+                if (click.Count == 0) break;
+                if (check.Count < arrived.Count) { check = arrived; click = StillThere(check, texts); }
             }
-            if (arrived.Count > 0)
-                throw new StopRun(arrived.Count + " stone(s) did not go into " + target + " and are still in your inventory. The tab is probably full.", true);
+            if (click.Count > 0)
+                throw new StopRun(click.Count + " stone(s) did not go into " + target + " and are still in your inventory. The tab is probably full.", true);
             OpenTab(cfg.Source);
+            return stayed;
+        }
+
+        List<int> StillThere(List<int> slots, HashSet<string> texts)
+        {
+            return slots.Where(i => { string t = Read(cfg.InvSlot(i), ReadMode.Quick); return t != null && texts.Contains(t); }).ToList();
         }
 
         public string Totals()

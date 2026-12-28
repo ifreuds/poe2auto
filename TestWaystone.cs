@@ -35,6 +35,8 @@ namespace AutoCraft
         public readonly List<string> Order = new List<string>();
         public int FullAfter = int.MaxValue, StaleReads, InvReads, LastSlot, StopAtClick = int.MaxValue, Clicks;
         public bool StaleHover;
+        public int LoseEvery, LoseMovesEvery, SameStoneMs, Uses, Moves, Lost; // clicks that the game ignores
+        Item lastUsed; long lastUse;
         readonly Random rng = new Random(7);
         Point hover; long now;
 
@@ -82,7 +84,7 @@ namespace AutoCraft
 
         public void Click(Point p, ClickKind k)
         {
-            now += 50;
+            now += 90;
             if (++Clicks > StopAtClick) throw new StopRun("F9", false);
             hover = p;
             // without Shift, a click on a tab would lose the orb
@@ -99,14 +101,21 @@ namespace AutoCraft
             if (k == ClickKind.Left)
             {
                 if (HeldOrb == null) throw new Exception("left click with empty cursor would pick up the item");
+                if (it == null) throw new Exception("clicked an empty slot");
+                bool lossy = LoseEvery > 0 || SameStoneMs > 0;
+                bool lost = LoseEvery > 0 && ++Uses % LoseEvery == 0 || it == lastUsed && now - lastUse < SameStoneMs;
+                lastUsed = it; lastUse = now;
+                if (lost) { Lost++; return; }
+                if (lossy && !Accepts(HeldOrb, it)) return; // the game refuses it and keeps the orb
                 Use(HeldOrb, it);
-                if (Order.Count == 0 || Order[Order.Count - 1] != HeldOrb + (HeldOrb == Orbs.Exalted ? it.Mods : 0)) Order.Add(HeldOrb + (HeldOrb == Orbs.Exalted ? it.Mods : 0));
+                if (Order.Count == 0 || Order[Order.Count - 1] != HeldOrb) Order.Add(HeldOrb);
                 bool empty = --Bank[HeldOrb].Count == 0;
                 if (empty) Bank.Remove(HeldOrb);
                 if (empty || !Shift) HeldOrb = null;
                 return;
             }
             if (it == null) return;
+            if (LoseMovesEvery > 0 && ++Moves % LoseMovesEvery == 0) { Lost++; return; }
             if (box == Inv)
             {
                 if (it.Orb != null) throw new Exception("deposited currency");
@@ -120,14 +129,21 @@ namespace AutoCraft
             Inv[slot] = it; box[idx] = null;
         }
 
+        static bool Accepts(string orb, Item it)
+        {
+            if (it.Corr) return false;
+            return orb == Orbs.Wisdom ? it.Unid : orb == Orbs.Alchemy ? it.Rarity != "Rare" : orb == Orbs.Exalted ? it.Rarity == "Rare" && it.Mods < 6 : true;
+        }
+
         void Use(string orb, Item it)
         {
             if (it.Corr) throw new Exception("used " + orb + " on a corrupted stone");
             if (orb == Orbs.Wisdom) { if (!it.Unid) throw new Exception("wisdom on identified"); it.Unid = false; }
             else if (orb == Orbs.Alchemy) { if (it.Rarity == "Rare") throw new Exception("alchemy on rare"); it.Rarity = "Rare"; it.Mods = 4; }
-            else if (orb == Orbs.Exalted) { if (it.Mods >= 6) throw new Exception("exalt on full"); it.Mods++; }
+            else if (orb == Orbs.Exalted) { if (it.Rarity != "Rare") throw new Exception("exalt on " + it.Rarity); if (it.Mods >= 6) throw new Exception("exalt on full"); it.Mods++; }
             else
             {
+                if (it.Unid || it.Mods < 6) throw new Exception("corrupted an unfinished stone");
                 it.Corr = true;
                 switch (rng.Next(4)) { case 0: break; case 1: it.Tier += rng.Next(2) * 2 - 1; it.Id += 1000; break; case 2: it.Id += 1000; break; default: it.Mods += rng.Next(5); break; }
             }
@@ -215,12 +231,32 @@ namespace AutoCraft
                 Check(right && c.Targets.Keys.Sum(t => g.Tabs[t].Count(x => x != null)) == 576, "every stone is in the right tab");
                 Check(own == string.Join("|", g.Inv.Select(x => x != null ? x.Text() : "").ToArray()), "the player's own inventory is untouched");
                 Check(g.HeldOrb == null && !g.Shift, "cursor is empty and Shift is up at the end");
-                Check(string.Join(",", g.Order.ToArray()) == "Scroll of Wisdom0,Orb of Alchemy0,Exalted Orb5,Exalted Orb6,Vaal Orb0", "one full pass per currency, in order");
+                Check(string.Join(",", g.Order.ToArray()) == "Scroll of Wisdom,Orb of Alchemy,Exalted Orb,Vaal Orb", "one full pass per currency, in order");
                 if (!stale) Console.WriteLine("      simulated clicks: " + g.Clicks);
             }
 
-            c = Config(12); FakeGame h = Game(c, 144, 2000); h.Bank[Orbs.Vaal].Count = 40;
+            // the game loses clicks: every stone must still end up complete and in the right tab
+            foreach (int lose in new[] { 0, 7, 13, 50 })
+            {
+                c = Config(24);
+                FakeGame g = Game(c, 300, 2000); g.LoseEvery = lose; g.LoseMovesEvery = lose; g.SameStoneMs = lose == 0 ? 280 : 0; g.StaleHover = lose == 13;
+                string own = string.Join("|", g.Inv.Select(x => x != null ? x.Text() : "").ToArray());
+                var r = new WaystoneRunner(c, g, delegate { });
+                string end = Try(r, true, true);
+                bool right = true;
+                foreach (string t in c.Targets.Keys) foreach (FakeGame.Item x in g.Tabs[t]) if (x != null && (!x.Corr || c.Route(WaystoneItem.Parse(x.Text())).Target != t)) right = false;
+                // two lost moves in a row can leave a finished stone behind, but never in a wrong tab
+                int stay = g.Tabs["source"].Count(x => x != null && x.Corr);
+                Check(end == "" && right && stay <= 1 && c.Targets.Keys.Sum(t => g.Tabs[t].Count(x => x != null)) + stay == 300 && r.Crafted == 300 && r.Outcomes.Values.Sum() == 300
+                    && own == string.Join("|", g.Inv.Select(x => x != null ? x.Text() : "").ToArray()), "lost clicks are repaired (" + g.Lost + " lost, " + stay + " stone(s) left behind): " + r.Totals() + end);
+            }
+
+            c = Config(12); FakeGame h = Game(c, 144, 2000); h.Bank[Orbs.Exalted].Count = 41;
             string m = Try(new WaystoneRunner(c, h, delegate { }), true, true);
+            Check(m == "Out of currency: Exalted Orb." && !h.Tabs["source"].Any(x => x.Corr) && !h.Bank.ContainsKey(Orbs.Exalted), "stops between two exalts on one stone, before any Vaal: " + m);
+
+            c = Config(12); h = Game(c, 144, 2000); h.Bank[Orbs.Vaal].Count = 40;
+            m = Try(new WaystoneRunner(c, h, delegate { }), true, true);
             Check(m == "Out of currency: Vaal Orb." && !h.Shift && h.Tabs["source"].Count(x => x.Corr) == 40, "stops when a currency runs out: " + m);
 
             c = Config(12); h = Game(c, 144, 2000); h.Tabs["source"][17] = null;

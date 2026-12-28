@@ -80,7 +80,7 @@ namespace AutoCraft
             if (WindowAt(p) != gameWindow) throw new StopRun("Another window covers the position " + p.X + ", " + p.Y + ".", true);
         }
 
-        int slowest = 200; // ms the game recently needed to answer a copy
+        int slowest = 50;  // ms the game recently needed to answer a copy
         bool shiftDown;
         public void HoldShift(bool down)
         {
@@ -284,7 +284,7 @@ namespace AutoCraft
 
         void BuildUi()
         {
-            Text = "AutoCraft - waystones, version 8"; // raise with every build that is handed out
+            Text = "AutoCraft - waystones, version 9"; // raise with every build that is handed out
             Font = new Font("Segoe UI", 9f);
             FormBorderStyle = FormBorderStyle.FixedSingle;
             MaximizeBox = false;
