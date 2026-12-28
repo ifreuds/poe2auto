@@ -314,6 +314,20 @@ namespace AutoCraft
 
         public int SlotCount { get { int all = GridSize * GridSize; return SlotLimit > 0 ? Math.Min(SlotLimit, all) : all; } }
 
+        // Both tab types fill the same area, so the outer edge stays and the slot centers move.
+        public void ChangeGridSize(int size)
+        {
+            if (size == GridSize) return;
+            if (GridFirst.Set && GridLast.Set)
+            {
+                double px = (GridLast.X - GridFirst.X) / (double)(GridSize - 1), py = (GridLast.Y - GridFirst.Y) / (double)(GridSize - 1);
+                double dx = (px * GridSize / size - px) / 2, dy = (py * GridSize / size - py) / 2;
+                GridFirst = new Pt((int)Math.Round(GridFirst.X + dx), (int)Math.Round(GridFirst.Y + dy));
+                GridLast = new Pt((int)Math.Round(GridLast.X - dx), (int)Math.Round(GridLast.Y - dy));
+            }
+            GridSize = size;
+        }
+
         // What is still missing before a run can start.
         public List<string> Missing(bool craft, bool sort)
         {

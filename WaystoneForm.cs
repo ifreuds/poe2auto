@@ -135,6 +135,58 @@ namespace AutoCraft
         }
     }
 
+    // Draws the saved slots over the game, so a wrong grid is visible before a run. Clicks pass through.
+    public class GridOverlay : Form
+    {
+        readonly Func<WaystoneConfig> cfg;
+
+        public GridOverlay(Func<WaystoneConfig> cfg)
+        {
+            this.cfg = cfg;
+            FormBorderStyle = FormBorderStyle.None;
+            StartPosition = FormStartPosition.Manual;
+            Bounds = SystemInformation.VirtualScreen;
+            ShowInTaskbar = false;
+            TopMost = true;
+            DoubleBuffered = true;
+            BackColor = Color.Magenta;
+            TransparencyKey = Color.Magenta;
+        }
+
+        protected override bool ShowWithoutActivation { get { return true; } }
+
+        protected override CreateParams CreateParams
+        {
+            get
+            {
+                CreateParams p = base.CreateParams;
+                p.ExStyle |= 0x20 | 0x80 | 0x80000 | 0x08000000; // transparent, tool window, layered, no activate
+                return p;
+            }
+        }
+
+        protected override void OnPaint(PaintEventArgs e)
+        {
+            WaystoneConfig c = cfg();
+            if (c.GridFirst.Set && c.GridLast.Set) Draw(e.Graphics, Color.Lime, c.GridFirst, c.GridLast, c.GridSize, c.GridSize, c.GridSlot);
+            if (c.InvFirst.Set && c.InvLast.Set) Draw(e.Graphics, Color.Cyan, c.InvFirst, c.InvLast, WaystoneConfig.InvCols, WaystoneConfig.InvRows, c.InvSlot);
+        }
+
+        void Draw(Graphics g, Color color, Pt a, Pt b, int cols, int rows, Func<int, Point> slot)
+        {
+            int w = Math.Max(4, Math.Abs(b.X - a.X) / (cols - 1) - 3), h = Math.Max(4, Math.Abs(b.Y - a.Y) / (rows - 1) - 3);
+            using (var pen = new Pen(color))
+            using (var brush = new SolidBrush(color))
+                for (int i = 0; i < cols * rows; i++)
+                {
+                    Point p = slot(i);
+                    int x = p.X - Left, y = p.Y - Top;
+                    g.DrawRectangle(pen, x - w / 2, y - h / 2, w, h);
+                    g.FillRectangle(brush, x - 1, y - 1, 3, 3);
+                }
+        }
+    }
+
     // one line in waystones.jsonl per Vaal Orb, to learn the real corruption odds
     public class VaalRecord
     {
@@ -162,12 +214,13 @@ namespace AutoCraft
         Thread worker;
         volatile bool stopFlag, running;
 
+        GridOverlay overlay;
         ListView lvSpots;
         DataGridView grid;
         NumericUpDown numTier, numSkipVaal, numDelay, numTabWait, numLimit;
         ComboBox cmbSize, cmbDeposit, cmbCopy;
         CheckBox chkSkipEmpty, chkHoldShift;
-        Button btnBoth, btnCraft, btnSort, btnStop;
+        Button btnBoth, btnCraft, btnSort, btnStop, btnGrid;
         Label lblStatus;
         TextBox txtLog;
 
@@ -204,14 +257,18 @@ namespace AutoCraft
             var btnClear = new Button { Text = "Clear selected", Bounds = new Rectangle(10, 294, 110, 26) };
             btnClear.Click += delegate { SetSelected(new Pt()); };
             g1.Controls.Add(btnClear);
-            g1.Controls.Add(new Label { Text = "Set a folder only when the tab is inside one.", Location = new Point(130, 299), AutoSize = true, ForeColor = Color.Gray });
+            btnGrid = new Button { Text = "Show grid", Bounds = new Rectangle(126, 294, 90, 26) };
+            btnGrid.Click += delegate { ShowGrid(overlay == null); };
+            g1.Controls.Add(btnGrid);
+            g1.Controls.Add(new Label { Text = "Folder: only if the tab is inside one.", Location = new Point(224, 299), AutoSize = true, ForeColor = Color.Gray });
             Controls.Add(g1);
 
             var g2 = new GroupBox { Text = "2) Options", Bounds = new Rectangle(490, 8, 490, 330) };
             g2.Controls.Add(Lbl("Stone tier to craft:", 10, 30));
             numTier = Num(200, 26, 1, 16, 15); g2.Controls.Add(numTier);
             g2.Controls.Add(Lbl("Source tab size:", 10, 62));
-            cmbSize = Combo(200, 58, "Quad (24 x 24)", "Normal (12 x 12)"); g2.Controls.Add(cmbSize);
+            cmbSize = Combo(200, 58, "Quad (24 x 24)", "Normal (12 x 12)");
+            cmbSize.SelectedIndexChanged += delegate { if (!loading) { PullUi(); FillSpots(); } }; g2.Controls.Add(cmbSize);
             g2.Controls.Add(Lbl("Move stones with:", 10, 94));
             cmbDeposit = Combo(200, 90, "Ctrl+Shift", "Ctrl"); g2.Controls.Add(cmbDeposit);
             g2.Controls.Add(Lbl("Copy hotkey:", 10, 126));
@@ -367,6 +424,15 @@ namespace AutoCraft
             }
             lvSpots.EndUpdate();
             if (lvSpots.Items.Count > 0) Select(Math.Min(sel, lvSpots.Items.Count - 1));
+            if (overlay != null) overlay.Invalidate();
+        }
+
+        void ShowGrid(bool show)
+        {
+            if (show == (overlay != null)) return;
+            if (show) { overlay = new GridOverlay(() => cfg); overlay.Show(); }
+            else { overlay.Close(); overlay = null; }
+            btnGrid.Text = show ? "Hide grid" : "Show grid";
         }
 
         void Select(int i)
@@ -444,7 +510,7 @@ namespace AutoCraft
             cfg.ActionDelayMs = (int)numDelay.Value;
             cfg.TabWaitMs = (int)numTabWait.Value;
             cfg.SlotLimit = (int)numLimit.Value;
-            cfg.GridSize = cmbSize.SelectedIndex == 1 ? 12 : 24;
+            cfg.ChangeGridSize(cmbSize.SelectedIndex == 1 ? 12 : 24);
             cfg.DepositClick = (string)cmbDeposit.SelectedItem ?? "Ctrl+Shift";
             cfg.CopyHotkey = (string)cmbCopy.SelectedItem ?? "Ctrl+Shift+C";
             cfg.SkipEmptySlots = chkSkipEmpty.Checked;
@@ -471,6 +537,7 @@ namespace AutoCraft
         protected override void OnFormClosing(FormClosingEventArgs e)
         {
             RequestStop();
+            ShowGrid(false);
             SaveConfig();
             if (e.CloseReason == CloseReason.UserClosing) { e.Cancel = true; Hide(); }
             base.OnFormClosing(e);
@@ -503,6 +570,7 @@ namespace AutoCraft
             }
             // the worker gets its own copy, so edits during a run cannot affect it
             WaystoneConfig run = ser.Deserialize<WaystoneConfig>(ser.Serialize(cfg));
+            ShowGrid(false);
             stopFlag = false;
             running = true;
             Buttons(false);

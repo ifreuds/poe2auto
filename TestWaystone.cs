@@ -191,6 +191,11 @@ namespace AutoCraft
             Check(StackItem.Parse("Item Class: Stackable Currency\nRarity: Currency\nExalted Orb\n--------\nStack Size: 1,357/5,000").Count == 1357, "reads a stack of 1,357");
             Check(c.GridSlot(0) == new Point(31, 175) && c.GridSlot(1).X == 31 && c.GridSlot(575) == new Point(634, 778), "grid runs down columns");
 
+            c.ChangeGridSize(12);
+            Check(c.GridSlot(0) == new Point(44, 188) && c.GridSlot(143) == new Point(621, 765), "normal tab grid fills the same area: " + c.GridSlot(0) + c.GridSlot(143));
+            c.ChangeGridSize(24);
+            Check(Math.Abs(c.GridFirst.X - 31) <= 1 && Math.Abs(c.GridLast.Y - 778) <= 1, "switching back to quad restores the grid");
+
             // full quad tab, from start to finish, with stale hover answers
             foreach (int mode in new[] { 0, 1, 2 })
             {

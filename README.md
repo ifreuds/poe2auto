@@ -88,8 +88,9 @@ Setup, once:
 1. In game, open the stash and your inventory, and keep the tab list open (pinned), so tab names stay in the same place.
 2. In the **Positions** list, select a row, hover the spot in game and press **F6**. The next row is selected for you. The slot positions start with values for a quad tab inside a folder at 1920x1080.
 3. If a tab is inside a folder, set its folder row too. The tool then clicks the folder first and the tab second.
-4. Edit the **Sorting** rows. The first matching row wins. A stone that matches no row stays where it is.
-5. Test first: set **Only the first slots** to 3 and click **Craft only**. This corrupts 3 stones. Then click **Sort only**. When both work, set it back to 0.
+4. Choose the tab type: quad (24x24) or normal (12x12). For another resolution, capture the first and last slot of the stash grid and of the inventory (always 5 rows by 12 columns). Click **Show grid** to draw the slots over the game. Every box should sit on a slot.
+5. Edit the **Sorting** rows. The first matching row wins. A stone that matches no row stays where it is.
+6. Test first: set **Only the first slots** to 3 and click **Craft only**. This corrupts 3 stones. Then click **Sort only**. When both work, set it back to 0.
 
 Good to know:
 
