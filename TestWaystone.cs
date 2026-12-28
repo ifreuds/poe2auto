@@ -36,7 +36,8 @@ namespace AutoCraft
         public int FullAfter = int.MaxValue, StaleReads, InvReads, LastSlot, StopAtClick = int.MaxValue, Clicks;
         public bool StaleHover;
         public int LoseEvery, LoseMovesEvery, SameStoneMs, Uses, Moves, Lost; // clicks that the game ignores
-        Item lastUsed; long lastUse;
+        Item lastUsed; long lastUse = -9999;
+        public Item OnCursor; public bool Closing; public int MoveMs; // Closing: item clicks are allowed
         readonly Random rng = new Random(7);
         Point hover; long now;
 
@@ -100,7 +101,15 @@ namespace AutoCraft
             if (k == ClickKind.Right) { if (box == Inv || it.Orb == null) throw new Exception("right click on something of the player"); if (HeldOrb != null) throw new Exception("picked up " + it.Orb + " with " + HeldOrb + " still on the cursor"); HeldOrb = it.Orb; return; }
             if (k == ClickKind.Left)
             {
-                if (HeldOrb == null) throw new Exception("left click with empty cursor would pick up the item");
+                if (HeldOrb == null)
+                {
+                    // moving an item: pick up, put down or swap, only when sorting is done
+                    if (!Closing || Open != "source" || box == Inv) throw new Exception("left click with empty cursor would pick up the item");
+                    if (LoseMovesEvery > 0 && ++Moves % LoseMovesEvery == 0 || now - lastUse < MoveMs) { Lost++; return; }
+                    lastUse = now;
+                    box[idx] = OnCursor; OnCursor = it;
+                    return;
+                }
                 if (it == null) throw new Exception("clicked an empty slot");
                 bool lossy = LoseEvery > 0 || SameStoneMs > 0;
                 bool lost = LoseEvery > 0 && ++Uses % LoseEvery == 0 || it == lastUsed && now - lastUse < SameStoneMs;
@@ -281,6 +290,34 @@ namespace AutoCraft
             m = Try(so, true, true);
             Check(m == "" && so.Crafted == 127 && so.Sorted == 127, "finds a partly filled tab: " + so.Totals() + m);
             Check(lines.Any(l => l.Contains("127 stone(s) found") && l.Contains("column 6, row 7")) && !lines.Any(l => l.Contains("between stones")), "reports the last stone, and no gaps after it");
+
+            // stones without a rule stay, and close up at the start of the tab
+            foreach (int mode in new[] { 0, 1, 2, 3, 4, 5 })
+            {
+                c = Config(24); h = Game(c, 300, 2000); lines.Clear();
+                c.Rules = c.Rules.Where(x => x.Target != "T15 corrupt").ToList();
+                c.CloseGaps = mode != 1;
+                if (mode == 2) h.MoveMs = 200;      // the game needs longer between two clicks
+                if (mode == 3) h.MoveMs = 100000000;   // moving does not work at all
+                if (mode == 5) h.StaleHover = true;
+                FakeGame g = h; int lose = mode == 4 ? 9 : 0;
+                Action<string> watch = l => { lines.Add(l); };
+                so = new WaystoneRunner(c, h, watch);
+                so.OnProgress = p => { if (p.StartsWith("Closing")) { g.Closing = true; g.LoseMovesEvery = lose; } };
+                so.OnSortUntil = v => c.SortUntil = v;
+                m = Try(so, true, true);
+                FakeGame.Item[] tab = h.Tabs["source"];
+                int stay = tab.Count(x => x != null), last = Array.FindLastIndex(tab, x => x != null);
+                bool tidy = last == stay - 1;
+                Check(m == "" && h.OnCursor == null && stay == so.Left && stay > 50 && tidy == (mode == 0 || mode == 2 || mode == 5) && (mode != 3 || lines.Any(l => l.Contains("could not be closed"))),
+                    "closing gaps, case " + mode + ": " + stay + " stones stay, last one in slot " + (last + 1) + " " + m);
+                if (mode == 0)
+                {
+                    h.Closing = false; so = new WaystoneRunner(c, h, delegate { });
+                    m = Try(so, true, true);
+                    Check(m == "" && so.Left == stay, "the next run reads all " + stay + " and has no gaps to close " + m);
+                }
+            }
 
             // stop halfway through crafting and through sorting, then only press start again
             foreach (int stop in new[] { 100, 300, 500, 530, 560, 600, 650, 700, 750 })
