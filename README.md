@@ -73,7 +73,7 @@ Click **Show run history** below the Run group to swap the live log for a table 
 
 Click **Waystones...** in the main window. It crafts a whole stash tab of waystones and sorts the results. While this window is open, F6 and F8 belong to it. F9 always stops.
 
-It reads every slot first, then makes one full pass over the tab per currency, from the top-left slot to the bottom-right one:
+It counts your currency, reads every stone in the source tab, and checks the inventory for free slots. Nothing is crafted in the inventory: it only carries currency and finished stones. A line at the top of the screen shows the current step. Then it makes one full pass over the tab per currency, from the top-left slot to the bottom-right one:
 
 1. Scroll of Wisdom
 2. Orb of Alchemy (normal and magic stones only)

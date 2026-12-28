@@ -187,6 +187,40 @@ namespace AutoCraft
         }
     }
 
+    // A small line at the top of the screen, because the main windows are minimized during a run.
+    public class StatusStrip : Form
+    {
+        readonly Label label;
+
+        public StatusStrip(Point near)
+        {
+            Rectangle s = Screen.FromPoint(near).Bounds;
+            FormBorderStyle = FormBorderStyle.None;
+            StartPosition = FormStartPosition.Manual;
+            Bounds = new Rectangle(s.Left + s.Width / 2 - 280, s.Top, 560, 26);
+            ShowInTaskbar = false;
+            TopMost = true;
+            Opacity = 0.85;
+            BackColor = Color.FromArgb(25, 22, 18);
+            label = new Label { Dock = DockStyle.Fill, TextAlign = ContentAlignment.MiddleCenter, ForeColor = Color.FromArgb(230, 200, 130), Font = new Font("Segoe UI", 10f, FontStyle.Bold) };
+            Controls.Add(label);
+        }
+
+        public void Say(string s) { label.Text = s + "   (F9 = stop)"; }
+
+        protected override bool ShowWithoutActivation { get { return true; } }
+
+        protected override CreateParams CreateParams
+        {
+            get
+            {
+                CreateParams p = base.CreateParams;
+                p.ExStyle |= 0x20 | 0x80 | 0x80000 | 0x08000000; // same as the grid: clicks pass through
+                return p;
+            }
+        }
+    }
+
     // one line in waystones.jsonl per Vaal Orb, to learn the real corruption odds
     public class VaalRecord
     {
@@ -215,6 +249,7 @@ namespace AutoCraft
         volatile bool stopFlag, running;
 
         GridOverlay overlay;
+        StatusStrip strip;
         ListView lvSpots;
         DataGridView grid;
         NumericUpDown numTier, numSkipVaal, numDelay, numTabWait, numLimit;
@@ -574,11 +609,16 @@ namespace AutoCraft
             stopFlag = false;
             running = true;
             Buttons(false);
+            var std = new WaystoneConfig();
+            if (!cfg.Source.Folder.Set && cfg.GridSize == 24 && cfg.GridFirst.Y == std.GridFirst.Y && cfg.GridLast.Y == std.GridLast.Y)
+                Log("Note: the stone grid still has the start values for a tab inside a folder, but no source folder is set. Without a folder the grid sits higher. Check it with \"Show grid\".");
             Log("=== START: " + (craft && sort ? "craft and sort" : craft ? "craft only" : "sort only") + " ===");
             IntPtr own = Handle, mainWindow = main.Handle;
             // both windows would cover the stash, so they get out of the way until the run ends
             main.WindowState = FormWindowState.Minimized;
             WindowState = FormWindowState.Minimized;
+            strip = new StatusStrip(run.Source.Tab.P);
+            strip.Show();
             worker = new Thread(() => Work(run, craft, sort, own, mainWindow)) { IsBackground = true };
             worker.Start();
         }
@@ -613,7 +653,7 @@ namespace AutoCraft
             Log("Total: " + runner.Totals() + "; " + (int)watch.Elapsed.TotalMinutes + " min " + watch.Elapsed.Seconds + " s");
             if (end != "Finished") Log("Check your cursor and inventory before starting again.");
             try { Console.Beep(error ? 400 : 1200, 400); } catch { }
-            OnUi(delegate { running = false; Buttons(true); WindowState = FormWindowState.Normal; });
+            OnUi(delegate { running = false; Buttons(true); strip.Close(); strip = null; WindowState = FormWindowState.Normal; });
             Status(error ? "Stopped, see the log" : end, error ? Color.Firebrick : Color.DarkGreen);
         }
 
@@ -643,7 +683,7 @@ namespace AutoCraft
             catch { }
         }
 
-        void Status(string s, Color c) { OnUi(delegate { lblStatus.Text = s; lblStatus.ForeColor = c; }); }
+        void Status(string s, Color c) { OnUi(delegate { lblStatus.Text = s; lblStatus.ForeColor = c; if (strip != null) strip.Say(s); }); }
 
         void Log(string s)
         {

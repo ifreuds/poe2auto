@@ -33,7 +33,7 @@ namespace AutoCraft
         public string Open = "source";
         public string HeldOrb; int heldFrom; bool shift;
         public readonly List<string> Order = new List<string>();
-        public int FullAfter = int.MaxValue, StaleReads, StopAtClick = int.MaxValue, Clicks;
+        public int FullAfter = int.MaxValue, StaleReads, InvReads, StopAtClick = int.MaxValue, Clicks;
         public bool StaleHover;
         readonly Random rng = new Random(7);
         Point hover; long now;
@@ -67,6 +67,7 @@ namespace AutoCraft
         public string Read(Point p, bool sure)
         {
             now += 100;
+            for (int s = 0; s < 60; s++) if (Cfg.InvSlot(s) == p) InvReads++;
             Item[] b; int i;
             Item it;
             if (StaleHover && p != hover) { it = At(hover, out b, out i); hover = p; if (it != null) { StaleReads++; return it.Text(); } }
@@ -233,6 +234,7 @@ namespace AutoCraft
             so = new WaystoneRunner(c, h, delegate { });
             m = Try(so, true, false);
             Check(m == "" && so.Crafted == 3 && h.Tabs["source"].Count(x => x.Corr) == 3, "a 3-slot test touches 3 stones: " + so.Totals() + m);
+            Check(h.InvReads < 40, "a small test checks only part of the inventory: " + h.InvReads + " reads");
             c.SlotLimit = 0; so = new WaystoneRunner(c, h, delegate { });
             m = Try(so, false, true);
             Check(m == "" && so.Sorted == 3 && so.Left == 141, "sort only moves finished stones: " + so.Totals() + m);

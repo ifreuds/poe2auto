@@ -406,8 +406,8 @@ namespace AutoCraft
             if (missing.Count > 0) throw new StopRun("Set these first: " + string.Join(", ", missing.ToArray()), true);
             if (craft) CheckCurrencyTab();
             OpenTab(cfg.Source);
-            ScanInventory();
             ReadAll(craft);
+            ScanInventory();
             if (craft)
             {
                 LogNeeds();
@@ -447,6 +447,7 @@ namespace AutoCraft
 
         void CheckCurrencyTab()
         {
+            Progress("Counting currency in the currency tab");
             OpenTab(cfg.Currency);
             foreach (string orb in Orbs.All)
             {
@@ -462,16 +463,20 @@ namespace AutoCraft
 
         void ScanInventory()
         {
-            Progress("Reading the inventory...");
+            // The game fills the first free slots, so a small run does not need the whole inventory.
+            // Slots that are not checked are never used.
+            int enough = stones.Count + Orbs.All.Length;
             free.Clear(); orbs.Clear();
             for (int i = 0; i < WaystoneConfig.InvCols * WaystoneConfig.InvRows; i++)
             {
+                if (free.Count >= enough) break;
+                Progress("Looking for free inventory slots (" + (i + 1) + " of 60), nothing is crafted here");
                 string t = Read(cfg.InvSlot(i), false);
                 if (t == null) { free.Add(i); continue; }
                 StackItem s = StackItem.Parse(t);
                 if (s != null && Orbs.All.Contains(s.Name)) orbs[i] = s;
             }
-            log("Inventory: " + free.Count + " free slots, " + orbs.Count + " usable currency stacks.");
+            log("Inventory: " + free.Count + " free slots found, " + orbs.Count + " usable currency stacks.");
         }
 
         // ---------- crafting ----------
@@ -489,10 +494,10 @@ namespace AutoCraft
                 {
                     if (!craft || cfg.SkipEmptySlots) continue;
                     throw new StopRun("Empty slot at " + Where(slot) + ". No currency was used. " +
-                        "Fill the gap, or turn on \"Skip empty slots\".", true);
+                        "Fill the gap, or turn on \"Skip empty slots\". If there is a stone, use \"Show grid\" to check the stone grid and the source tab.", true);
                 }
                 WaystoneItem it = WaystoneItem.Parse(text);
-                if (!it.IsWaystone) throw new StopRun("The item at " + Where(slot) + " is not a waystone.", true);
+                if (!it.IsWaystone) throw new StopRun("The item at " + Where(slot) + " is not a waystone. Check the source tab and the stone grid.", true);
                 if (craft && !it.Corrupted && it.Tier != cfg.StartTier)
                     throw new StopRun("The stone at " + Where(slot) + " is tier " + it.Tier + ", not " + cfg.StartTier + ". No currency was used.", true);
                 stones.Add(new Stone { Slot = slot, Item = it });
