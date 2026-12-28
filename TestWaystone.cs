@@ -64,7 +64,7 @@ namespace AutoCraft
 
         public int SourceReads;
 
-        public void HoldShift(bool down) { Shift = down; }
+        public void HoldShift(bool down) { if (Shift && !down) HeldOrb = null; Shift = down; }
 
         public string Read(Point p, ReadMode mode)
         {
@@ -93,8 +93,9 @@ namespace AutoCraft
             foreach (var t in Cfg.Targets) if (t.Value.Tab.P == p) { Open = t.Key; return; }
             Item[] box; int idx;
             Item it = At(p, out box, out idx);
-            if (k == ClickKind.Right && it == null) { HeldOrb = null; return; } // clears the cursor
-            if (k == ClickKind.Right) { if (box == Inv || it.Orb == null) throw new Exception("right click on something of the player"); HeldOrb = it.Orb; return; }
+            if (k == ClickKind.Right && it == null) throw new Exception("right click on an empty slot");
+            if ((k == ClickKind.Ctrl || k == ClickKind.CtrlShift) && HeldOrb != null) throw new Exception("moved an item with " + HeldOrb + " on the cursor");
+            if (k == ClickKind.Right) { if (box == Inv || it.Orb == null) throw new Exception("right click on something of the player"); if (HeldOrb != null) throw new Exception("picked up " + it.Orb + " with " + HeldOrb + " still on the cursor"); HeldOrb = it.Orb; return; }
             if (k == ClickKind.Left)
             {
                 if (HeldOrb == null) throw new Exception("left click with empty cursor would pick up the item");
@@ -275,7 +276,7 @@ namespace AutoCraft
             so = new WaystoneRunner(c, h, delegate { });
             m = Try(so, true, false);
             Check(m == "" && so.Crafted == 3 && h.Tabs["source"].Count(x => x.Corr) == 3, "a 3-stone test touches 3 stones: " + so.Totals() + m);
-            Check(h.InvReads == 1, "crafting looks at one inventory slot only: " + h.InvReads + " read(s)");
+            Check(h.InvReads == 0, "crafting never looks at the inventory");
             Check(h.LastSlot == 2, "the limit ends the reading: last slot read is " + (h.LastSlot + 1));
             so = new WaystoneRunner(c, h, delegate { }); so.OnSortUntil = v => c.SortUntil = v;
             m = Try(so, false, true);
@@ -295,7 +296,9 @@ namespace AutoCraft
 
             c = Config(12); h = Game(c, 144, 2000); for (int i = 0; i < 60; i++) h.Inv[i] = new FakeGame.Item { Id = 90000 + i, Corr = true };
             m = Try(new WaystoneRunner(c, h, delegate { }), true, false);
-            Check(m.StartsWith("The inventory is full") && !h.Shift, "a full inventory stops with a clear message: " + m);
+            Check(m == "" && h.Tabs["source"].All(x => x.Corr), "crafting works with a full inventory " + m);
+            m = Try(new WaystoneRunner(c, h, delegate { }), false, true);
+            Check(m == "No free inventory slot to move stones." && h.Tabs["source"].All(x => x != null), "sorting with a full inventory stops: " + m);
 
             c = Config(12); h = Game(c, 144, 2000); h.FullAfter = 10;
             m = Try(new WaystoneRunner(c, h, delegate { }), true, true);
@@ -311,7 +314,7 @@ namespace AutoCraft
 
             c = Config(12); h = Game(c, 144, 2000); h.StopAtClick = 200;
             m = Try(new WaystoneRunner(c, h, delegate { }), true, true);
-            Check(m == "F9" && h.Clicks == 201 && h.HeldOrb != null && !h.Shift, "a stop in the middle of a pass ends the run at once and releases Shift");
+            Check(m == "F9" && h.Clicks == 201 && h.HeldOrb == null && !h.Shift, "a stop in the middle of a pass ends the run at once and releases Shift");
             h.StopAtClick = int.MaxValue; h.HeldOrb = null;
             m = Try(new WaystoneRunner(c, h, delegate { }), true, true);
             Check(m == "", "a stopped run can be started again " + m);

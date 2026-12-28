@@ -95,7 +95,7 @@ Setup, once:
 Good to know:
 
 - Currency comes only from the currency tab. Nothing that is already in your inventory is used or moved.
-- Crafting needs one empty inventory slot, to clear the currency from the cursor. Sorting carries stones through the free slots and skips the taken ones, so more free slots means fewer trips.
+- Crafting does not need the inventory at all. Sorting carries stones through the free slots and skips the taken ones, so more free slots means fewer trips.
 - Do not press Shift during a run: letting go of it can drop the currency from the cursor.
 - Put the stones in without gaps, column by column from the top left. The first empty slot after them ends the reading, so the tab can be partly full. Turn on **Read the whole tab, skip gaps** if your stones have gaps.
 - After a stop, put stones that are still in your inventory back into the source tab and press start again. It does only what is left. If it was stopped while sorting, it remembers how far the stones went and reads past the gaps.

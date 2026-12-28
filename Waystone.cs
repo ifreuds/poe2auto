@@ -382,7 +382,6 @@ namespace AutoCraft
         readonly Dictionary<string, int> inBank = new Dictionary<string, int>();
         string held;     // currency on the cursor, kept there by holding Shift
         int heldLeft;    // how many of it are left in the currency tab
-        int emptySlot = -1; // an empty inventory slot, used to clear the cursor
         // Inventory slots that sorting may use. Everything else in the inventory is never moved.
         readonly List<int> free = new List<int>();
         bool limited;    // reading ended at the stone limit, so more stones may follow
@@ -589,16 +588,12 @@ namespace AutoCraft
                 throw new StopRun("The stone at " + Where(next.Slot) + " looks different after fetching " + orb + ". It was not clicked. Check the source tab position.", true);
         }
 
-        // A right-click on an empty inventory slot clears the currency from the cursor.
+        // Letting go of Shift clears the currency from the cursor. The pause gives the game time to
+        // notice before the next click.
         void DropOrb()
         {
             game.HoldShift(false);
-            if (held == null) return;
-            // items fill the inventory from the top left, so the last slots are usually empty
-            for (int i = WaystoneConfig.InvCols * WaystoneConfig.InvRows - 1; i >= 0 && emptySlot < 0; i--)
-                if (Read(cfg.InvSlot(i), ReadMode.Normal) == null) emptySlot = i;
-            if (emptySlot < 0) throw new StopRun("The inventory is full. One empty slot is needed to put " + held + " away.", true);
-            game.Click(cfg.InvSlot(emptySlot), ClickKind.Right);
+            if (held != null) game.Pause(100);
             held = null;
         }
 
