@@ -33,7 +33,7 @@ namespace AutoCraft
         public string Open = "source";
         public string HeldOrb; int heldFrom; bool shift;
         public readonly List<string> Order = new List<string>();
-        public int FullAfter = int.MaxValue, StaleReads, InvReads, StopAtClick = int.MaxValue, Clicks;
+        public int FullAfter = int.MaxValue, StaleReads, InvReads, LastSlot, StopAtClick = int.MaxValue, Clicks;
         public bool StaleHover;
         readonly Random rng = new Random(7);
         Point hover; long now;
@@ -68,6 +68,7 @@ namespace AutoCraft
         {
             now += 100;
             for (int s = 0; s < 60; s++) if (Cfg.InvSlot(s) == p) InvReads++;
+            if (Open == "source") for (int s = 0; s < Cfg.GridSize * Cfg.GridSize; s++) if (Cfg.GridSlot(s) == p) LastSlot = Math.Max(LastSlot, s);
             Item[] b; int i;
             Item it;
             if (StaleHover && p != hover) { it = At(hover, out b, out i); hover = p; if (it != null) { StaleReads++; return it.Text(); } }
@@ -223,12 +224,20 @@ namespace AutoCraft
             Check(m == "Out of currency: Vaal Orb.", "stops when a currency runs out: " + m);
 
             c = Config(12); h = Game(c, 144, 2000); h.Tabs["source"][17] = null;
-            c.StopAtGap = true; var so = new WaystoneRunner(c, h, delegate { });
+            var so = new WaystoneRunner(c, h, delegate { });
             m = Try(so, true, true);
-            Check(m.StartsWith("Empty slot at column 2, row 6") && so.Used == 0, "stops at a gap when asked to: " + m);
-            c.StopAtGap = false; so = new WaystoneRunner(c, h, delegate { });
+            Check(m == "" && so.Crafted == 17 && so.Sorted == 17, "the first empty slot ends the stones: " + so.Totals() + m);
+            so = new WaystoneRunner(c, h, delegate { });
             m = Try(so, true, true);
-            Check(m == "" && so.Crafted == 143 && so.Sorted == 143, "otherwise skips the gap: " + so.Totals() + m);
+            Check(m == "" && so.Crafted == 126, "empty slots before the first stone are skipped: " + so.Totals() + m);
+            c = Config(12); h = Game(c, 144, 2000); h.Tabs["source"][17] = null; c.SkipGaps = true;
+            so = new WaystoneRunner(c, h, delegate { });
+            m = Try(so, true, true);
+            Check(m == "" && so.Crafted == 143, "the option reads past a gap: " + so.Totals() + m);
+
+            c = Config(24); h = Game(c, 7, 2000); so = new WaystoneRunner(c, h, delegate { });
+            m = Try(so, true, true);
+            Check(m == "" && so.Sorted == 7 && h.LastSlot == 7, "with 7 stones, slot 8 is the last one read: " + so.Totals() + m);
 
             // 5 full columns and 7 stones in the sixth, and the count is not given
             c = Config(24); h = Game(c, 127, 2000); var lines = new List<string>();
@@ -238,14 +247,17 @@ namespace AutoCraft
             Check(lines.Any(l => l.Contains("127 stone(s) found") && l.Contains("column 6, row 7")) && !lines.Any(l => l.Contains("between stones")), "reports the last stone, and no gaps after it");
 
             // stop halfway through crafting and through sorting, then only press start again
-            foreach (int stop in new[] { 300, 700, 1000, 1300 })
+            foreach (int stop in new[] { 300, 700, 1000, 1150, 1200, 1250, 1300, 1350 })
             {
                 c = Config(24); h = Game(c, 127, 2000); h.StopAtClick = stop;
-                Try(new WaystoneRunner(c, h, delegate { }), true, true);
+                so = new WaystoneRunner(c, h, delegate { });
+                so.OnSortUntil = v => c.SortUntil = v;
+                Try(so, true, true);
                 int moved = c.Targets.Keys.Sum(t => h.Tabs[t].Count(x => x != null));
                 int carried = h.Inv.Count(x => x != null && x.Orb == null) - 12;
                 h.StopAtClick = int.MaxValue; h.HeldOrb = null;
                 so = new WaystoneRunner(c, h, delegate { });
+                so.OnSortUntil = v => c.SortUntil = v;
                 m = Try(so, true, true);
                 int inTabs = c.Targets.Keys.Sum(t => h.Tabs[t].Count(x => x != null));
                 Check(h.Tabs["source"].All(x => x == null) && inTabs + carried == 127 && (m == "" || (m.StartsWith("No stones") && inTabs == moved)),

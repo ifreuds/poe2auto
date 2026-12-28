@@ -324,7 +324,7 @@ namespace AutoCraft
             g2.Controls.Add(Lbl("Skip the Vaal at effectiveness:", 10, 254));
             numSkipVaal = Num(200, 250, 0, 200, 0); g2.Controls.Add(numSkipVaal);
             g2.Controls.Add(new Label { Text = "0 = always corrupt", Location = new Point(290, 254), AutoSize = true, ForeColor = Color.Gray });
-            chkGap = new CheckBox { Text = "Stop if there is a gap between stones (off = skip gaps)", Location = new Point(13, 278), AutoSize = true };
+            chkGap = new CheckBox { Text = "Read the whole tab, skip gaps (off = stop at first empty slot)", Location = new Point(13, 278), AutoSize = true };
             g2.Controls.Add(chkGap);
             chkHoldShift = new CheckBox { Text = "Hold Shift: pick up each orb stack once (faster)", Location = new Point(13, 302), AutoSize = true };
             g2.Controls.Add(chkHoldShift);
@@ -524,7 +524,7 @@ namespace AutoCraft
             cmbSize.SelectedIndex = cfg.GridSize == 12 ? 1 : 0;
             cmbDeposit.SelectedItem = cfg.DepositClick;
             cmbCopy.SelectedItem = cfg.CopyHotkey;
-            chkGap.Checked = cfg.StopAtGap;
+            chkGap.Checked = cfg.SkipGaps;
             chkHoldShift.Checked = cfg.HoldShift;
             foreach (SortRule r in cfg.Rules)
                 grid.Rows.Add(r.Enabled, r.Target, r.Tier, r.MinDrop, r.MinEffectiveness, r.MinRarity, r.MinPackSize, r.MinMods, r.NeedAll, r.Corrupted, r.Avoid);
@@ -554,7 +554,7 @@ namespace AutoCraft
             cfg.ChangeGridSize(cmbSize.SelectedIndex == 1 ? 12 : 24);
             cfg.DepositClick = (string)cmbDeposit.SelectedItem ?? "Ctrl+Shift";
             cfg.CopyHotkey = (string)cmbCopy.SelectedItem ?? "Ctrl+Shift+C";
-            cfg.StopAtGap = chkGap.Checked;
+            cfg.SkipGaps = chkGap.Checked;
             cfg.HoldShift = chkHoldShift.Checked;
             cfg.Rules = grid.Rows.Cast<DataGridViewRow>().Where(r => !r.IsNewRow).Select(r => new SortRule
             {
@@ -635,6 +635,7 @@ namespace AutoCraft
             var runner = new WaystoneRunner(run, game, Log);
             runner.OnProgress = s => Status(s, Color.DarkOrange);
             runner.OnVaal = SaveVaal;
+            runner.OnSortUntil = slot => OnUi(delegate { cfg.SortUntil = slot; SaveConfig(); });
             string end = "Finished";
             bool error = false;
             bool period = false;

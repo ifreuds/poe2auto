@@ -96,8 +96,8 @@ Good to know:
 
 - Keep some inventory slots free. The tool uses them to carry currency and stones. It uses the four currencies above if they are already in your inventory, and never clicks anything else that was there.
 - **Hold Shift** picks up a stack once and then only clicks stones, which is faster. It needs the game to copy item text while an orb is on the cursor, so test it on 3 slots first.
-- The tool finds the stones by itself, so the tab can be partly full. Empty slots are skipped and gaps are written in the log. Turn on **Stop if there is a gap between stones** to stop instead.
-- After a stop, press start again. It reads the tab again and does only what is left. Stones that were already in your inventory must be put back or sorted by hand.
+- Put the stones in without gaps, column by column from the top left. The first empty slot after them ends the reading, so the tab can be partly full. Turn on **Read the whole tab, skip gaps** if your stones have gaps.
+- After a stop, put stones that are still in your inventory back into the source tab and press start again. It does only what is left. If it was stopped while sorting, it remembers how far the stones went and reads past the gaps.
 - It stops on a stone of the wrong tier, a missing currency, a full target tab, a lost window focus, or any result it did not expect.
 - Every Vaal result is added to `waystones.jsonl`, so you can see your real odds over time.
 - If stones do not go into the target tab, change **Move stones with** from `Ctrl+Shift` to `Ctrl`. With `Ctrl`, a stash affinity for waystones can send them to a different tab.

@@ -234,7 +234,8 @@ namespace AutoCraft
     {
         public int StartTier { get; set; }
         public int GridSize { get; set; }            // 24 = quad tab, 12 = normal tab
-        public bool StopAtGap { get; set; }          // stop when an empty slot has a stone after it
+        public bool SkipGaps { get; set; }           // read the whole tab; off = the first empty slot ends the stones
+        public int SortUntil { get; set; }           // last slot of a sort that did not finish, 0 = none
         public int SkipVaalAtEffectiveness { get; set; } // 0 = always corrupt
         public string DepositClick { get; set; }     // "Ctrl+Shift" or "Ctrl"
         public string CopyHotkey { get; set; }
@@ -394,6 +395,7 @@ namespace AutoCraft
         public readonly SortedDictionary<string, int> Outcomes = new SortedDictionary<string, int>();
         public Action<WaystoneItem, WaystoneItem, string> OnVaal;
         public Action<string> OnProgress;
+        public Action<int> OnSortUntil; // keep this in WaystoneConfig.SortUntil for the next run
 
         public WaystoneRunner(WaystoneConfig cfg, IGame game, Action<string> log)
         {
@@ -483,8 +485,8 @@ namespace AutoCraft
 
         // First look at every slot, with nothing on the cursor. Later passes know from this
         // which stones the game would refuse.
-        // Which slots hold stones is found by reading, so any number of columns works, and a
-        // stopped run can simply be started again.
+        // Reads from the first stone to the first empty slot after it. Empty slots before the first
+        // stone are skipped, and so are gaps left by a sort that was stopped partway (SortUntil).
         void ReadAll(bool craft)
         {
             int total = cfg.GridSize * cfg.GridSize, wanted = 0, emptyRun = 0;
@@ -496,6 +498,14 @@ namespace AutoCraft
                 Progress("Reading the source tab, slot " + (slot + 1) + " of " + total + ", " + stones.Count + " stone(s) found");
                 // after a full empty column, look at each slot only once to save time
                 string text = Read(cfg.GridSlot(slot), emptyRun >= cfg.GridSize ? ReadMode.Quick : ReadMode.Normal);
+                bool canEnd = !cfg.SkipGaps && stones.Count > 0 && slot > cfg.SortUntil;
+                if (text == null && canEnd)
+                {
+                    // this ends the reading, so make sure it was not just a slow answer
+                    game.Pause(250);
+                    text = Read(cfg.GridSlot(slot), ReadMode.Normal);
+                    if (text == null) { log("First empty slot: " + Where(slot) + ". Reading ends here."); break; }
+                }
                 if (text == null) { empty.Add(slot); emptyRun++; continue; }
                 emptyRun = 0;
                 WaystoneItem it = WaystoneItem.Parse(text);
@@ -504,9 +514,7 @@ namespace AutoCraft
                     throw new StopRun("The stone at " + Where(slot) + " is tier " + it.Tier + ", not " + cfg.StartTier + ". No currency was used.", true);
                 if (empty.Count > 0)
                 {
-                    if (craft && cfg.StopAtGap)
-                        throw new StopRun("Empty slot at " + Where(empty[0]) + ", with a stone after it. No currency was used.", true);
-                    gaps.AddRange(empty);
+                    if (stones.Count > 0) gaps.AddRange(empty);
                     empty.Clear();
                 }
                 stones.Add(new Stone { Slot = slot, Item = it });
@@ -665,6 +673,7 @@ namespace AutoCraft
         {
             foreach (Stone s in stones) if (CraftRules.Finished(s.Item, cfg)) s.Rule = cfg.Route(s.Item);
             Left = stones.Count(s => s.Rule == null);
+            if (Left < stones.Count) SaveSortUntil(stones[stones.Count - 1].Slot);
             foreach (string target in stones.Where(s => s.Rule != null).Select(s => s.Rule.Target).Distinct().ToList())
             {
                 List<Stone> mine = stones.Where(s => s.Rule != null && s.Rule.Target == target).ToList();
@@ -679,7 +688,11 @@ namespace AutoCraft
                 }
                 log(mine.Count + " stone(s) moved to " + target + ".");
             }
+            // stones that stay behind can have gaps between them now
+            SaveSortUntil(stones.Where(s => s.Rule == null).Select(s => s.Slot).DefaultIfEmpty(0).Max());
         }
+
+        void SaveSortUntil(int slot) { if (OnSortUntil != null) OnSortUntil(slot); }
 
         void MoveBatch(List<Stone> batch, string target)
         {
