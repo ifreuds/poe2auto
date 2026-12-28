@@ -1,5 +1,5 @@
 // Console test for the waystone crafter, run against a simulated stash. Not part of AutoCraft.exe.
-// Build: csc /target:exe /main:AutoCraft.WaystoneTest /out:WaystoneTest.exe /r:System.Web.Extensions.dll AutoCraft.cs Waystone.cs WaystoneForm.cs TestWaystone.cs
+// Build: csc /target:exe /main:AutoCraft.WaystoneTest /out:WaystoneTest.exe /r:System.Web.Extensions.dll AutoCraft.cs Waystone.cs WaystoneForm.cs Tablet.cs TabletForm.cs TestWaystone.cs
 using System;
 using System.Collections.Generic;
 using System.Drawing;

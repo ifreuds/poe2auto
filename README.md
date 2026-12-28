@@ -107,6 +107,41 @@ Good to know:
 - Every Vaal result is added to `waystones.jsonl`, so you can see your real odds over time.
 - If stones do not go into the target tab, change **Move stones with** from `Ctrl+Shift` to `Ctrl`. With `Ctrl`, a stash affinity for waystones can send them to a different tab.
 
+## Tablets
+
+Click **Tablets...** in the main window. It crafts a tab of tablets to 4 modifiers and moves the ones that fit your filters to their tabs. Only one of the waystone and tablet windows is open at a time. F6 and F8 belong to the open one, and F9 always stops.
+
+One pass over the tab per currency:
+
+1. Scroll of Wisdom on unidentified tablets
+2. Orb of Transmutation on normal ones
+3. Orb of Augmentation on magic ones with 1 modifier. It is skipped when no augment could make the tablet worth keeping.
+4. Regal Orb on magic ones that have a modifier you ticked under **Regal**
+5. Exalted Orb on those, to reach 4 modifiers
+6. Orb of Alchemy on the rest
+
+Every tablet is read right before and right after each click, because the next step depends on it.
+
+**Filters.** Pick a tablet type and tick modifiers:
+
+- **Want**: counts towards "Needs at least ... of the wanted". **Min roll** is optional.
+- **Regal**: a magic tablet with this modifier is worth keeping. Ticked for you when you tick Want.
+- **Never**: a tablet with it does not fit the filter.
+- **Goes to tab**: several filters can use the same tab.
+- **Price in exalted**: typed in by hand and saved with the date and the league. **Check price** opens the trade site and copies the wanted modifiers. If a tablet fits several filters, the highest price wins. Prices older than 7 days or from another league are marked as old.
+
+A filter without any wanted modifier takes everything of its type, for example as a "Rest" tab. Tablets that fit no filter stay in the source tab. **Close gaps after sorting** (on by default) moves the last of them into the empty slots, but not after a run with a tablet limit.
+
+**Left alone:** tablets whose type has no filter, partly used tablets (fewer than 10 uses, can be changed), unique and corrupted ones.
+
+4 modifiers need the atlas passives Environment of the Exceptional and Divine Power.
+
+**Setup** works as for waystones. On the first start it takes the currency tab, inventory and stash grid from `waystone.json`, so only the source tab, the new currency slots and the target tabs are missing.
+
+**Test first:** the limit starts at 5 tablets. Use cheap ones, click **Craft only**, check them, then click **Sort only**. The limit counts tablets that still need work, so pressing start again takes the next 5. Set it to 0 for the whole tab. Everything is written to `tablet.log`.
+
+The modifier list is `tablet-mods.json`, from the game data of version 1.0.1.2.2. Keep it next to the exe.
+
 ## Rebuilding from source
 
 Edit the `.cs` files, then double-click `build.bat`. It compiles with the C# compiler that ships with Windows — no Visual Studio needed.
