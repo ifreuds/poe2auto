@@ -9,6 +9,8 @@ autocraft.log
 waystone.json*
 waystones.jsonl
 waystone.log
+tablet.json*
+tablet.log
 
 # Local tool settings
 .claude/settings.local.json
