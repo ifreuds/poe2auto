@@ -45,7 +45,8 @@ namespace AutoCraft
         public string Open = "source", HeldOrb; public bool Shift, StaleHover;
         public int LoseEvery, LoseMovesEvery, Clicks, StopAtClick = int.MaxValue, MaxPerAffix = 2, FullAfter = int.MaxValue;
         public readonly List<string> Order = new List<string>();
-        int uses, moves; Point hover; long now;
+        public Item OnCursor; public bool Closing; public int MoveMs, LoseClosing; // Closing: item clicks are allowed
+        int uses, moves; Point hover; long now, lastMove = -9999;
 
         public FakeTabletGame(TabletConfig c, TabletMods m, int seed)
         {
@@ -120,6 +121,14 @@ namespace AutoCraft
             }
             if (k == ClickKind.Left)
             {
+                if (HeldOrb == null && Closing && Open == "source" && box != Inv && box != null)
+                {
+                    // moving an item: pick up, put down or swap
+                    if (now - lastMove < MoveMs || LoseClosing > 0 && ++moves % LoseClosing == 0) return;
+                    lastMove = now;
+                    box[idx] = OnCursor; OnCursor = it;
+                    return;
+                }
                 if (HeldOrb == null || it == null || Open != "source") throw new Exception("left click without currency or on an empty slot");
                 if (LoseEvery > 0 && ++uses % LoseEvery == 0) return;
                 if (!Accepts(HeldOrb, it)) return;
@@ -249,6 +258,7 @@ namespace AutoCraft
             }
             for (int i = 0; i < 12; i++) if (g.Inv[i * 4] == null || g.Inv[i * 4].Id != 90000 + i) return "inventory touched";
             if (g.Inv.Count(x => x != null) != 13) return "something was left in the inventory";
+            if (g.OnCursor != null) return "a tablet is still on the cursor";
             return g.HeldOrb == null && !g.Shift ? "" : "currency still held";
         }
 
@@ -306,26 +316,62 @@ namespace AutoCraft
                 c = Config(Filters());
                 FakeTabletGame g = Game(c, 140, seed); g.StaleHover = seed % 2 == 1;
                 if (seed >= 20) { g.LoseEvery = 5 + seed % 7; g.LoseMovesEvery = 6 + seed % 5; }
-                var r = new TabletRunner(c, mods, g, delegate { });
+                var r = new TabletRunner(c, mods, g, delegate { }); r.OnProgress = p => g.Closing = p.StartsWith("Closing");
                 string end = Try(r, true, true), bad = Wrong(c, g, 140);
                 if (end != "" || bad != "") Check(false, "seed " + seed + ": " + end + " " + bad);
                 if (seed % 10 == 0) Console.WriteLine("      seed " + seed + ": " + r.Totals() + ", " + g.NowMs / 1000 + " simulated s, " + string.Join(", ", g.Order.ToArray()));
             }
             Check(fails == 0, "40 full runs: no good tablet rerolled, used and Breach tablets untouched, all in the right tab, also with lost clicks");
 
+            // tablets that stay close up at the start of the tab, and the next run finds nothing to do
+            foreach (int mode in new[] { 0, 1, 2, 3, 4 })
+            {
+                c = Config(Filters()); c.CloseGaps = mode != 1;
+                FakeTabletGame g = Game(c, 140, 50 + mode); g.StaleHover = mode == 4;
+                if (mode == 2) g.MoveMs = 200;       // the game needs longer between two clicks
+                if (mode == 3) g.MoveMs = 100000000; // moving does not work at all
+                var lines = new List<string>();
+                string bad = "", end = "";
+                int crafted = 0, before = 0;
+                for (int run = 0; run < 2; run++)
+                {
+                    g.Closing = false; before = g.Tabs["source"].Count(x => x != null);
+                    var r = new TabletRunner(c, mods, g, lines.Add);
+                    r.OnProgress = p => { if (p.StartsWith("Closing")) g.Closing = true; };
+                    r.OnSortUntil = s => c.SortUntil = s;
+                    end += Try(r, true, true); bad += Wrong(c, g, 140); crafted = r.Crafted;
+                }
+                FakeTabletGame.Item[] tab = g.Tabs["source"];
+                int stay = tab.Count(x => x != null);
+                bool tidy = Array.FindLastIndex(tab, x => x != null) == stay - 1;
+                Check(end + bad == "" && crafted == 0 && stay == before && stay > 60 && tidy == (mode != 1 && mode != 3) && (mode != 3 || lines.Any(l => l.Contains("could not be closed"))),
+                    "closing gaps, case " + mode + ": " + stay + " tablets stay, " + (tidy ? "no gaps" : "gaps left") + " " + end + bad);
+            }
+
+            for (int lose = 4; lose < 60; lose++)
+            {
+                c = Config(Filters());
+                FakeTabletGame g = Game(c, 100, lose); g.LoseClosing = lose;
+                var r = new TabletRunner(c, mods, g, delegate { }); r.OnProgress = p => g.Closing = p.StartsWith("Closing");
+                string end = Try(r, true, true), bad = Wrong(c, g, 100);
+                if (end + bad != "") Check(false, "closing gaps, every " + lose + ". click lost: " + end + bad);
+            }
+            Check(fails == 0, "a lost click while closing gaps never leaves a tablet on the cursor");
+
             // stopped anywhere, then started again
             for (int stop = 20; stop < 700; stop += 23)
             {
                 c = Config(Filters());
                 FakeTabletGame g = Game(c, 60, stop); g.StopAtClick = stop;
-                var r = new TabletRunner(c, mods, g, delegate { }); r.OnSortUntil = s => c.SortUntil = s;
+                var r = new TabletRunner(c, mods, g, delegate { }); r.OnProgress = p => g.Closing = p.StartsWith("Closing"); r.OnSortUntil = s => c.SortUntil = s;
                 Try(r, true, true);
                 if (g.Shift) Check(false, "Shift still down after a stop");
                 g.StopAtClick = int.MaxValue; g.HeldOrb = null;
+                if (g.OnCursor != null) { g.Tabs["source"][Array.IndexOf(g.Tabs["source"], null)] = g.OnCursor; g.OnCursor = null; }
                 // the player puts stranded tablets back
                 for (int i = 0; i < 60; i++) if (g.Inv[i] != null && g.Inv[i].Orb == null && g.Inv[i].Id < 90000) { g.Tabs["source"][Array.IndexOf(g.Tabs["source"], null)] = g.Inv[i]; g.Inv[i] = null; }
                 g.Open = "source";
-                r = new TabletRunner(c, mods, g, delegate { }); r.OnSortUntil = s => c.SortUntil = s;
+                r = new TabletRunner(c, mods, g, delegate { }); r.OnProgress = p => g.Closing = p.StartsWith("Closing"); r.OnSortUntil = s => c.SortUntil = s;
                 string end = Try(r, true, true), bad = Wrong(c, g, 60);
                 if (end != "" && !end.StartsWith("No tablet") || bad != "") Check(false, "restart after click " + stop + ": " + end + " " + bad);
             }
@@ -336,7 +382,7 @@ namespace AutoCraft
             FakeTabletGame h = Game(c, 40, 3);
             for (int i = 0; i < 12; i++)
             {
-                var r = new TabletRunner(c, mods, h, delegate { }); r.OnSortUntil = s => c.SortUntil = s;
+                var r = new TabletRunner(c, mods, h, delegate { }); r.OnProgress = p => h.Closing = p.StartsWith("Closing"); r.OnSortUntil = s => c.SortUntil = s;
                 string e = Try(r, true, true);
                 if (i == 0) Check(e == "" && r.Crafted <= 5 && r.Crafted > 0, "the limit holds: " + r.Totals());
             }

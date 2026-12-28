@@ -313,7 +313,8 @@ namespace AutoCraft
         int heldLeft;
         string lastText;
         Point lastPoint;
-        int lastSlot, lastStaying;  // last slot with a tablet, and the last one that no filter will move
+        int lastSlot;  // last slot with a tablet
+        readonly List<int> staying = new List<int>(); // slots of the tablets that no filter will move
         bool limited;
 
         public int Crafted, Sorted, Left, Used;
@@ -413,7 +414,7 @@ namespace AutoCraft
                 log(Where(slot) + ": " + it.Summary());
                 foreach (RolledMod r in it.Mods.Where(r => r.Mod == null)) log("  Not in the modifier list: " + r.Line);
                 if (craft && next != null || sort && next == null && cfg.Best(it, mods) != null) { tablets.Add(new Tab { Slot = slot, Item = it }); continue; }
-                lastStaying = slot;
+                staying.Add(slot);
                 if (it.UsesLeft < cfg.MinUses) used++;
                 else if (!cfg.Usable(it)) noFilter++;
                 else done++;
@@ -542,12 +543,19 @@ namespace AutoCraft
             foreach (Tab t in tablets)
             {
                 t.Filter = cfg.Best(t.Item, mods);
-                if (t.Filter == null) lastStaying = Math.Max(lastStaying, t.Slot);
+                if (t.Filter == null) staying.Add(t.Slot);
             }
             Left = tablets.Count(t => t.Filter == null);
             List<Tab> move = tablets.Where(t => t.Filter != null).ToList();
             log(move.Count + " tablet(s) fit a filter, " + Left + " fit none and stay in the source tab.");
-            if (move.Count == 0) return;
+            if (move.Count > 0) Move(move);
+            if (!cfg.CloseGaps) return;
+            if (limited) log("Gaps are not closed after a run with a tablet limit, because the tablets behind it were not read.");
+            else if (CloseGaps()) SaveSortUntil(Math.Max(0, staying.Count - 1));
+        }
+
+        void Move(List<Tab> move)
+        {
             // sorting leaves gaps, so tell the next run how far to look past them
             SaveSortUntil(Math.Max(cfg.SortUntil, lastSlot));
             FindFree(move.GroupBy(t => t.Filter.Target).Max(g => g.Count()));
@@ -568,7 +576,47 @@ namespace AutoCraft
                 }
                 log(g.Count() + " tablet(s) moved to " + g.Key + ".");
             }
-            SaveSortUntil(limited ? Math.Max(lastSlot + 1, cfg.SortUntil) : lastStaying);
+            SaveSortUntil(limited ? Math.Max(lastSlot + 1, cfg.SortUntil) : staying.DefaultIfEmpty(0).Max());
+        }
+
+        // Same as for waystones: fills each gap, from the first one on, with the last tablet of the tab.
+        // Every slot up to the last tablet is known, so only the first move is checked.
+        bool CloseGaps()
+        {
+            var taken = new HashSet<int>(staying);
+            List<int> gaps = Enumerable.Range(0, staying.Count).Where(i => !taken.Contains(i)).ToList();
+            List<int> from = staying.Where(i => i >= staying.Count).OrderByDescending(i => i).ToList();
+            if (gaps.Count == 0) return true;
+            int wait = 60;
+            for (int i = 0; i < gaps.Count; i++)
+            {
+                Progress("Closing gaps, " + (i + 1) + " of " + gaps.Count);
+                MoveTablet(from[i], gaps[i], wait);
+                if (i > 0 || Read(cfg.GridSlot(gaps[0]), ReadMode.Normal) != null) continue;
+                // too fast for the game: put the tablet back if it is on the cursor, then try slower
+                wait = 250;
+                ClickSlot(from[0], wait);
+                if (Read(cfg.GridSlot(from[0]), ReadMode.Normal) == null) ClickSlot(from[0], wait); // that click picked it up instead
+                MoveTablet(from[0], gaps[0], wait);
+                if (Read(cfg.GridSlot(gaps[0]), ReadMode.Normal) != null) continue;
+                ClickSlot(from[0], wait);
+                log("The gaps could not be closed: the first tablet did not move. Check your cursor.");
+                return false;
+            }
+            // If the last click got lost, the tablet is still on the cursor. Clicking the empty gap again
+            // puts it down, and does nothing when the cursor is empty.
+            int last = gaps[gaps.Count - 1];
+            if (Read(cfg.GridSlot(last), ReadMode.Normal) == null) ClickSlot(last, wait);
+            log(gaps.Count + " gap(s) closed.");
+            return true;
+        }
+
+        void MoveTablet(int from, int to, int wait) { ClickSlot(from, wait); ClickSlot(to, wait); }
+
+        void ClickSlot(int slot, int wait)
+        {
+            game.Click(cfg.GridSlot(slot), ClickKind.Left);
+            game.Pause(wait);
         }
 
         void SaveSortUntil(int slot) { if (OnSortUntil != null) OnSortUntil(slot); }

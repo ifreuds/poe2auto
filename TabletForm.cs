@@ -35,7 +35,7 @@ namespace AutoCraft
         StatusStrip strip;
         ListBox lstFilters;
         Panel editor;
-        CheckBox chkOn, chkGap;
+        CheckBox chkOn, chkGap, chkClose;
         ComboBox cmbType, cmbSize, cmbDeposit, cmbCopy;
         TextBox txtTarget, txtPrice, txtLeague, txtFind, txtLog;
         Label lblPrice, lblStatus;
@@ -64,7 +64,7 @@ namespace AutoCraft
 
         void BuildUi()
         {
-            Text = "AutoCraft - tablets, version 1"; // raise with every build that is handed out
+            Text = "AutoCraft - tablets, version 2"; // raise with every build that is handed out
             Font = new Font("Segoe UI", 9f);
             FormBorderStyle = FormBorderStyle.FixedSingle;
             MaximizeBox = false;
@@ -203,6 +203,8 @@ namespace AutoCraft
             numTabWait = Num(200, 218, 100, 5000, 500); g2.Controls.Add(numTabWait);
             chkGap = new CheckBox { Text = "Read the whole tab, skip gaps (off = stop at first empty slot)", Location = new Point(13, 254), AutoSize = true };
             g2.Controls.Add(chkGap);
+            chkClose = new CheckBox { Text = "Close gaps after sorting (last tablets fill the empty slots)", Location = new Point(13, 276), AutoSize = true, Checked = true };
+            g2.Controls.Add(chkClose);
             p.Controls.Add(g2);
         }
 
@@ -489,6 +491,7 @@ namespace AutoCraft
             cmbDeposit.SelectedItem = cfg.DepositClick;
             cmbCopy.SelectedItem = cfg.CopyHotkey;
             chkGap.Checked = cfg.SkipGaps;
+            chkClose.Checked = cfg.CloseGaps;
             FillFilters(0);
             FillSpots();
         }
@@ -523,6 +526,7 @@ namespace AutoCraft
             cfg.DepositClick = (string)cmbDeposit.SelectedItem ?? "Ctrl+Shift";
             cfg.CopyHotkey = (string)cmbCopy.SelectedItem ?? "Ctrl+Shift+C";
             cfg.SkipGaps = chkGap.Checked;
+            cfg.CloseGaps = chkClose.Checked;
         }
 
         public void SaveConfig()

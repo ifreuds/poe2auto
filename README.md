@@ -130,7 +130,7 @@ Every tablet is read right before and right after each click, because the next s
 - **Goes to tab**: several filters can use the same tab.
 - **Price in exalted**: typed in by hand and saved with the date and the league. **Check price** opens the trade site and copies the wanted modifiers. If a tablet fits several filters, the highest price wins. Prices older than 7 days or from another league are marked as old.
 
-A filter without any wanted modifier takes everything of its type, for example as a "Rest" tab. Tablets that fit no filter stay in the source tab.
+A filter without any wanted modifier takes everything of its type, for example as a "Rest" tab. Tablets that fit no filter stay in the source tab. **Close gaps after sorting** (on by default) moves the last of them into the empty slots, but not after a run with a tablet limit.
 
 **Left alone:** tablets whose type has no filter, partly used tablets (fewer than 10 uses, can be changed), unique and corrupted ones.
 
