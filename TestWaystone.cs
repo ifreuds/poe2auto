@@ -62,12 +62,15 @@ namespace AutoCraft
         public long NowMs { get { return now; } }
         public void Pause(int ms) { now += ms; }
 
+        public int SourceReads;
+
         public void HoldShift(bool down) { shift = down; }
 
         public string Read(Point p, ReadMode mode)
         {
             now += 100;
             for (int s = 0; s < 60; s++) if (Cfg.InvSlot(s) == p) InvReads++;
+            if (Open == "source") for (int s = 0; s < Cfg.GridSize * Cfg.GridSize; s++) if (Cfg.GridSlot(s) == p) SourceReads++;
             if (Open == "source") for (int s = 0; s < Cfg.GridSize * Cfg.GridSize; s++) if (Cfg.GridSlot(s) == p) LastSlot = Math.Max(LastSlot, s);
             Item[] b; int i;
             Item it;
@@ -227,9 +230,9 @@ namespace AutoCraft
             var so = new WaystoneRunner(c, h, delegate { });
             m = Try(so, true, true);
             Check(m == "" && so.Crafted == 17 && so.Sorted == 17, "the first empty slot ends the stones: " + so.Totals() + m);
-            so = new WaystoneRunner(c, h, delegate { });
+            h.SourceReads = 0; so = new WaystoneRunner(c, h, delegate { });
             m = Try(so, true, true);
-            Check(m == "" && so.Crafted == 126, "empty slots before the first stone are skipped: " + so.Totals() + m);
+            Check(m.StartsWith("No stone in the first slot") && h.SourceReads < 12, "an empty start stops at once instead of reading the whole tab: " + m);
             c = Config(12); h = Game(c, 144, 2000); h.Tabs["source"][17] = null; c.SkipGaps = true;
             so = new WaystoneRunner(c, h, delegate { });
             m = Try(so, true, true);
@@ -260,13 +263,14 @@ namespace AutoCraft
                 so.OnSortUntil = v => c.SortUntil = v;
                 m = Try(so, true, true);
                 int inTabs = c.Targets.Keys.Sum(t => h.Tabs[t].Count(x => x != null));
-                Check(h.Tabs["source"].All(x => x == null) && inTabs + carried == 127 && (m == "" || (m.StartsWith("No stones") && inTabs == moved)),
+                Check(h.Tabs["source"].All(x => x == null) && inTabs + carried == 127 && (m == "" || (m.StartsWith("No stone") && inTabs == moved)),
                     "stopped after " + stop + " clicks (" + moved + " sorted, " + carried + " in the inventory), a restart finishes the rest " + m);
             }
 
             // stones left only at the far end of the tab
             c = Config(24); h = Game(c, 576, 2000);
             for (int i = 0; i < 500; i++) h.Tabs["source"][i] = null;
+            c.SkipGaps = true;
             so = new WaystoneRunner(c, h, delegate { });
             m = Try(so, true, true);
             Check(m == "" && so.Crafted == 76, "finds stones after many empty columns: " + so.Totals() + m);
@@ -276,9 +280,22 @@ namespace AutoCraft
             m = Try(so, true, false);
             Check(m == "" && so.Crafted == 3 && h.Tabs["source"].Count(x => x.Corr) == 3, "a 3-stone test touches 3 stones: " + so.Totals() + m);
             Check(h.InvReads < 40, "a small test checks only part of the inventory: " + h.InvReads + " reads");
-            c.StoneLimit = 0; so = new WaystoneRunner(c, h, delegate { });
+            Check(h.LastSlot == 2, "the limit ends the reading: last slot read is " + (h.LastSlot + 1));
+            so = new WaystoneRunner(c, h, delegate { }); so.OnSortUntil = v => c.SortUntil = v;
             m = Try(so, false, true);
-            Check(m == "" && so.Sorted == 3 && so.Left == 141, "sort only moves finished stones: " + so.Totals() + m);
+            Check(m == "" && so.Sorted == 3, "sort only then moves those 3: " + so.Totals() + m);
+            c.StoneLimit = 0; so = new WaystoneRunner(c, h, delegate { }); so.OnSortUntil = v => c.SortUntil = v;
+            m = Try(so, true, true);
+            Check(m == "" && so.Sorted == 141, "a full run then does the rest: " + so.Totals() + m);
+
+            // the limit counts stones of any kind, in every mode
+            foreach (bool craft in new[] { true, false })
+            {
+                c = Config(24); h = Game(c, 30, 2000); c.StoneLimit = 7;
+                foreach (FakeGame.Item x in h.Tabs["source"]) if (x != null) { x.Unid = false; x.Rarity = "Rare"; x.Mods = 6; x.Corr = craft; }
+                m = Try(new WaystoneRunner(c, h, delegate { }), craft, true);
+                Check(m == "" && h.LastSlot == 6, (craft ? "craft with corrupted stones" : "sort only with uncrafted stones") + " also ends at the limit " + m);
+            }
 
             c = Config(12); h = Game(c, 144, 2000); h.FullAfter = 10;
             m = Try(new WaystoneRunner(c, h, delegate { }), true, true);

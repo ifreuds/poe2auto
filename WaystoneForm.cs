@@ -282,7 +282,7 @@ namespace AutoCraft
 
         void BuildUi()
         {
-            Text = "AutoCraft - waystones";
+            Text = "AutoCraft - waystones, version 6"; // raise with every build that is handed out
             Font = new Font("Segoe UI", 9f);
             FormBorderStyle = FormBorderStyle.FixedSingle;
             MaximizeBox = false;

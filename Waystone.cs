@@ -388,6 +388,7 @@ namespace AutoCraft
         // inventory: slots the run may use. Everything else in the inventory is never clicked.
         readonly List<int> free = new List<int>();
         readonly SortedDictionary<int, StackItem> orbs = new SortedDictionary<int, StackItem>();
+        bool limited;    // reading ended at the stone limit, so more stones may follow
         string lastText;
         Point lastPoint;
 
@@ -485,28 +486,28 @@ namespace AutoCraft
 
         // First look at every slot, with nothing on the cursor. Later passes know from this
         // which stones the game would refuse.
-        // Reads from the first stone to the first empty slot after it. Empty slots before the first
-        // stone are skipped, and so are gaps left by a sort that was stopped partway (SortUntil).
+        // Reads from the top left to the first empty slot, or until the stone limit is reached.
+        // Gaps left by our own sorting (up to SortUntil) are skipped.
         void ReadAll(bool craft)
         {
-            int total = cfg.GridSize * cfg.GridSize, wanted = 0, emptyRun = 0;
+            int total = cfg.GridSize * cfg.GridSize, emptyRun = 0;
             var empty = new List<int>();
             var gaps = new List<int>();
             for (int slot = 0; slot < total; slot++)
             {
-                if (cfg.StoneLimit > 0 && wanted >= cfg.StoneLimit) break;
+                if (cfg.StoneLimit > 0 && stones.Count >= cfg.StoneLimit) { limited = true; log("Reading ends here: the limit of " + cfg.StoneLimit + " stone(s) is reached."); break; }
                 Progress("Reading the source tab, slot " + (slot + 1) + " of " + total + ", " + stones.Count + " stone(s) found");
                 // after a full empty column, look at each slot only once to save time
                 string text = Read(cfg.GridSlot(slot), emptyRun >= cfg.GridSize ? ReadMode.Quick : ReadMode.Normal);
-                bool canEnd = !cfg.SkipGaps && stones.Count > 0 && slot > cfg.SortUntil;
+                bool canEnd = !cfg.SkipGaps && slot > cfg.SortUntil;
                 if (text == null && canEnd)
                 {
                     // this ends the reading, so make sure it was not just a slow answer
                     game.Pause(250);
                     text = Read(cfg.GridSlot(slot), ReadMode.Normal);
-                    if (text == null) { log("First empty slot: " + Where(slot) + ". Reading ends here."); break; }
+                    if (text == null) { log("Reading ends here: " + Where(slot) + " is empty."); break; }
                 }
-                if (text == null) { empty.Add(slot); emptyRun++; continue; }
+                if (text == null) { log(Where(slot) + ": empty"); empty.Add(slot); emptyRun++; continue; }
                 emptyRun = 0;
                 WaystoneItem it = WaystoneItem.Parse(text);
                 if (!it.IsWaystone) throw new StopRun("The item at " + Where(slot) + " is not a waystone. Check the source tab and the stone grid.", true);
@@ -518,9 +519,9 @@ namespace AutoCraft
                     empty.Clear();
                 }
                 stones.Add(new Stone { Slot = slot, Item = it });
-                if (CraftRules.Finished(it, cfg) != craft) wanted++;
+                log(Where(slot) + ": " + it.Summary());
             }
-            if (stones.Count == 0) throw new StopRun("No stones found. Check the source tab, and use \"Show grid\" to check the stone grid.", true);
+            if (stones.Count == 0) throw new StopRun("No stone in the first slot(s) of the source tab. Check the source tab position, and use \"Show grid\" to check the stone grid. If the stones start further down, turn on \"Read the whole tab\".", true);
             int finished = stones.Count(s => CraftRules.Finished(s.Item, cfg));
             log(stones.Count + " stone(s) found: " + (stones.Count - finished) + " to craft, " + finished + " already finished. The last one is at " + Where(stones[stones.Count - 1].Slot) + ".");
             if (gaps.Count > 0)
@@ -688,8 +689,9 @@ namespace AutoCraft
                 }
                 log(mine.Count + " stone(s) moved to " + target + ".");
             }
-            // stones that stay behind can have gaps between them now
-            SaveSortUntil(stones.Where(s => s.Rule == null).Select(s => s.Slot).DefaultIfEmpty(0).Max());
+            // Stones that stay behind can have gaps before them now. After a limited run, the next
+            // stone can be right behind the last one that was read.
+            SaveSortUntil(limited ? stones[stones.Count - 1].Slot + 1 : stones.Where(s => s.Rule == null).Select(s => s.Slot).DefaultIfEmpty(0).Max());
         }
 
         void SaveSortUntil(int slot) { if (OnSortUntil != null) OnSortUntil(slot); }
