@@ -64,7 +64,7 @@ namespace AutoCraft
 
         void BuildUi()
         {
-            Text = "AutoCraft - tablets, version 2"; // raise with every build that is handed out
+            Text = "AutoCraft - tablets, version 3"; // raise with every build that is handed out
             Font = new Font("Segoe UI", 9f);
             FormBorderStyle = FormBorderStyle.FixedSingle;
             MaximizeBox = false;

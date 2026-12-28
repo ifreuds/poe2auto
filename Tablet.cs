@@ -607,6 +607,8 @@ namespace AutoCraft
             // puts it down, and does nothing when the cursor is empty.
             int last = gaps[gaps.Count - 1];
             if (Read(cfg.GridSlot(last), ReadMode.Normal) == null) ClickSlot(last, wait);
+            // A gap that was wrongly read as empty swaps its tablet onto the cursor. It goes to the slot that is empty now.
+            else if (Read(cfg.GridSlot(from[gaps.Count - 1]), ReadMode.Normal) == null) ClickSlot(from[gaps.Count - 1], wait);
             log(gaps.Count + " gap(s) closed.");
             return true;
         }
