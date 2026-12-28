@@ -819,9 +819,15 @@ namespace AutoCraft
                 log("The gaps could not be closed: the first stone did not move. Check your cursor.");
                 return false;
             }
-            // If a click got lost, a stone can still be on the cursor. This slot should be empty now, so
-            // the click puts it down, and does nothing when the cursor is empty.
-            game.Click(cfg.GridSlot(from[from.Count - 1]), ClickKind.Left);
+            // If a click got lost, a stone can still be on the cursor. Clicking an empty slot puts it down,
+            // and does nothing when the cursor is empty. Only click a slot that was just read as empty:
+            // the last gap, or the slot the last stone came from.
+            foreach (int slot in new[] { gaps[gaps.Count - 1], from[gaps.Count - 1] })
+            {
+                if (Read(cfg.GridSlot(slot), ReadMode.Normal) != null) continue;
+                game.Click(cfg.GridSlot(slot), ClickKind.Left);
+                break;
+            }
             log(gaps.Count + " gap(s) closed, " + Seconds(start));
             return true;
         }

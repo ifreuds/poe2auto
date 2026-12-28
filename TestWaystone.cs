@@ -319,6 +319,20 @@ namespace AutoCraft
                 }
             }
 
+            // whichever click gets lost while closing gaps, no stone may stay on the cursor
+            var bad = new List<int>();
+            for (int n = 4; n < 60; n++)
+            {
+                c = Config(12); h = Game(c, 60, 2000);
+                c.Rules = c.Rules.Where(x => x.Target != "T15 corrupt").ToList();
+                FakeGame g = h; int lose = n;
+                so = new WaystoneRunner(c, h, delegate { });
+                so.OnProgress = p => { if (p.StartsWith("Closing")) { g.Closing = true; g.LoseMovesEvery = lose; } };
+                m = Try(so, true, true);
+                if (m != "" || h.OnCursor != null || h.Tabs["source"].Count(x => x != null) != so.Left) bad.Add(n);
+            }
+            Check(bad.Count == 0, "a lost click never leaves a stone on the cursor " + string.Join(",", bad));
+
             // stop halfway through crafting and through sorting, then only press start again
             foreach (int stop in new[] { 100, 300, 500, 530, 560, 600, 650, 700, 750 })
             {
