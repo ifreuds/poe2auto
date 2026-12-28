@@ -254,6 +254,7 @@ namespace AutoCraft
         public int StartTier { get; set; }
         public int GridSize { get; set; }            // 24 = quad tab, 12 = normal tab
         public bool SkipGaps { get; set; }           // read the whole tab; off = the first empty slot ends the stones
+        public bool CloseGaps { get; set; }          // after sorting, move the last stones into the gaps
         public int SortUntil { get; set; }           // last slot of a sort that did not finish, 0 = none
         public int SkipVaalAtEffectiveness { get; set; } // 0 = always corrupt
         public string DepositClick { get; set; }     // "Ctrl+Shift" or "Ctrl"
@@ -286,6 +287,7 @@ namespace AutoCraft
             StallTimeoutMs = 2500;
             EmptyWaitMs = 250;
             CheckEvery = 10;
+            CloseGaps = true;
             // measured on a 1920x1080 screenshot; the grid is for a quad tab inside a folder
             GridFirst = new Pt(31, 175);
             GridLast = new Pt(634, 778);
@@ -778,7 +780,58 @@ namespace AutoCraft
             }
             // Stones that stay behind can have gaps before them now. After a limited run, the next
             // stone can be right behind the last one that was read.
-            SaveSortUntil(limited ? stones[stones.Count - 1].Slot + 1 : stones.Where(s => s.Rule == null).Select(s => s.Slot).DefaultIfEmpty(0).Max());
+            List<int> stay = stones.Where(s => s.Rule == null).Select(s => s.Slot).ToList();
+            SaveSortUntil(limited ? stones[stones.Count - 1].Slot + 1 : stay.DefaultIfEmpty(0).Max());
+            if (!cfg.CloseGaps) return;
+            if (limited) log("Gaps are not closed after a run with a stone limit, because the stones behind it were not read.");
+            else if (CloseGaps(stay)) SaveSortUntil(Math.Max(0, stay.Count - 1));
+        }
+
+        // Fills each gap, from the first one on, with the last stone of the tab. Every slot up to the
+        // last stone is known, so only the first move is checked.
+        bool CloseGaps(List<int> filled)
+        {
+            var taken = new HashSet<int>(filled);
+            List<int> gaps = Enumerable.Range(0, filled.Count).Where(i => !taken.Contains(i)).ToList();
+            List<int> from = filled.Where(i => i >= filled.Count).OrderByDescending(i => i).ToList();
+            if (gaps.Count == 0) return true;
+            long start = game.NowMs;
+            int wait = 60;
+            for (int i = 0; i < gaps.Count; i++)
+            {
+                Progress("Closing gaps, " + (i + 1) + " of " + gaps.Count);
+                MoveStone(from[i], gaps[i], wait);
+                if (i > 0) continue;
+                if (Read(cfg.GridSlot(gaps[0]), ReadMode.Normal) != null) continue;
+                // too fast for the game: put the stone back if it is on the cursor, then try slower
+                wait = 250;
+                game.Click(cfg.GridSlot(from[0]), ClickKind.Left);
+                game.Pause(wait);
+                if (Read(cfg.GridSlot(from[0]), ReadMode.Normal) == null)
+                {
+                    // that click picked it up instead
+                    game.Click(cfg.GridSlot(from[0]), ClickKind.Left);
+                    game.Pause(wait);
+                }
+                MoveStone(from[0], gaps[0], wait);
+                if (Read(cfg.GridSlot(gaps[0]), ReadMode.Normal) != null) continue;
+                game.Click(cfg.GridSlot(from[0]), ClickKind.Left);
+                log("The gaps could not be closed: the first stone did not move. Check your cursor.");
+                return false;
+            }
+            // If a click got lost, a stone can still be on the cursor. This slot should be empty now, so
+            // the click puts it down, and does nothing when the cursor is empty.
+            game.Click(cfg.GridSlot(from[from.Count - 1]), ClickKind.Left);
+            log(gaps.Count + " gap(s) closed, " + Seconds(start));
+            return true;
+        }
+
+        void MoveStone(int from, int to, int wait)
+        {
+            game.Click(cfg.GridSlot(from), ClickKind.Left);
+            game.Pause(wait);
+            game.Click(cfg.GridSlot(to), ClickKind.Left);
+            game.Pause(wait);
         }
 
         void SaveSortUntil(int slot) { if (OnSortUntil != null) OnSortUntil(slot); }

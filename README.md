@@ -92,7 +92,7 @@ Setup, once:
 2. In the **Positions** list, select a row, hover the spot in game and press **F6**. The next row is selected for you. The slot positions start with values for a quad tab inside a folder at 1920x1080.
 3. If a tab is inside a folder, set its folder row too. The tool then clicks the folder first and the tab second.
 4. Choose the tab type: quad (24x24) or normal (12x12). For another resolution, capture the first and last slot of the stash grid and of the inventory (always 5 rows by 12 columns). Click **Show grid** to draw the slots over the game. Every box should sit on a slot.
-5. Edit the **Sorting** rows. The first matching row wins. A stone that matches no row stays where it is.
+5. Edit the **Sorting** rows. The first matching row wins. A stone that matches no row stays in the source tab.
 6. Test first: set **Only the first stones** to 3 and click **Craft only**. This corrupts 3 stones. Then click **Sort only**. When both work, set it back to 0.
 
 Good to know:
@@ -101,6 +101,7 @@ Good to know:
 - Crafting does not need the inventory at all. Sorting carries stones through the free slots and skips the taken ones, so more free slots means fewer trips.
 - Do not press Shift during a run: letting go of it can drop the currency from the cursor.
 - Put the stones in without gaps, column by column from the top left. The first empty slot after them ends the reading, so the tab can be partly full. Turn on **Read the whole tab, skip gaps** if your stones have gaps.
+- **Close gaps after sorting** (on by default) moves the last stones that stayed in the source tab into the empty slots before them. It does not run after a test with a stone limit.
 - After a stop, put stones that are still in your inventory back into the source tab and press start again. It does only what is left. If it was stopped while sorting, it remembers how far the stones went and reads past the gaps.
 - It stops on a stone of the wrong tier, a missing currency, a full target tab, a lost window focus, or any result it did not expect.
 - Every Vaal result is added to `waystones.jsonl`, so you can see your real odds over time.
