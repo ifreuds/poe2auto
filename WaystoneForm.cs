@@ -80,6 +80,7 @@ namespace AutoCraft
             if (WindowAt(p) != gameWindow) throw new StopRun("Another window covers the position " + p.X + ", " + p.Y + ".", true);
         }
 
+        int slowest = 200; // ms the game recently needed to answer a copy
         bool shiftDown;
         public void HoldShift(bool down)
         {
@@ -108,25 +109,30 @@ namespace AutoCraft
             Pause(cfg.ActionDelayMs);
         }
 
-        public string Read(Point p, bool sure)
+        public string Read(Point p, ReadMode mode)
         {
             CheckTarget(p);
             Inp.HoverAt(p.X, p.Y);
             Pause(cfg.ActionDelayMs);
-            int tries = sure ? 5 : 2;
-            int wait = sure ? 600 : cfg.EmptyWaitMs;
+            int tries = mode == ReadMode.Sure ? 5 : mode == ReadMode.Quick ? 1 : 2;
+            // An empty slot never answers, so wait only a little longer than the slowest recent answer.
+            int wait = mode == ReadMode.Sure ? 600 : Math.Min(cfg.EmptyWaitMs, Math.Max(80, slowest * 2 + 30));
             for (int i = 0; i < tries; i++)
             {
                 CheckTarget(p);
                 uint before = Native.GetClipboardSequenceNumber();
                 Inp.SendCombo(copyMods, Inp.VK_C, shiftDown ? Inp.VK_SHIFT : (ushort)0);
-                long end = NowMs + wait;
+                long sent = NowMs, end = sent + wait;
                 while (NowMs < end)
                 {
                     if (Native.GetClipboardSequenceNumber() != before)
                     {
                         string t = ClipboardUtil.GetText();
-                        if (!string.IsNullOrEmpty(t) && t.Trim().Length > 0) return t;
+                        if (!string.IsNullOrEmpty(t) && t.Trim().Length > 0)
+                        {
+                            slowest = (int)Math.Max(NowMs - sent, slowest * 0.95);
+                            return t;
+                        }
                     }
                     Pause(3);
                 }
@@ -254,7 +260,7 @@ namespace AutoCraft
         DataGridView grid;
         NumericUpDown numTier, numSkipVaal, numDelay, numTabWait, numLimit;
         ComboBox cmbSize, cmbDeposit, cmbCopy;
-        CheckBox chkSkipEmpty, chkHoldShift;
+        CheckBox chkGap, chkHoldShift;
         Button btnBoth, btnCraft, btnSort, btnStop, btnGrid;
         Label lblStatus;
         TextBox txtLog;
@@ -312,14 +318,14 @@ namespace AutoCraft
             numDelay = Num(200, 154, 0, 1000, 30); g2.Controls.Add(numDelay);
             g2.Controls.Add(Lbl("Wait after opening a tab (ms):", 10, 190));
             numTabWait = Num(200, 186, 100, 5000, 500); g2.Controls.Add(numTabWait);
-            g2.Controls.Add(Lbl("Only the first slots:", 10, 222));
+            g2.Controls.Add(Lbl("Only the first stones:", 10, 222));
             numLimit = Num(200, 218, 0, 576, 0); g2.Controls.Add(numLimit);
-            g2.Controls.Add(new Label { Text = "0 = whole tab, try 3 first", Location = new Point(290, 222), AutoSize = true, ForeColor = Color.Gray });
+            g2.Controls.Add(new Label { Text = "0 = all stones, try 3 first", Location = new Point(290, 222), AutoSize = true, ForeColor = Color.Gray });
             g2.Controls.Add(Lbl("Skip the Vaal at effectiveness:", 10, 254));
             numSkipVaal = Num(200, 250, 0, 200, 0); g2.Controls.Add(numSkipVaal);
             g2.Controls.Add(new Label { Text = "0 = always corrupt", Location = new Point(290, 254), AutoSize = true, ForeColor = Color.Gray });
-            chkSkipEmpty = new CheckBox { Text = "Skip empty slots (off = stop at the first empty slot)", Location = new Point(13, 278), AutoSize = true };
-            g2.Controls.Add(chkSkipEmpty);
+            chkGap = new CheckBox { Text = "Stop if there is a gap between stones (off = skip gaps)", Location = new Point(13, 278), AutoSize = true };
+            g2.Controls.Add(chkGap);
             chkHoldShift = new CheckBox { Text = "Hold Shift: pick up each orb stack once (faster)", Location = new Point(13, 302), AutoSize = true };
             g2.Controls.Add(chkHoldShift);
             Controls.Add(g2);
@@ -514,11 +520,11 @@ namespace AutoCraft
                 cfg = new WaystoneConfig { Rules = WaystoneConfig.DefaultRules() };
             }
             SetNum(numTier, cfg.StartTier); SetNum(numSkipVaal, cfg.SkipVaalAtEffectiveness);
-            SetNum(numDelay, cfg.ActionDelayMs); SetNum(numTabWait, cfg.TabWaitMs); SetNum(numLimit, cfg.SlotLimit);
+            SetNum(numDelay, cfg.ActionDelayMs); SetNum(numTabWait, cfg.TabWaitMs); SetNum(numLimit, cfg.StoneLimit);
             cmbSize.SelectedIndex = cfg.GridSize == 12 ? 1 : 0;
             cmbDeposit.SelectedItem = cfg.DepositClick;
             cmbCopy.SelectedItem = cfg.CopyHotkey;
-            chkSkipEmpty.Checked = cfg.SkipEmptySlots;
+            chkGap.Checked = cfg.StopAtGap;
             chkHoldShift.Checked = cfg.HoldShift;
             foreach (SortRule r in cfg.Rules)
                 grid.Rows.Add(r.Enabled, r.Target, r.Tier, r.MinDrop, r.MinEffectiveness, r.MinRarity, r.MinPackSize, r.MinMods, r.NeedAll, r.Corrupted, r.Avoid);
@@ -544,11 +550,11 @@ namespace AutoCraft
             cfg.SkipVaalAtEffectiveness = (int)numSkipVaal.Value;
             cfg.ActionDelayMs = (int)numDelay.Value;
             cfg.TabWaitMs = (int)numTabWait.Value;
-            cfg.SlotLimit = (int)numLimit.Value;
+            cfg.StoneLimit = (int)numLimit.Value;
             cfg.ChangeGridSize(cmbSize.SelectedIndex == 1 ? 12 : 24);
             cfg.DepositClick = (string)cmbDeposit.SelectedItem ?? "Ctrl+Shift";
             cfg.CopyHotkey = (string)cmbCopy.SelectedItem ?? "Ctrl+Shift+C";
-            cfg.SkipEmptySlots = chkSkipEmpty.Checked;
+            cfg.StopAtGap = chkGap.Checked;
             cfg.HoldShift = chkHoldShift.Checked;
             cfg.Rules = grid.Rows.Cast<DataGridViewRow>().Where(r => !r.IsNewRow).Select(r => new SortRule
             {

@@ -90,14 +90,15 @@ Setup, once:
 3. If a tab is inside a folder, set its folder row too. The tool then clicks the folder first and the tab second.
 4. Choose the tab type: quad (24x24) or normal (12x12). For another resolution, capture the first and last slot of the stash grid and of the inventory (always 5 rows by 12 columns). Click **Show grid** to draw the slots over the game. Every box should sit on a slot.
 5. Edit the **Sorting** rows. The first matching row wins. A stone that matches no row stays where it is.
-6. Test first: set **Only the first slots** to 3 and click **Craft only**. This corrupts 3 stones. Then click **Sort only**. When both work, set it back to 0.
+6. Test first: set **Only the first stones** to 3 and click **Craft only**. This corrupts 3 stones. Then click **Sort only**. When both work, set it back to 0.
 
 Good to know:
 
 - Keep some inventory slots free. The tool uses them to carry currency and stones. It uses the four currencies above if they are already in your inventory, and never clicks anything else that was there.
 - **Hold Shift** picks up a stack once and then only clicks stones, which is faster. It needs the game to copy item text while an orb is on the cursor, so test it on 3 slots first.
-- It stops on an empty slot, a stone of the wrong tier, a missing currency, a full target tab, a lost window focus, or any result it did not expect.
-- After a stop part-way through sorting, use **Sort only** for the rest.
+- The tool finds the stones by itself, so the tab can be partly full. Empty slots are skipped and gaps are written in the log. Turn on **Stop if there is a gap between stones** to stop instead.
+- After a stop, press start again. It reads the tab again and does only what is left. Stones that were already in your inventory must be put back or sorted by hand.
+- It stops on a stone of the wrong tier, a missing currency, a full target tab, a lost window focus, or any result it did not expect.
 - Every Vaal result is added to `waystones.jsonl`, so you can see your real odds over time.
 - If stones do not go into the target tab, change **Move stones with** from `Ctrl+Shift` to `Ctrl`. With `Ctrl`, a stash affinity for waystones can send them to a different tab.
 

@@ -64,7 +64,7 @@ namespace AutoCraft
 
         public void HoldShift(bool down) { shift = down; }
 
-        public string Read(Point p, bool sure)
+        public string Read(Point p, ReadMode mode)
         {
             now += 100;
             for (int s = 0; s < 60; s++) if (Cfg.InvSlot(s) == p) InvReads++;
@@ -223,19 +223,48 @@ namespace AutoCraft
             Check(m == "Out of currency: Vaal Orb.", "stops when a currency runs out: " + m);
 
             c = Config(12); h = Game(c, 144, 2000); h.Tabs["source"][17] = null;
-            var gr = new WaystoneRunner(c, h, delegate { });
-            m = Try(gr, true, true);
-            Check(m.StartsWith("Empty slot at column 2, row 6") && gr.Used == 0, "stops at a missing stone before spending: " + m);
-            c.SkipEmptySlots = true; var so = new WaystoneRunner(c, h, delegate { });
+            c.StopAtGap = true; var so = new WaystoneRunner(c, h, delegate { });
             m = Try(so, true, true);
-            Check(m == "" && so.Crafted == 143 && so.Sorted == 143, "skip empty slots does the rest: " + so.Totals() + m);
+            Check(m.StartsWith("Empty slot at column 2, row 6") && so.Used == 0, "stops at a gap when asked to: " + m);
+            c.StopAtGap = false; so = new WaystoneRunner(c, h, delegate { });
+            m = Try(so, true, true);
+            Check(m == "" && so.Crafted == 143 && so.Sorted == 143, "otherwise skips the gap: " + so.Totals() + m);
 
-            c = Config(12); h = Game(c, 144, 2000); c.SlotLimit = 3;
+            // 5 full columns and 7 stones in the sixth, and the count is not given
+            c = Config(24); h = Game(c, 127, 2000); var lines = new List<string>();
+            so = new WaystoneRunner(c, h, lines.Add);
+            m = Try(so, true, true);
+            Check(m == "" && so.Crafted == 127 && so.Sorted == 127, "finds a partly filled tab: " + so.Totals() + m);
+            Check(lines.Any(l => l.Contains("127 stone(s) found") && l.Contains("column 6, row 7")) && !lines.Any(l => l.Contains("between stones")), "reports the last stone, and no gaps after it");
+
+            // stop halfway through crafting and through sorting, then only press start again
+            foreach (int stop in new[] { 300, 700, 1000, 1300 })
+            {
+                c = Config(24); h = Game(c, 127, 2000); h.StopAtClick = stop;
+                Try(new WaystoneRunner(c, h, delegate { }), true, true);
+                int moved = c.Targets.Keys.Sum(t => h.Tabs[t].Count(x => x != null));
+                int carried = h.Inv.Count(x => x != null && x.Orb == null) - 12;
+                h.StopAtClick = int.MaxValue; h.HeldOrb = null;
+                so = new WaystoneRunner(c, h, delegate { });
+                m = Try(so, true, true);
+                int inTabs = c.Targets.Keys.Sum(t => h.Tabs[t].Count(x => x != null));
+                Check(h.Tabs["source"].All(x => x == null) && inTabs + carried == 127 && (m == "" || (m.StartsWith("No stones") && inTabs == moved)),
+                    "stopped after " + stop + " clicks (" + moved + " sorted, " + carried + " in the inventory), a restart finishes the rest " + m);
+            }
+
+            // stones left only at the far end of the tab
+            c = Config(24); h = Game(c, 576, 2000);
+            for (int i = 0; i < 500; i++) h.Tabs["source"][i] = null;
+            so = new WaystoneRunner(c, h, delegate { });
+            m = Try(so, true, true);
+            Check(m == "" && so.Crafted == 76, "finds stones after many empty columns: " + so.Totals() + m);
+
+            c = Config(12); h = Game(c, 144, 2000); c.StoneLimit = 3;
             so = new WaystoneRunner(c, h, delegate { });
             m = Try(so, true, false);
-            Check(m == "" && so.Crafted == 3 && h.Tabs["source"].Count(x => x.Corr) == 3, "a 3-slot test touches 3 stones: " + so.Totals() + m);
+            Check(m == "" && so.Crafted == 3 && h.Tabs["source"].Count(x => x.Corr) == 3, "a 3-stone test touches 3 stones: " + so.Totals() + m);
             Check(h.InvReads < 40, "a small test checks only part of the inventory: " + h.InvReads + " reads");
-            c.SlotLimit = 0; so = new WaystoneRunner(c, h, delegate { });
+            c.StoneLimit = 0; so = new WaystoneRunner(c, h, delegate { });
             m = Try(so, false, true);
             Check(m == "" && so.Sorted == 3 && so.Left == 141, "sort only moves finished stones: " + so.Totals() + m);
 

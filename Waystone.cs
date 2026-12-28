@@ -234,7 +234,7 @@ namespace AutoCraft
     {
         public int StartTier { get; set; }
         public int GridSize { get; set; }            // 24 = quad tab, 12 = normal tab
-        public bool SkipEmptySlots { get; set; }
+        public bool StopAtGap { get; set; }          // stop when an empty slot has a stone after it
         public int SkipVaalAtEffectiveness { get; set; } // 0 = always corrupt
         public string DepositClick { get; set; }     // "Ctrl+Shift" or "Ctrl"
         public string CopyHotkey { get; set; }
@@ -243,7 +243,7 @@ namespace AutoCraft
         public int StallTimeoutMs { get; set; }
         public int EmptyWaitMs { get; set; }
         public bool HoldShift { get; set; }          // pick an orb stack up once, then only click stones
-        public int SlotLimit { get; set; }           // 0 = whole tab, otherwise only the first slots
+        public int StoneLimit { get; set; }          // 0 = all stones, otherwise only the first ones, for a test
 
         public Pt GridFirst { get; set; }
         public Pt GridLast { get; set; }
@@ -312,8 +312,6 @@ namespace AutoCraft
                 (int)Math.Round(a.Y + (b.Y - a.Y) * (double)row / (rows - 1)));
         }
 
-        public int SlotCount { get { int all = GridSize * GridSize; return SlotLimit > 0 ? Math.Min(SlotLimit, all) : all; } }
-
         // Both tab types fill the same area, so the outer edge stays and the slot centers move.
         public void ChangeGridSize(int size)
         {
@@ -353,13 +351,15 @@ namespace AutoCraft
 
     // ---------------- the run ----------------
 
+    // Sure = an item must be there, so try harder. Quick = probably empty, look only once.
+    public enum ReadMode { Normal, Sure, Quick }
+
     public enum ClickKind { Left, Right, Ctrl, CtrlShift }
 
     public interface IGame
     {
         // Hovers the point and copies the item. Null when nothing was copied.
-        // sure = an item must be there, so try harder before giving up.
-        string Read(Point p, bool sure);
+        string Read(Point p, ReadMode mode);
         void Click(Point p, ClickKind kind);
         void HoldShift(bool down);
         void Pause(int ms);
@@ -428,13 +428,13 @@ namespace AutoCraft
 
         // Right after the cursor moves, the game can still answer with the previous slot's
         // item. Two slots can hold the same text, so ask again a few times, then accept it.
-        string Read(Point p, bool sure)
+        string Read(Point p, ReadMode mode)
         {
-            string t = game.Read(p, sure);
+            string t = game.Read(p, mode);
             for (int i = 0; i < 2 && t != null && t == lastText && p != lastPoint; i++)
             {
                 game.Pause(60);
-                t = game.Read(p, sure);
+                t = game.Read(p, mode);
             }
             lastText = t; lastPoint = p;
             return t;
@@ -453,7 +453,7 @@ namespace AutoCraft
             {
                 Pt pos;
                 if (!cfg.OrbSlots.TryGetValue(orb, out pos) || !pos.Set) continue;
-                StackItem s = StackItem.Parse(Read(pos.P, false));
+                StackItem s = StackItem.Parse(Read(pos.P, ReadMode.Normal));
                 if (s != null && s.Name != orb)
                     throw new StopRun("The slot saved for " + orb + " holds " + s.Name + ". Set it again.", true);
                 inBank[orb] = s == null ? 0 : s.Count;
@@ -471,7 +471,7 @@ namespace AutoCraft
             {
                 if (free.Count >= enough) break;
                 Progress("Looking for free inventory slots (" + (i + 1) + " of 60), nothing is crafted here");
-                string t = Read(cfg.InvSlot(i), false);
+                string t = Read(cfg.InvSlot(i), ReadMode.Normal);
                 if (t == null) { free.Add(i); continue; }
                 StackItem s = StackItem.Parse(t);
                 if (s != null && Orbs.All.Contains(s.Name)) orbs[i] = s;
@@ -482,27 +482,41 @@ namespace AutoCraft
         // ---------- crafting ----------
 
         // First look at every slot, with nothing on the cursor. Later passes know from this
-        // which stones the game would refuse, and an empty slot is found before any currency is spent.
+        // which stones the game would refuse.
+        // Which slots hold stones is found by reading, so any number of columns works, and a
+        // stopped run can simply be started again.
         void ReadAll(bool craft)
         {
-            int total = cfg.SlotCount;
+            int total = cfg.GridSize * cfg.GridSize, wanted = 0, emptyRun = 0;
+            var empty = new List<int>();
+            var gaps = new List<int>();
             for (int slot = 0; slot < total; slot++)
             {
-                Progress("Reading stone " + (slot + 1) + " of " + total);
-                string text = Read(cfg.GridSlot(slot), false);
-                if (text == null)
-                {
-                    if (!craft || cfg.SkipEmptySlots) continue;
-                    throw new StopRun("Empty slot at " + Where(slot) + ". No currency was used. " +
-                        "Fill the gap, or turn on \"Skip empty slots\". If there is a stone, use \"Show grid\" to check the stone grid and the source tab.", true);
-                }
+                if (cfg.StoneLimit > 0 && wanted >= cfg.StoneLimit) break;
+                Progress("Reading the source tab, slot " + (slot + 1) + " of " + total + ", " + stones.Count + " stone(s) found");
+                // after a full empty column, look at each slot only once to save time
+                string text = Read(cfg.GridSlot(slot), emptyRun >= cfg.GridSize ? ReadMode.Quick : ReadMode.Normal);
+                if (text == null) { empty.Add(slot); emptyRun++; continue; }
+                emptyRun = 0;
                 WaystoneItem it = WaystoneItem.Parse(text);
                 if (!it.IsWaystone) throw new StopRun("The item at " + Where(slot) + " is not a waystone. Check the source tab and the stone grid.", true);
                 if (craft && !it.Corrupted && it.Tier != cfg.StartTier)
                     throw new StopRun("The stone at " + Where(slot) + " is tier " + it.Tier + ", not " + cfg.StartTier + ". No currency was used.", true);
+                if (empty.Count > 0)
+                {
+                    if (craft && cfg.StopAtGap)
+                        throw new StopRun("Empty slot at " + Where(empty[0]) + ", with a stone after it. No currency was used.", true);
+                    gaps.AddRange(empty);
+                    empty.Clear();
+                }
                 stones.Add(new Stone { Slot = slot, Item = it });
+                if (CraftRules.Finished(it, cfg) != craft) wanted++;
             }
-            log(stones.Count + " stone(s) found.");
+            if (stones.Count == 0) throw new StopRun("No stones found. Check the source tab, and use \"Show grid\" to check the stone grid.", true);
+            int finished = stones.Count(s => CraftRules.Finished(s.Item, cfg));
+            log(stones.Count + " stone(s) found: " + (stones.Count - finished) + " to craft, " + finished + " already finished. The last one is at " + Where(stones[stones.Count - 1].Slot) + ".");
+            if (gaps.Count > 0)
+                log(gaps.Count + " empty slot(s) between stones, skipped: " + string.Join("; ", gaps.Take(5).Select(g => Where(g)).ToArray()) + (gaps.Count > 5 ? "; ..." : ""));
         }
 
         void LogNeeds()
@@ -559,7 +573,7 @@ namespace AutoCraft
             {
                 Refill(orb, stillNeeded);
                 stack = FindOrb(orb);
-                if (Read(cfg.GridSlot(next.Slot), true) != next.Item.Text)
+                if (Read(cfg.GridSlot(next.Slot), ReadMode.Sure) != next.Item.Text)
                     throw new StopRun("The stone at " + Where(next.Slot) + " looks different after fetching currency. Check the source tab position.", true);
             }
             game.Click(cfg.InvSlot(stack), ClickKind.Right);
@@ -583,7 +597,7 @@ namespace AutoCraft
             long start = game.NowMs;
             while (true)
             {
-                string t = game.Read(p, true);
+                string t = game.Read(p, ReadMode.Sure);
                 lastText = t; lastPoint = p;
                 if (t == null)
                     throw new StopRun("Could not read the stone at " + Where(slot) + " after using " + orb + ". Check your cursor: it may hold the stone or the orb." +
@@ -625,7 +639,7 @@ namespace AutoCraft
             int want = Math.Min((needed + size - 1) / size, free.Count);
             for (int i = 0; i < want; i++)
             {
-                StackItem s = StackItem.Parse(Read(pos.P, i == 0));
+                StackItem s = StackItem.Parse(Read(pos.P, i == 0 ? ReadMode.Sure : ReadMode.Normal));
                 if (s == null || s.Count <= 0) break;
                 if (s.Name != orb) throw new StopRun("The slot saved for " + orb + " holds " + s.Name + ". Set it again.", true);
                 game.Click(pos.P, ClickKind.Ctrl);
@@ -637,7 +651,7 @@ namespace AutoCraft
             int found = 0;
             foreach (int i in free.ToList())
             {
-                StackItem s = StackItem.Parse(Read(cfg.InvSlot(i), false));
+                StackItem s = StackItem.Parse(Read(cfg.InvSlot(i), ReadMode.Normal));
                 if (s == null || s.Name != orb) continue;
                 orbs[i] = s; free.Remove(i);
                 if (++found == moved) break;
@@ -674,7 +688,7 @@ namespace AutoCraft
             foreach (Stone s in batch)
             {
                 Point p = cfg.GridSlot(s.Slot);
-                if (Read(p, true) != s.Item.Text)
+                if (Read(p, ReadMode.Sure) != s.Item.Text)
                     throw new StopRun("The stone at " + Where(s.Slot) + " is not the one read before. Nothing was moved from that slot.", true);
                 game.Click(p, kind);
                 game.Pause(cfg.ActionDelayMs);
@@ -686,7 +700,7 @@ namespace AutoCraft
             var held = new List<int>();
             foreach (int i in free)
             {
-                string t = Read(cfg.InvSlot(i), false);
+                string t = Read(cfg.InvSlot(i), ReadMode.Normal);
                 if (t != null && expect.Remove(t)) held.Add(i);
                 if (expect.Count == 0) break;
             }
@@ -698,7 +712,7 @@ namespace AutoCraft
             {
                 foreach (int i in held) { game.Click(cfg.InvSlot(i), kind); game.Pause(cfg.ActionDelayMs); }
                 game.Pause(150);
-                held = held.Where(i => Read(cfg.InvSlot(i), false) != null).ToList();
+                held = held.Where(i => Read(cfg.InvSlot(i), ReadMode.Normal) != null).ToList();
             }
             if (held.Count > 0)
                 throw new StopRun(held.Count + " stone(s) did not go into " + target + " and are still in your inventory. The tab is probably full.", true);
