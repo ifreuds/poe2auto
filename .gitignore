@@ -1,0 +1,11 @@
+# Build output (rebuild with build.bat)
+*.exe
+*.pdb
+
+# Per-machine state the app writes next to the exe
+config.json
+history.jsonl
+autocraft.log
+
+# Local tool settings
+.claude/settings.local.json
