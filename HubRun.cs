@@ -211,11 +211,16 @@ namespace AutoCraft
             TabletConfig c = Read<TabletConfig>("tablet.json", ref problem);
             if (c != null) { tab = c; old.Add(c); }
             app = Read<AppSettings>("settings.json", ref problem);
-            if (app != null) return problem;
+            if (app != null)
+            {
+                if (app.League.Length == 0) app.League = tab.League.Length > 0 ? tab.League : jewel.League; // from version 1.0 or 1.1
+                return problem;
+            }
             // first start of this app: keep the old files, then take their positions over
             foreach (string n in new[] { "waystone.json", "tablet.json" })
                 try { if (File.Exists(FilePath(n)) && !File.Exists(FilePath(n) + ".old")) File.Copy(FilePath(n), FilePath(n) + ".old"); } catch { }
             app = AppSettings.TakeOver(old, GameScreen(old.SelectMany(o => new[] { o.Currency.Tab, o.Source.Tab })));
+            app.League = tab.League;
             return problem;
         }
 

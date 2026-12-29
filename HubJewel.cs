@@ -22,17 +22,13 @@ namespace AutoCraft
         JewelConfig jewel = new JewelConfig();
         JewelMods jewelMods = new JewelMods(new List<JewelMod>());
         List<JewelRecord> rolled = new List<JewelRecord>(); // the log, oldest first
-        string jewelView = "roll", jewelPick;   // roll / log; "prefix", "suffix" or "rate" while that panel is open
+        string jewelView = "roll", jewelPick;   // roll / log; "mods", "rate" or "league" while that panel is open
         JewelRecord result;                     // of the last run, until the player goes on
         string resultText = "";
         JewelRecord logAt;                      // picked in the log, null = totals
         int logDays;                            // 0 = all
         string logKind = "";
         int rolls;                              // of the run right now
-        List<Market.Rates> market;
-        bool fetching;
-        string marketProblem = "";
-        DateTime fetched = DateTime.MinValue;
 
         static string JewelIcon(string kind) { return kind == "Ring" ? "Prismatic Ring" : kind == "Belt" ? "Heavy Belt" : "Solar Amulet"; }
         static string Div(double v) { return Math.Abs(v) < 0.005 ? "0" : v.ToString(Math.Abs(v) >= 100 ? "0" : "0.##", CultureInfo.InvariantCulture); }
@@ -43,18 +39,23 @@ namespace AutoCraft
         void OpenJewel()
         {
             jewelPick = null; result = null; resultText = "";
-            Go("jewel");
+            UseRates(); // the league may have been changed on another page
             FetchRates(false);
+            Go("jewel");
         }
+
+        void FetchRates(bool again) { if (!jewel.RateByHand) FetchMarket(again); }
+
+        void JewelPicking() { jewelView = "roll"; result = null; resultText = ""; jewelPick = "mods"; find = ""; }
 
         FrameworkElement Jewellery()
         {
             var tabs = Ui.Seg(jewelView, v => { jewelView = v; jewelPick = null; find = ""; result = null; resultText = ""; Go("jewel"); }, "roll", "Roll", "log", "Log").Center();
             tabs.IsEnabled = !running;
-            Button rate = Ui.Ghost(RateText(), () => { jewelView = "roll"; result = null; resultText = ""; jewelPick = jewelPick == "rate" ? null : "rate"; find = ""; Go("jewel"); FetchRates(false); });
+            Button rate = Ui.Ghost(RateText(), () => { jewelView = "roll"; result = null; resultText = ""; jewelPick = jewelPick == "rate" ? null : "rate"; find = ""; FetchRates(false); Go("jewel"); });
             rate.HorizontalAlignment = HorizontalAlignment.Right;
             rate.IsEnabled = !running;
-            return Page(TopBar("Jewellery rolling", tabs, rate), running ? Rolling() : jewelView == "log" ? LogPage() : result != null || resultText.Length > 0 ? JewelResult() : RollPage());
+            return Page(TopBar("Jewellery rolling", tabs, rate), running ? Rolling() : jewelView == "log" ? LogPage() : result != null || resultText.Length > 0 ? JewelResult() : jewelPick == "mods" ? JewelPicker() : RollPage());
         }
 
         // ---------- roll ----------
@@ -77,7 +78,7 @@ namespace AutoCraft
             start.HorizontalAlignment = HorizontalAlignment.Stretch;
             left.Children.Add(start);
             left.Children.Add(Ui.Hint("Put " + A(kind) + " in the middle slot of the currency tab first. It must be rare.").At(6, 10));
-            return TwoParts(Keep("jewel-left", left), Ui.Box(jewelPick == "rate" ? Keep("rate", RatePanel()) : jewelPick != null ? JewelPicker() : Targets(), 28));
+            return TwoParts(Keep("jewel-left", left), Ui.Box(jewelPick == "rate" ? Keep("rate", RatePanel()) : jewelPick == "league" ? Keep("jewel-league", LeaguePanel(() => { jewelPick = "rate"; UseRates(); Changed(); })) : Targets(), 28));
         }
 
         const string NoTab = "Set the currency tab", NoMods = "Pick a modifier";
@@ -93,7 +94,7 @@ namespace AutoCraft
         void JewelFix(string missing)
         {
             if (missing == NoTab) { settingsAt = "currency"; slotAt = null; Go("settings"); return; }
-            jewelView = "roll"; result = null; resultText = ""; jewelPick = "suffix"; find = "";
+            JewelPicking();
             Render();
         }
 
@@ -107,7 +108,7 @@ namespace AutoCraft
                     JewelMod m = jewelMods.Get(jewel.Kind, w.Mod);
                     if (m != null && m.Affix == affix) p.Children.Add(TargetCard(w, m));
                 }
-                p.Children.Add(Ui.Add("Add " + affix, () => { jewelPick = affix; find = ""; Render(); }));
+                p.Children.Add(Ui.Add("Add " + affix, () => { JewelPicking(); Render(); }));
                 return p;
             };
             var top = Ui.Col(Ui.Text("Stop when one of these lands", 24, null, true), Ui.Hint("One hit is enough. Move the slider to ask for a better tier, T1 is the best.").At(0, 4, 0, 20));
@@ -150,18 +151,14 @@ namespace AutoCraft
 
         FrameworkElement JewelPicker()
         {
-            string affix = jewelPick;
             List<JewelWanted> now = jewel.Now();
-            List<Choice> all = jewelMods.For(jewel.Kind).Where(m => m.Affix == affix).Select(m => new Choice
+            List<ModChoice> all = jewelMods.For(jewel.Kind).Select(m => new ModChoice
             {
-                Id = m.Id(), Text = m.Text, Side = m.Tiers.Count == 1 ? "1 tier" : m.Tiers.Count + " tiers", Small = "Best: " + m.Tiers[0].Text
+                Id = m.Id(), Text = m.Text, Prefix = m.Affix == "prefix", Small = (m.Tiers.Count == 1 ? "1 tier" : m.Tiers.Count + " tiers") + ", best " + m.Tiers[0].Text
             }).ToList();
-            List<string> mine = now.Select(w => w.Mod).ToList();
-            return Picker(all, mine, new List<string>(), (id, on) =>
-            {
-                if (on) { mine.Add(id); now.Add(new JewelWanted { Mod = id }); }
-                else { mine.Remove(id); now.RemoveAll(w => w.Mod == id); }
-            }, affix == "prefix" ? "Prefixes" : "Suffixes", () => { jewelPick = null; Changed(); });
+            return PickPage(ModPicker(Ui.Text(jewel.Kind + " modifiers", 24, null, true), all, id => now.Any(w => w.Mod == id), id => "",
+                id => { if (now.RemoveAll(w => w.Mod == id) == 0) now.Add(new JewelWanted { Mod = id }); },
+                () => { jewelPick = null; find = ""; Changed(); }));
         }
 
         // ---------- exchange rate ----------
@@ -180,15 +177,13 @@ namespace AutoCraft
             var p = Ui.Col(
                 Ui.Split(Ui.Text("Exchange rate", 24, null, true), Ui.Primary("Done", () => { jewelPick = null; Changed(); })),
                 Ui.Hint("It is saved with every item, so the log knows what your orbs were worth at that time.").At(0, 6, 0, 22));
-            p.Children.Add(Ui.Field("Source", Ui.Seg(jewel.RateByHand, v => { jewel.RateByHand = v; if (!v) UseRates(); Changed(); if (!v) FetchRates(true); }, false, "Live market", true, "My own")));
+            p.Children.Add(Ui.Field("Source", Ui.Seg(jewel.RateByHand, v => { jewel.RateByHand = v; UseRates(); FetchRates(false); Changed(); }, false, "Live market", true, "My own")));
             if (!jewel.RateByHand)
             {
-                var names = new List<string>();
-                if (market != null) names.AddRange(market.Select(m => m.League));
-                if (jewel.League.Length > 0 && !names.Contains(jewel.League)) names.Insert(0, jewel.League);
-                var list = new List<object>();
-                foreach (string n in names.Take(6)) { list.Add(n); list.Add(n); }
-                if (list.Count > 0) p.Children.Add(Ui.Field("League", Ui.Seg(jewel.League, v => { jewel.League = v; UseRates(); Changed(); }, list.ToArray())));
+                Button league = Ui.Second(app.League.Length > 0 ? app.League : "Choose your league", () => { jewelPick = "league"; Render(); });
+                p.Children.Add(Ui.Field("League", league));
+                if (jewel.Rate() > 0 && app.League.Length > 0 && jewel.League != app.League)
+                    p.Children.Add(Ui.Text("No rates for " + app.League + " yet. These are from " + jewel.League + ". For a private league, choose My own and type yours.", 14, Ui.Amber).At(116, 0, 0, 16));
             }
             foreach (string o in ChaosOrbs.All)
             {
@@ -211,54 +206,18 @@ namespace AutoCraft
                 p.Children.Add(Ui.Row(Icons.Get(ChaosOrbs.Divine, 34), Ui.Text("1  =", 16, Ui.Dim).At(10, 0, 14), value, Icons.Get(orb, 34).At(12, 0, 10), Ui.Text(orb, 16, Ui.Dim)).At(116, 0, 0, 14));
             }
             if (!jewel.RateByHand)
-                p.Children.Add(Ui.Row(Ui.Second(fetching ? "Loading" : "Refresh", () => FetchRates(true)), Ui.Hint(marketProblem.Length > 0 ? marketProblem : when).At(14)).At(116, 6));
+                p.Children.Add(Ui.Row(Ui.Second(fetching ? "Loading" : "Refresh", () => { FetchRates(true); Render(); }), Ui.Hint(marketProblem.Length > 0 ? marketProblem : when).At(14)).At(116, 6));
             return p;
         }
 
         void UseRates()
         {
             if (market == null || market.Count == 0 || jewel.RateByHand) return;
-            Market.Rates r = market.FirstOrDefault(m => m.League == jewel.League);
-            if (r == null && jewel.League.Length == 0) r = market.FirstOrDefault(m => m.League == tab.League) ?? market[0];
-            if (r == null) { marketProblem = "No trades in " + jewel.League + " in the last hours. The old rate is kept."; return; }
-            marketProblem = "";
+            Market.Rates r = market.FirstOrDefault(m => m.League == app.League);
+            if (r == null) return; // private, or no trades: the old rate is kept
             jewel.League = r.League;
             jewel.PerDivine = new Dictionary<string, double>(r.PerDivine);
-            jewel.RateTime = fetched.ToString("d MMM HH:mm", CultureInfo.InvariantCulture);
-        }
-
-        // At most once per hour, because the feed has one file per hour.
-        void FetchRates(bool now)
-        {
-            if (demo || fetching || jewel.RateByHand || !now && (DateTime.Now - fetched).TotalMinutes < 60) return;
-            fetching = true;
-            if (page == "jewel" && jewelPick == "rate") Render();
-            var t = new Thread(() =>
-            {
-                List<Market.Rates> got = null;
-                string problem = "";
-                for (int back = 1; back <= 3 && got == null; back++)
-                    try
-                    {
-                        ServicePointManager.SecurityProtocol |= SecurityProtocolType.Tls12;
-                        using (var web = new WebClient { Encoding = Encoding.UTF8 })
-                        {
-                            web.Headers[HttpRequestHeader.UserAgent] = "AutoCraft";
-                            List<Market.Rates> x = Market.Read(web.DownloadString(Market.Url(Market.Hour(DateTime.UtcNow, back))));
-                            if (x.Count > 0) got = x;
-                        }
-                    }
-                    catch (Exception ex) { problem = ex.Message; }
-                OnUi(delegate
-                {
-                    fetching = false;
-                    if (got != null) { market = got; fetched = DateTime.Now; UseRates(); }
-                    else marketProblem = "Could not load the market data" + (jewel.Rate() > 0 ? ", the old rate is kept. " : ". ") + problem;
-                    // a page that is being typed in must not be built again
-                    if (page == "jewel" && !running && !(System.Windows.Input.Keyboard.FocusedElement is TextBox)) Render();
-                });
-            }) { IsBackground = true };
-            t.Start();
+            jewel.RateTime = marketTime.ToString("d MMM HH:mm", CultureInfo.InvariantCulture);
         }
 
         // ---------- run ----------
@@ -271,6 +230,7 @@ namespace AutoCraft
             if (missing.Count > 0) { Flash(missing[0], "", Ui.Amber); JewelFix(missing[0]); return; }
             FetchRates(false);
             JewelConfig run = ser.Deserialize<JewelConfig>(ser.Serialize(jewel));
+            if (run.RateByHand) run.League = app.League;
             Rect_ screen = GameScreen();
             var c = new WaystoneConfig();
             app.Apply(c, ChaosOrbs.All, screen);

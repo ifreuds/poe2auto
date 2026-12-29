@@ -60,7 +60,7 @@ Setup, once:
 1. In the game, open the stash and your inventory, and keep the tab list open (pinned), so tab names stay in the same place.
 2. In **Setup**, save the waystone tab and one tab for each rule. The folder of the last tab is used again, so you save it only once.
 3. Choose quad or normal tab under **Slots in the tab**.
-4. In **Sorting**, edit the rules. A stone goes to the first rule it fits, and a stone that fits none stays where it is. Pick modifiers from a list with **Must have** and **Never**. If a rule can never be used because a wider one stands above it, the app says so, and **Fix** puts it in the right place.
+4. In **Sorting**, there is one rule each for T14, T15 and T16 to begin with. Add your own for good stones. A stone goes to the first rule it fits, and a stone that fits none stays where it is. Drag a rule, or use its arrows, to change the order. Pick modifiers with **Must have** and **Never**: prefixes are on the left, suffixes on the right. If a rule can never be used because a wider one stands above it, the app says so, and **Fix** puts it in the right place.
 5. Test first: **Try 3 first** with **Craft only**. This corrupts 3 stones. Then **Sort only**. When both work, choose **Whole tab**.
 
 Good to know:
@@ -84,7 +84,7 @@ One pass over the tab per currency:
 1. Scroll of Wisdom on unidentified tablets
 2. Orb of Transmutation on normal ones
 3. Orb of Augmentation on magic ones with 1 modifier. It is skipped when no augment could make the tablet worth keeping.
-4. Regal Orb on magic ones that have a modifier marked **Worth a regal**
+4. Regal Orb on magic ones that have what the filter asks for: one wanted modifier, or a wanted prefix and a wanted suffix
 5. Exalted Orb on those, to reach 4 modifiers
 6. Orb of Alchemy on the rest
 
@@ -92,11 +92,13 @@ Every tablet is read right before and right after each click, because the next s
 
 **Filters.** Pick a tablet type and choose modifiers from the list:
 
-- **Wanted**: **At least** says how many of them a tablet needs. The slider sets the lowest roll, if you want one.
-- **Worth a regal**: a magic tablet with this modifier is worth keeping. On for every new one.
+- **Wanted modifiers**: prefixes on the left, suffixes on the right. The slider sets the lowest roll, if you want one.
+- **A finished tablet is good with**: any one of them, a prefix and a suffix, or a number of them. For two different pairs, copy the filter and change the modifiers.
+- **Use a Regal Orb on a magic tablet with**: one wanted modifier, a wanted prefix and suffix, or never.
+- **What happens** says in words what the crafter does with this filter.
 - **Never**: a tablet with it does not fit the filter.
 - **Goes to tab**: several filters can use the same tab.
-- **Price**, in exalted: typed in by hand and saved with the date and the league. **Look up price** opens the trade site and copies the wanted modifiers. If a tablet fits several filters, the highest price wins. Prices older than 7 days or from another league are marked as old.
+- **Price**, in exalted: typed in by hand and saved with the date and the league. **Look up price** opens the trade site and copies the wanted modifiers. If a tablet fits several filters, the highest price wins. Prices older than 7 days or from another league are marked as old. Pick the league from the list (it comes from the public feed of the in-game currency exchange), or type the name of a private league. It counts for every crafter and is also in **Settings**.
 
 A filter without any wanted modifier takes everything of its type, for example as a "Rest" tab. Tablets that fit no filter stay in the source tab. **Close gaps after sorting** (on by default) moves the last of them into the empty slots, but not after a run with a tablet limit.
 
@@ -115,7 +117,7 @@ The modifier list is `tablet-mods.json`, from the game data of version 1.0.1.2.2
 Rolls one amulet, ring or belt with Chaos Orbs and stops the moment a modifier you want lands. A Chaos Orb takes one random modifier away and adds a new one.
 
 1. Put a rare item in the big slot in the middle of the **currency tab**. The app never leaves that tab.
-2. Choose Amulet, Ring or Belt. **Add prefix** and **Add suffix** show only the modifiers this item can have.
+2. Choose Amulet, Ring or Belt. **Add prefix** or **Add suffix** opens the list of modifiers this item can have, prefixes on the left and suffixes on the right.
 3. Move the slider to ask for a better tier. T1 is the best. One hit is enough to stop.
 4. Choose the orb and how many it may use, then press **F8**.
 
@@ -127,7 +129,7 @@ Rolls one amulet, ring or belt with Chaos Orbs and stops the moment a modifier y
 
 **The log** keeps every item: base, orbs used, time, how it ended, and the exchange rate at that moment. Type what an item costs and what it sells for, and it shows profit or loss per item and on average. Going on with the same item continues its entry. Hits without a price are left out of the profit until you add one.
 
-The rate comes from the public data of the in-game currency exchange, once per hour. Click the rate at the top right to choose your league or type your own.
+The rate comes from the public data of the in-game currency exchange, once per hour. Click the rate at the top right to choose your league or type your own rate. The league is shared with the other crafters. A private league has no public rate, so type it.
 
 Settings are in `jewel.json`, the log in `jewel-log.json`. Both stay on this PC. The modifier list is `jewel-mods.json`, from the game data of version 1.0.1.2.2.
 

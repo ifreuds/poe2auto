@@ -149,6 +149,8 @@ namespace AutoCraft
         public string Type { get; set; }    // "Any" or one of TabletMods.Types
         public string Target { get; set; }
         public int Need { get; set; }       // how many of the wanted modifiers must be there
+        public bool Pair { get; set; }      // among them must be a prefix and a suffix
+        public bool RegalPair { get; set; } // a magic tablet needs a wanted prefix and a wanted suffix for a regal
         public List<WantedMod> Wanted { get; set; }
         public List<string> Never { get; set; }
         public double Price { get; set; }   // in Exalted Orbs, typed in by the player
@@ -157,7 +159,7 @@ namespace AutoCraft
 
         public TabletFilter() { Enabled = true; Type = "Any"; Target = ""; Need = 1; Wanted = new List<WantedMod>(); Never = new List<string>(); PriceDate = ""; League = ""; }
 
-        public int Needed { get { return Math.Min(Math.Max(1, Need), Wanted.Count); } }
+        public int Needed { get { return Math.Min(Math.Max(Pair ? 2 : 1, Need), Wanted.Count); } }
 
         bool Allows(TabletItem it) { return (Type == "Any" || Type == it.Type) && !it.Mods.Any(m => m.Mod != null && Never.Contains(m.Mod.Text)); }
 
@@ -170,7 +172,22 @@ namespace AutoCraft
 
         int Have(TabletItem it, TabletMods mods) { return Wanted.Count(w => Good(w, it, mods)); }
 
-        public bool Matches(TabletItem it, TabletMods mods) { return Enabled && Allows(it) && Have(it, mods) >= Needed; }
+        // Is a wanted prefix (or suffix) on the tablet?
+        bool HasSide(TabletItem it, TabletMods mods, bool prefix) { return Wanted.Any(w => Good(w, it, mods) && mods.Get(w.Mod).IsPrefix == prefix); }
+
+        public bool Matches(TabletItem it, TabletMods mods)
+        {
+            return Enabled && Allows(it) && Have(it, mods) >= Needed && (!Pair || HasSide(it, mods, true) && HasSide(it, mods, false));
+        }
+
+        // Has it a wanted prefix and a wanted suffix, or can it still get what is missing?
+        bool PairPossible(TabletItem it, TabletMods mods, int prefixes, int suffixes)
+        {
+            List<TabletMod> open = Open(it, mods, prefixes, suffixes).Select(w => mods.Get(w.Mod)).ToList();
+            bool pre = HasSide(it, mods, true), suf = HasSide(it, mods, false);
+            if (pre || suf) return (pre || open.Any(m => m.IsPrefix)) && (suf || open.Any(m => !m.IsPrefix));
+            return open.Any(p => p.IsPrefix && open.Any(s => !s.IsPrefix && (p.Group.Length == 0 || p.Group != s.Group)));
+        }
 
         // Wanted modifiers that can still be added to this tablet.
         IEnumerable<WantedMod> Open(TabletItem it, TabletMods mods, int prefixes, int suffixes)
@@ -191,18 +208,18 @@ namespace AutoCraft
             List<TabletMod> open = Open(it, mods, 2, 2).Select(w => mods.Get(w.Mod)).ToList();
             Func<bool, int> fit = prefix => Math.Min(2 - it.Mods.Count(r => r.IsPrefix == prefix),
                 open.Where(m => m.IsPrefix == prefix).GroupBy(m => m.Group.Length > 0 ? m.Group : m.Text).Count());
-            return Have(it, mods) + fit(true) + fit(false) >= Needed;
+            return Have(it, mods) + fit(true) + fit(false) >= Needed && (!Pair || PairPossible(it, mods, 2, 2));
         }
 
         public bool KeepsMagic(TabletItem it, TabletMods mods)
         {
-            return CanStillMatch(it, mods) && Wanted.Any(w => w.Regal && Good(w, it, mods));
+            return CanStillMatch(it, mods) && (RegalPair ? HasSide(it, mods, true) && HasSide(it, mods, false) : Wanted.Any(w => w.Regal && Good(w, it, mods)));
         }
 
         // Could one more modifier make this normal or magic tablet worth keeping?
         public bool OneMoreCouldKeep(TabletItem it, TabletMods mods)
         {
-            return CanStillMatch(it, mods) && Open(it, mods, 1, 1).Any(w => w.Regal);
+            return CanStillMatch(it, mods) && (RegalPair ? PairPossible(it, mods, 1, 1) : Open(it, mods, 1, 1).Any(w => w.Regal));
         }
 
         public string Title()
@@ -278,7 +295,7 @@ namespace AutoCraft
             if (on.Count == 0) m.Add("at least one filter");
             foreach (TabletFilter f in on)
                 if (!(f.Type == "Any" ? TabletMods.Types : new[] { f.Type }).Any(t => f.CanStillMatch(new TabletItem { Type = t }, mods)))
-                    m.Add("a filter that is possible (\"" + f.Title() + "\" asks for more than 2 prefixes or 2 suffixes)");
+                    m.Add("a filter that is possible (\"" + f.Title() + "\" can't get what it asks for: a tablet has 2 prefixes and 2 suffixes)");
             if (!Source.Tab.Set) m.Add("source tab");
             if (!GridFirst.Set || !GridLast.Set) m.Add("first and last tablet slot");
             if (craft)
