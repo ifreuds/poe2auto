@@ -637,8 +637,9 @@ namespace AutoCraft
                 if (f.Wanted.Count > 1 || f.Pair)
                 {
                     var n = new List<object> { 1, "Any one", 0, "A prefix and a suffix" };
-                    for (int i = 2; i <= Math.Min(4, f.Wanted.Count); i++) { n.Add(i); n.Add(i == f.Wanted.Count ? "All " + i : "Any " + i); }
-                    p.Children.Add(Ask("A finished tablet is good with", Ui.Seg(f.Pair ? 0 : f.Needed, v => { f.Pair = v == 0; f.Need = v == 0 ? 2 : v; Changed(); }, n.ToArray())));
+                    bool two = f.Wanted.Count == 2 && pre && suf; // then "both" is the pair
+                    if (!two) for (int i = 2; i <= Math.Min(4, f.Wanted.Count); i++) { n.Add(i); n.Add(i == f.Wanted.Count ? (i == 2 ? "Both" : "All " + i) : "Any " + i); }
+                    p.Children.Add(Ask("A finished tablet is good with", Ui.Seg(f.Pair || two && f.Needed == 2 ? 0 : f.Needed, v => { f.Pair = v == 0; f.Need = v == 0 ? 2 : v; Changed(); }, n.ToArray())));
                 }
                 p.Children.Add(Ask("Use a Regal Orb on a magic tablet with", Ui.Seg(RegalOn(f), v => { f.RegalPair = v == 2; foreach (WantedMod w in f.Wanted) w.Regal = v != 0; Changed(); }, 1, "One wanted", 2, "A wanted prefix and suffix", 0, "Never")));
                 if ((f.Pair || f.RegalPair) && !(pre && suf)) p.Children.Add(Ui.Row(Ui.Dot(Ui.Amber).At(0, 0, 10), Ui.Text("Add a wanted " + (pre ? "suffix" : "prefix") + " too, or no tablet can fit.", 14, Ui.Amber)).At(0, 0, 0, 16));
@@ -690,7 +691,7 @@ namespace AutoCraft
                 step(TabletOrbs.Regal, (regal == 2 ? "With a wanted prefix and a wanted suffix" : "With " + (f.Wanted.Count == 1 ? "your" : "one") + " wanted modifier") + ", it gets a Regal and an Exalted Orb. It keeps what it has and ends with 4 modifiers.");
             }
             step(Orbs.Alchemy, (regal > 0 ? "Every other white or magic tablet" : "Every white or magic tablet") + " gets an Alchemy: 4 new modifiers, the old ones are lost.");
-            string good = f.Wanted.Count == 0 ? "Every finished tablet" : "A finished tablet with " + (f.Pair ? "a wanted prefix and a wanted suffix" : f.Needed == f.Wanted.Count ? (f.Wanted.Count == 1 ? "your wanted modifier" : "all " + f.Wanted.Count + " wanted modifiers") : f.Needed == 1 ? "any wanted modifier" : f.Needed + " wanted modifiers");
+            string good = f.Wanted.Count == 0 ? "Every finished tablet" : "A finished tablet with " + (f.Pair ? "a wanted prefix and a wanted suffix" : f.Needed == f.Wanted.Count ? (f.Wanted.Count == 1 ? "your wanted modifier" : f.Wanted.Count == 2 ? "both wanted modifiers" : "all " + f.Wanted.Count + " wanted modifiers") : f.Needed == 1 ? "any wanted modifier" : f.Needed + " wanted modifiers");
             step(TabletIcon(f.Type), good + (f.Never.Count > 0 ? " and none from Never" : "") + " goes to " + (f.Target.Length > 0 ? f.Target : "its tab") + ". The rest stays in the source tab.");
             if (tab.Filters.Any(o => o != f && o.Enabled && (o.Type == f.Type || o.Type == "Any" || f.Type == "Any"))) p.Children.Add(Ui.Hint("Another filter for the same tablets can also ask for a Regal, or take a tablet if its price is higher."));
             return Ui.Box(p, 18, Ui.Raised, 14).At(0, 0, 0, 22);
@@ -715,7 +716,7 @@ namespace AutoCraft
                 see(); refresh();
             });
             price.Width = 90;
-            Button league = Ui.Ghost(app.League.Length > 0 ? app.League : "Choose your league", () => { CommitName(); picking = "league"; Render(); });
+            Button league = Ui.Second(app.League.Length > 0 ? app.League : "Choose your league", () => { CommitName(); picking = "league"; Render(); });
             league.ToolTip = "Change the league";
             see();
             return Ui.Col(Ui.Wrap(Ui.Row(price, Icons.Get("Exalted Orb", 28).At(8, 0, 20), league.At(0, 0, 10)), Ui.Second("Look up price", () => CheckPrice(f))), age.At(0, 8));
