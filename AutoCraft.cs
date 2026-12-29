@@ -32,7 +32,6 @@ namespace AutoCraft
         public string group { get; set; }
         public int tier { get; set; }
         public int ilvl { get; set; }
-        public int weight { get; set; }
         public string values { get; set; }
     }
 

@@ -12,11 +12,11 @@ function Build($version) {
 }
 function Wait-For($what, $test) { foreach ($i in 1..100) { $x = & $test; if ($x) { return $x }; Start-Sleep -Milliseconds 200 }; throw "Waited too long for: $what" }
 function Running { Get-Process AutoCraft -ErrorAction Ignore | Where-Object { $_.MainWindowHandle -ne 0 } | Select-Object -First 1 }
-function Find($name) {
+function Find($name, $button) {
   $p = Running; if (-not $p) { return }
-  $A::FromHandle($p.MainWindowHandle).FindAll('Descendants', [Windows.Automation.Condition]::TrueCondition) | Where-Object { $_.Current.Name -like $name } | Select-Object -First 1
+  $A::FromHandle($p.MainWindowHandle).FindAll('Descendants', [Windows.Automation.Condition]::TrueCondition) | Where-Object { $_.Current.Name -like $name -and (-not $button -or $_.Current.ControlType.ProgrammaticName -eq 'ControlType.Button') } | Select-Object -First 1
 }
-function Click($name) { (Wait-For "button $name" { Find $name }).GetCurrentPattern([Windows.Automation.InvokePattern]::Pattern).Invoke() }
+function Click($name) { (Wait-For "button $name" { Find $name $true }).GetCurrentPattern([Windows.Automation.InvokePattern]::Pattern).Invoke() }
 function Hash($f) { (Get-FileHash $f).Hash }
 function Stop-App { Get-Process AutoCraft -ErrorAction Ignore | ForEach-Object { $_.CloseMainWindow() | Out-Null; if (-not $_.WaitForExit(8000)) { $_.Kill(); throw 'did not close' } } }
 

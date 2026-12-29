@@ -153,7 +153,7 @@ Raise `Version` in `Hub.cs`, write what is new in `notes.txt` (one line each) an
 
 ## Credits
 
-Game data and icons belong to Grinding Gear Games. Modifier lists are made with data from [RePoE](https://github.com/repoe-fork/repoe-fork.github.io) and [poe2db](https://poe2db.tw/) (CC BY-NC-SA 3.0). The font is Geist (SIL Open Font License, see `fonts/LICENSE.txt`).
+Game data and icons belong to Grinding Gear Games. Modifier lists are made with data from [RePoE](https://github.com/repoe-fork/repoe-fork.github.io) and [poe2db](https://poe2db.tw/) (CC BY-NC-SA 3.0), and the older amulet list partly from poe2db or [Craft of Exile](https://www.craftofexile.com/). The font is Geist (SIL Open Font License, see `fonts/LICENSE.txt`).
 
 ## Note
 

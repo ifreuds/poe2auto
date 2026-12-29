@@ -177,7 +177,9 @@ namespace AutoCraft
         {
             var g = new Grid { Margin = new Thickness(56, 36, 56, 24) };
             foreach (GridLength h in new[] { GridLength.Auto, new GridLength(1, GridUnitType.Star), GridLength.Auto }) g.RowDefinitions.Add(new RowDefinition { Height = h });
-            var top = Ui.Split(Ui.Text("What do you want to craft?", 36, null, true), Ui.Row(UpdateButton(), Ui.Raw(Ui.Row(Ui.Line(Ui.Sliders, 22, Ui.Dim).At(0, 0, 10), Ui.Text("Settings", 16, Ui.Dim)), () => Go("settings"), Ui.None, Ui.Raised, Ui.Hover, 12, 44, 14)));
+            Button settings = Ui.Raw(Ui.Row(Ui.Line(Ui.Sliders, 22, Ui.Dim).At(0, 0, 10), Ui.Text("Settings", 16, Ui.Dim)), () => Go("settings"), Ui.None, Ui.Raised, Ui.Hover, 12, 44, 14);
+            System.Windows.Automation.AutomationProperties.SetName(settings, "Settings");
+            var top = Ui.Split(Ui.Text("What do you want to craft?", 36, null, true), Ui.Row(UpdateButton(), settings));
             var cards = Ui.Columns(new double[] { 0, 20, 0 },
                 Card("Waystones & tablets", "Craft a whole tab, then sort it.", () => Go("craft", "craft"), Icons.Get("Breach Tablet", 96, true).At(0, 0, -14), Icons.Get(Icons.Waystone(15), 126, true), Icons.Get("Delirium Tablet", 96, true).At(-14)),
                 null,
