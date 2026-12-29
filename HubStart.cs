@@ -168,14 +168,15 @@ namespace AutoCraft
             {
                 IntPtr above = Native.WindowFromPoint(new POINT { X = (int)middle.X, Y = (int)middle.Y });
                 if (above == mine) break;
-                ShowWindow(Native.GetAncestor(above, 2), 6);
+                if (i == 0) ShowWindow(Native.GetAncestor(above, 2), 6);
+                SetWindowPos(mine, new IntPtr(-1), 0, 0, 0, 0, 0x43);
                 Activate(); settle(); settle();
             }
             string before = string.Join(", ", way.Rules.Select(r => r.Target).ToArray());
             go("T16 sell", 0.5); mouse_event(2, 0, 0, 0, IntPtr.Zero); settle();
             go("T16", 0.5); go("T14", 0.8);
             POINT at; Native.GetCursorPos(out at);
-            string seen = "mouse at " + at.X + "," + at.Y + ", over this window " + (Native.WindowFromPoint(at) == new System.Windows.Interop.WindowInteropHelper(this).Handle) + " but " + NameOf(Native.WindowFromPoint(at)) + ", WPF sees " + System.Windows.Input.Mouse.DirectlyOver + " " + System.Windows.Input.Mouse.LeftButton + ", key " + Native.GetAsyncKeyState(1) + ", captured " + System.Windows.Input.Mouse.Captured;
+            string seen = "mouse at " + at.X + "," + at.Y + ", over this window " + (Native.WindowFromPoint(at) == new System.Windows.Interop.WindowInteropHelper(this).Handle) + " but " + NameOf(Native.WindowFromPoint(at)) + ", mine " + NameOf(mine) + " " + WindowState + ", WPF sees " + System.Windows.Input.Mouse.DirectlyOver + " " + System.Windows.Input.Mouse.LeftButton + ", key " + Native.GetAsyncKeyState(1) + ", captured " + System.Windows.Input.Mouse.Captured;
             shot("14-sorting-drag", this);
             mouse_event(4, 0, 0, 0, IntPtr.Zero); settle();
             string after = string.Join(", ", way.Rules.Select(r => r.Target).ToArray());
@@ -214,6 +215,7 @@ namespace AutoCraft
         [System.Runtime.InteropServices.DllImport("user32.dll", CharSet = System.Runtime.InteropServices.CharSet.Unicode)] static extern int GetClassName(IntPtr w, System.Text.StringBuilder s, int n);
         [System.Runtime.InteropServices.DllImport("user32.dll", CharSet = System.Runtime.InteropServices.CharSet.Unicode)] static extern int GetWindowText(IntPtr w, System.Text.StringBuilder s, int n);
         [System.Runtime.InteropServices.DllImport("user32.dll")] static extern bool ShowWindow(IntPtr w, int how);
+        [System.Runtime.InteropServices.DllImport("user32.dll")] static extern bool SetWindowPos(IntPtr w, IntPtr after, int x, int y, int wide, int high, uint how);
         [System.Runtime.InteropServices.DllImport("user32.dll")] static extern bool SetCursorPos(int x, int y);
         [System.Runtime.InteropServices.DllImport("user32.dll")] static extern void mouse_event(uint what, int x, int y, uint data, IntPtr extra);
     }
