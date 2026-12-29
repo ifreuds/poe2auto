@@ -130,6 +130,9 @@ namespace AutoCraft
             tab.Filters.Add(new TabletFilter { Type = "Delirium", Target = "Delirium rest" });
             take("22-tablets-filter");
             tab.Filters[0].Pair = tab.Filters[0].RegalPair = true; scrolled["filter"] = 330; take("22-tablets-pair");
+            picked = 1; scrolled.Remove("filter"); take("22-tablets-nothing"); picked = 0;
+            tab.Filters[0].RegalPair = false; foreach (WantedMod w in tab.Filters[0].Wanted) w.Regal = false; scrolled["filter"] = 330; take("22-tablets-alchemy");
+            tab.Filters[0].RegalPair = true; foreach (WantedMod w in tab.Filters[0].Wanted) w.Regal = true;
             scrolled["filter"] = 2000; take("22-tablets-price"); scrolled.Remove("filter");
             WantedMod gone = tab.Filters[0].Wanted[0]; tab.Filters[0].Wanted.RemoveAt(0); take("22-tablets-half"); tab.Filters[0].Wanted.Insert(0, gone);
             picking = "league"; take("22-tablets-league");

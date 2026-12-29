@@ -87,13 +87,15 @@ Good to know:
 
 It crafts a tab of tablets to 4 modifiers and moves the ones that fit your filters to their tabs.
 
+Every white tablet first gets 2 modifiers (Transmutation, then Augmentation). Then the app checks them. A good tablet is kept: Regal, then Exalted Orb. A bad one starts over with an Alchemy. The filter says what good means.
+
 One pass over the tab per currency:
 
 1. Scroll of Wisdom on unidentified tablets
 2. Orb of Transmutation on normal ones
-3. Orb of Augmentation on magic ones with 1 modifier. It is skipped when no augment could make the tablet worth keeping.
+3. Orb of Augmentation on magic ones with 1 modifier.
 4. Regal Orb on magic ones that have what the filter asks for: one wanted modifier, or a wanted prefix and a wanted suffix
-5. Exalted Orb on those, to reach 4 modifiers
+5. Exalted Orb on those, to reach 4 modifiers. It is skipped when the tablet can no longer become good.
 6. Orb of Alchemy on the rest
 
 Every tablet is read right before and right after each click, because the next step depends on it.
@@ -101,14 +103,13 @@ Every tablet is read right before and right after each click, because the next s
 **Filters.** Pick a tablet type and choose modifiers from the list:
 
 - **Wanted modifiers**: prefixes on the left, suffixes on the right. The slider sets the lowest roll, if you want one.
-- **A finished tablet is good with**: any one of them, a prefix and a suffix, or a number of them. For two different pairs, copy the filter and change the modifiers.
-- **Use a Regal Orb on a magic tablet with**: one wanted modifier, a wanted prefix and suffix, or never.
-- **What happens** says in words what the crafter does with this filter.
+- **Check the 2 modifiers**: good with one wanted modifier, or only with a wanted prefix and suffix. **No check, only Alchemy** skips the first steps.
+- **Check the finished tablet**: good with any one of them, a prefix and a suffix, or a number of them. For two different pairs, copy the filter and change the modifiers.
 - **Never**: a tablet with it does not fit the filter.
 - **Goes to tab**: several filters can use the same tab.
 - **Price**, in exalted: typed in by hand and saved with the date and the league. **Look up price** opens the trade site and copies the wanted modifiers. If a tablet fits several filters, the highest price wins. Prices older than 7 days or from another league are marked as old. Pick the league from the list (it comes from the public feed of the in-game currency exchange), or type the name of a private league. It counts for every crafter and is also in **Settings**.
 
-A filter without any wanted modifier takes everything of its type, for example as a "Rest" tab. Tablets that fit no filter stay in the source tab. **Close gaps after sorting** (on by default) moves the last of them into the empty slots, but not after a run with a tablet limit.
+A filter without any wanted modifier does not craft, because the app cannot tell good from bad. It only collects finished tablets of its type, for example as a "Rest" tab. Tablets that fit no filter stay in the source tab. **Close gaps after sorting** (on by default) moves the last of them into the empty slots, but not after a run with a tablet limit.
 
 **Left alone:** tablets whose type has no filter, partly used tablets (fewer than 10 uses, can be changed), unique and corrupted ones.
 
