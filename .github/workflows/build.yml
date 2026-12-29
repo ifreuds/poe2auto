@@ -1,0 +1,39 @@
+name: Build and test on Windows
+
+on:
+  push:
+    branches: ["claude/**"]
+    paths: ["**.cs", "**.xaml", "**.json", "build.bat", ".github/workflows/build.yml"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: build-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: windows-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build with the compiler that ships with Windows
+        shell: cmd
+        run: build.bat nopause
+      - name: Test
+        shell: cmd
+        run: |
+          set CSC=%WINDIR%\Microsoft.NET\Framework64\v4.0.30319\csc.exe
+          set SRC=AutoCraft.cs Waystone.cs WaystoneForm.cs Tablet.cs TabletForm.cs
+          %CSC% /nologo /target:exe /main:AutoCraft.WaystoneTest /out:WaystoneTest.exe /r:System.Web.Extensions.dll %SRC% TestWaystone.cs || exit /b 1
+          %CSC% /nologo /target:exe /main:AutoCraft.TabletTest /out:TabletTest.exe /r:System.Web.Extensions.dll %SRC% TestTablet.cs || exit /b 1
+          WaystoneTest.exe || exit /b 1
+          TabletTest.exe || exit /b 1
+      - uses: actions/upload-artifact@v4
+        with:
+          name: AutoCraft
+          path: |
+            AutoCraft.exe
+            *.json
