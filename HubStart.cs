@@ -55,7 +55,7 @@ namespace AutoCraft
             using (DrawingContext d = v.RenderOpen())
             {
                 d.DrawRectangle(w is Strip ? Ui.Track : w.Background, null, new Rect(0, 0, wide, high));
-                d.DrawRectangle(new VisualBrush(what) { Stretch = Stretch.None, AlignmentX = AlignmentX.Left, AlignmentY = AlignmentY.Top }, null, new Rect(0, 0, wide, high));
+                d.DrawRectangle(new VisualBrush(what) { Stretch = Stretch.None, ViewboxUnits = BrushMappingMode.Absolute, Viewbox = new Rect(0, 0, wide, high) }, null, new Rect(0, 0, wide, high));
             }
             var b = new RenderTargetBitmap((int)wide, (int)high, 96, 96, PixelFormats.Pbgra32);
             b.Render(v);
@@ -122,10 +122,19 @@ namespace AutoCraft
             Render();
             RenameTab("T16 sell", "Sell me", new[] { "Sell me", "T16" });
             if (way.Targets["Sell me"].Tab != was || way.Targets.ContainsKey("T16 sell")) throw new Exception("renaming a tab lost its position");
-            Width = 940; Height = 640; way.Rules[0].Target = "Sell me"; page = "home"; take("27-home-small");
+            root.Width = 1120; root.Height = 600; way.Rules[0].Target = "Sell me"; page = "home"; take("27-home-small");
             page = "craft"; take("28-sorting-small");
-            var s2 = new Strip(new System.Drawing.Rectangle(0, 0, 1920, 1080));
-            s2.Say("Exalting, 310 of 524", "F9 stops", "Exalted Orb", 0.59); s2.Show(); shot("29-strip", s2); s2.Close();
+            page = "settings"; settingsAt = "currency"; take("28-settings-small");
+            var s2 = new Strip(System.Windows.Forms.Screen.PrimaryScreen.Bounds);
+            s2.Say("Exalting, 310 of 524", "F9 stops", "Exalted Orb", 0.59); s2.Show(); shot("29-strip", s2);
+            // a run stops when another window covers a slot, so the strip must be invisible to the mouse
+            Win32.RECT r;
+            IntPtr mine = new System.Windows.Interop.WindowInteropHelper(s2).Handle;
+            Win32.GetWindowRect(mine, out r);
+            if (Native.WindowFromPoint(new POINT { X = (r.Left + r.Right) / 2, Y = r.Top + 30 }) == mine) throw new Exception("the strip catches the mouse");
+            int middle = System.Windows.Forms.Screen.PrimaryScreen.Bounds.Width / 2;
+            if (Math.Abs((r.Left + r.Right) / 2 - middle) > 2 || r.Top != 0) throw new Exception("the strip is not at the top centre: " + r.Left + " to " + r.Right + ", top " + r.Top);
+            s2.Close();
         }
     }
 }

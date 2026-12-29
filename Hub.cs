@@ -110,11 +110,12 @@ namespace AutoCraft
             };
             Loaded += delegate
             {
+                if (demo) return; // the pictures need the full size, whatever the screen
                 // from here on the window can be resized, and a small screen gets a smaller window
                 Rect area = SystemParameters.WorkArea;
                 SizeToContent = SizeToContent.Manual;
                 root.Width = double.NaN; root.Height = double.NaN;
-                MinWidth = 940; MinHeight = 600;
+                MinWidth = 1120; MinHeight = 600;
                 if (ActualHeight > area.Height) { Height = area.Height; Top = area.Top; }
                 if (ActualWidth > area.Width) { Width = area.Width; Left = area.Left; }
             };
@@ -161,7 +162,7 @@ namespace AutoCraft
         {
             if (toastTimer != null) toastTimer.Stop();
             Action hide = () => { toast.Child = null; };
-            var line = Ui.Row(Ui.Dot(Ui.Amber).At(0, 0, 14), Ui.Text(text));
+            var line = Ui.Row(Ui.Dot(action != null ? Ui.Quiet : Ui.Amber).At(0, 0, 14), Ui.Text(text));
             ((TextBlock)line.Children[1]).MaxWidth = 700;
             if (action != null) line.Children.Add(Ui.Second(action, () => { hide(); what(); }).At(20));
             line.Children.Add(Ui.Icon(Ui.Cross, "Close", hide).At(6));
@@ -177,7 +178,7 @@ namespace AutoCraft
             var cards = Ui.Columns(new double[] { 0, 20, 0 },
                 Card("Waystones & tablets", "Craft a whole tab, then sort it.", () => Go("craft", "craft"), Icons.Get("Breach Tablet", 96, true).At(0, 0, -14), Icons.Get(Icons.Waystone(15), 126, true), Icons.Get("Delirium Tablet", 96, true).At(-14)),
                 null,
-                Card("Gear", GearOpen ? "Open in its own window." : "Roll one item until it hits.", OpenGear, Icons.Get("Twin Crossbow", 180, true).At(0, 0, -50), Icons.Get("Wyrmscale Coat", 180, true), Icons.Get("Vaal Tower Shield", 180, true).At(-50)));
+                Card("Gear", GearOpen ? "Open in its own window." : "Roll one item until it hits.", OpenGear, Icons.Get("Twin Crossbow", 180, true).At(0, 0, -70), Icons.Get("Wyrmscale Coat", 180, true), Icons.Get("Vaal Tower Shield", 180, true).At(-70)));
             cards.Margin = new Thickness(0, 28, 0, 24);
             var run = new TextBlock { FontSize = 16, Foreground = Ui.Dim };
             if (!string.IsNullOrEmpty(app.LastRun)) { run.Inlines.Add("Last run: "); run.Inlines.Add(new Run(app.LastRun) { Foreground = Ui.Ink }); }
@@ -191,7 +192,7 @@ namespace AutoCraft
         {
             var g = new Grid();
             var glow = new RadialGradientBrush { Center = new Point(0.5, 0.35), GradientOrigin = new Point(0.5, 0.35), RadiusX = 0.55, RadiusY = 0.6 };
-            glow.GradientStops.Add(new GradientStop((Color)ColorConverter.ConvertFromString("#66c63a25"), 0));
+            glow.GradientStops.Add(new GradientStop((Color)ColorConverter.ConvertFromString("#4dc63a25"), 0));
             glow.GradientStops.Add(new GradientStop((Color)ColorConverter.ConvertFromString("#00c63a25"), 1));
             g.Children.Add(new Border { Background = glow, CornerRadius = new CornerRadius(24) });
             StackPanel p = Ui.Row(pictures);
@@ -306,7 +307,7 @@ namespace AutoCraft
             RunResult r = last;
             var p = new StackPanel { MaxWidth = 760 };
             Button again = Ui.Primary(r.Finished ? "Run again (F8)" : "Continue (F8)", () => Start(mode != 2, mode != 1));
-            if (!r.Finished) p.Children.Add(Message(Ui.Amber, r.End, r.Error ? "Check your cursor and your bag, then continue. Finished " + Things + " are skipped." : "You can go on where it stopped.", again.At(24)).At(0, 0, 0, 28));
+            if (!r.Finished) p.Children.Add(Message(Ui.Amber, r.End, r.End.StartsWith("Out of currency") ? "Refill the tab, then continue. Finished " + Things + " are skipped." : r.Error ? "Check your cursor and your bag, then continue. Finished " + Things + " are skipped." : "You can go on where it stopped.", again.At(24)).At(0, 0, 0, 28));
             var count = new TextBlock { VerticalAlignment = VerticalAlignment.Bottom };
             count.Inlines.Add(new Run(r.Count.ToString()) { FontSize = 64, FontWeight = FontWeights.SemiBold });
             count.Inlines.Add(new Run("   " + r.Text().Substring(r.Count.ToString().Length + 1)) { FontSize = 18, Foreground = Ui.Dim });
@@ -513,7 +514,7 @@ namespace AutoCraft
                 {
                     Choice c = x;
                     bool on = mine.Contains(c.Id), taken = other.Contains(c.Id);
-                    var line = Ui.Columns(new double[] { 0, 28 }, Ui.Split(Ui.Text(c.Text), Ui.Hint(taken ? (must ? "In Never" : "In Must have") : c.Side).At(16)), on ? Ui.Line(Ui.Check, 20, Ui.Ember).At(8) : null);
+                    var line = Ui.Columns(new double[] { 0, 28 }, Ui.Split(Ui.Text(c.Text), Ui.Hint(taken ? (must ? "In Never" : Tablets ? "In Wanted" : "In Must have") : c.Side).At(16)), on ? Ui.Line(Ui.Check, 20, Ui.Ember).At(8) : null);
                     Button b = Ui.ListRow(line, on, () => { set(c.Id, !on); Save(); fill(); }, 46);
                     if (c.Small.Length > 0) b.ToolTip = c.Small;
                     b.IsEnabled = !taken;
@@ -531,7 +532,7 @@ namespace AutoCraft
             Action see = () => hint.Visibility = box.Text.Length == 0 ? Visibility.Visible : Visibility.Hidden;
             box.TextChanged += delegate { see(); }; see();
             search.Children.Add(hint);
-            return Page(Ui.Col(Ui.Split(Ui.Text(must ? "Must have" : "Never", 24, null, true), Ui.Primary("Done", () => { picking = null; Render(); })), search.At(0, 14, 0, 12)), Ui.Scroll(rows));
+            return Page(Ui.Col(Ui.Split(Ui.Text(!must ? "Never" : Tablets ? "Wanted" : "Must have", 24, null, true), Ui.Primary("Done", () => { picking = null; Render(); })), search.At(0, 14, 0, 12)), Ui.Scroll(rows));
         }
 
         FrameworkElement WayPicker(SortRule r)
@@ -606,7 +607,7 @@ namespace AutoCraft
             var types = new List<object> { "Any", "Any" };
             foreach (string t in TabletMods.Types) { types.Add(t); types.Add(t); }
             var p = Ui.Col(
-                Ui.Split(NameField(f.Target, s => f.Target = s, () => tab.Filters.Select(x => x.Target), refresh), Ui.Row(Ui.Switch("Filter", f.Enabled, v => { f.Enabled = v; Changed(); }).At(12, 0, 4), Ui.Icon(Ui.Plus, "Copy filter", () =>
+                Ui.Split(NameField(f.Target, s => f.Target = s, () => tab.Filters.Select(x => x.Target), refresh), Ui.Row(Ui.Switch("Filter", f.Enabled, v => { f.Enabled = v; Changed(); }).At(12, 0, 4), Ui.Icon(Ui.Copy, "Copy filter", () =>
                 {
                     CommitName();
                     tab.Filters.Insert(picked + 1, ser.Deserialize<TabletFilter>(ser.Serialize(f)));
@@ -634,7 +635,7 @@ namespace AutoCraft
             {
                 WantedMod w = x;
                 TabletMod m = tabMods.Get(w.Mod);
-                Func<int, string> say = v => v > 0 ? v + " or more" : "Any roll";
+                Func<int, string> say = v => v > 0 ? v + "+" : "Any roll";
                 UIElement roll = null;
                 if (m != null && m.HasRange)
                 {
@@ -923,7 +924,7 @@ namespace AutoCraft
         FrameworkElement Number(string name, string text, int value, int min, int max, int step, Func<int, string> say, Action<int> set)
         {
             var t = Ui.Text(say(value), 16, null, true);
-            return Ui.Col(Ui.Split(Ui.Text(name), t), Ui.Hint(text), new Bar(name, min, max, step, value, v => { t.Text = say(v); set(v); }) { MaxWidth = 520, HorizontalAlignment = HorizontalAlignment.Stretch }.At(0, 4)).At(0, 0, 0, 20);
+            return Ui.Col(Ui.Split(Ui.Text(name), t), text.Length > 0 ? Ui.Hint(text) : null, new Bar(name, min, max, step, value, v => { t.Text = say(v); set(v); }) .At(0, 4)).At(0, 0, 0, 20);
         }
 
         FrameworkElement Options()
@@ -979,6 +980,8 @@ namespace AutoCraft
                 if (a != null && a.Found == null) pic.Opacity = 0.35;
                 g.Children.Add(pic);
                 g.Children.Add(new Border { CornerRadius = new CornerRadius(8), BorderThickness = new Thickness(2), BorderBrush = on ? Ui.Ember : wrong ? Ui.Amber : Ui.None });
+                string rank = s.Name.StartsWith("Greater ") ? "II" : s.Name.StartsWith("Perfect ") ? "III" : "";
+                if (rank.Length > 0) g.Children.Add(new TextBlock { Text = rank, FontSize = 12, FontWeight = FontWeights.SemiBold, Foreground = Ui.Ink, VerticalAlignment = VerticalAlignment.Bottom, HorizontalAlignment = HorizontalAlignment.Left, Margin = new Thickness(6, 0, 0, 3), IsHitTestVisible = false });
                 if (hand) g.Children.Add(new System.Windows.Shapes.Ellipse { Width = 8, Height = 8, Fill = Brushes.White, HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Top, Margin = new Thickness(0, 4, 4, 0) });
                 Button b = Ui.Raw(g, () => { slotAt = on ? null : s.Name; ResetStep(); Render(); }, Ui.Raised, Ui.Picked, Ui.Picked, 8, 0, 0);
                 b.Width = b.Height = 54 * k + 1;

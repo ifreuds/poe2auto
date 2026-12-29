@@ -113,7 +113,7 @@ namespace AutoCraft
         // ---------- line icons ----------
 
         public const string Back = "M14.5,6 L8.5,12 L14.5,18", Next = "M9.5,6 L15.5,12 L9.5,18", Check = "M5,12.5 L10,17.5 L19,7", Plus = "M12,5.5 V18.5 M5.5,12 H18.5", Cross = "M7,7 L17,17 M17,7 L7,17",
-            Up = "M12,18.5 V6 M6.5,11 L12,5.5 L17.5,11", Down = "M12,5.5 V18 M6.5,13 L12,18.5 L17.5,13", Bin = "M5,7 H19 M10,7 V4.5 H14 V7 M7,7 L8,19.5 H16 L17,7",
+            Up = "M12,18.5 V6 M6.5,11 L12,5.5 L17.5,11", Down = "M12,5.5 V18 M6.5,13 L12,18.5 L17.5,13", Copy = "M9,9 H19 V19 H9 Z M15,9 V5 H5 V15 H9", Bin = "M5,7 H19 M10,7 V4.5 H14 V7 M7,7 L8,19.5 H16 L17,7",
             Sliders = "M4,8 H11 M17,8 H20 M4,16 H7 M13,16 H20 M14,5.4 A2.6,2.6 0 1 1 13.99,5.4 M10,13.4 A2.6,2.6 0 1 1 9.99,13.4";
 
         public static FrameworkElement Line(string path, double size = 20, Brush color = null)
@@ -196,7 +196,7 @@ namespace AutoCraft
             return b.At(0, 0, 8, 8);
         }
 
-        public static TextBlock Limit(TextBlock t, double width) { t.MaxWidth = width; t.TextWrapping = TextWrapping.NoWrap; t.TextTrimming = TextTrimming.CharacterEllipsis; t.ToolTip = t.Text; return t; }
+        public static TextBlock Limit(TextBlock t, double width) { t.MaxWidth = width; t.HorizontalAlignment = HorizontalAlignment.Left; t.TextWrapping = TextWrapping.NoWrap; t.TextTrimming = TextTrimming.CharacterEllipsis; t.ToolTip = t.Text; return t; }
 
         // A row in a list on the left.
         public static Button ListRow(UIElement content, bool picked, Action click, double height = 56)
