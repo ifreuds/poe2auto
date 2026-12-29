@@ -160,7 +160,17 @@ namespace AutoCraft
             Action settle = () => { for (int i = 0; i < 4; i++) { System.Threading.Thread.Sleep(30); Dispatcher.Invoke((Action)(() => { }), DispatcherPriority.ApplicationIdle); } };
             Func<string, Button> row = name => Buttons(this).First(b => Texts(b).Any(t => t.Text == name));
             Action<string, double> go = (name, part) => { Button b = row(name); Point p = b.PointToScreen(new Point(60, b.ActualHeight * part)); SetCursorPos((int)p.X, (int)p.Y); settle(); };
-            Topmost = true; Activate(); settle();
+            // a terminal lies on top of everything on the build machine; anywhere else the mouse is left alone
+            if (Environment.GetEnvironmentVariable("GITHUB_ACTIONS") != "true") return;
+            IntPtr mine = new System.Windows.Interop.WindowInteropHelper(this).Handle;
+            Point middle = root.PointToScreen(new Point(100, 300));
+            for (int i = 0; i < 5; i++)
+            {
+                IntPtr above = Native.WindowFromPoint(new POINT { X = (int)middle.X, Y = (int)middle.Y });
+                if (above == mine) break;
+                ShowWindow(Native.GetAncestor(above, 2), 6);
+                Activate(); settle(); settle();
+            }
             string before = string.Join(", ", way.Rules.Select(r => r.Target).ToArray());
             go("T16 sell", 0.5); mouse_event(2, 0, 0, 0, IntPtr.Zero); settle();
             go("T16", 0.5); go("T14", 0.8);
@@ -173,7 +183,7 @@ namespace AutoCraft
             if (way.Rules[picked].Target != "T16 sell") throw new Exception("dragging lost the selection");
             go("T15 juiced", 0.5); mouse_event(2, 0, 0, 0, IntPtr.Zero); settle(); mouse_event(4, 0, 0, 0, IntPtr.Zero); settle();
             if (way.Rules[picked].Target != "T15 juiced") throw new Exception("a click on a rule does not open it");
-            MoveTo(2, 0); picked = 0; Topmost = false;
+            MoveTo(2, 0); picked = 0;
             OnlyTiers();
             if (string.Join(", ", way.Rules.Select(r => r.Target).ToArray()) != "T15 corrupt, T16, T14") throw new Exception("only T14, T15 and T16 lost a tab name");
             Buttons(toast).First().RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent));
@@ -203,6 +213,7 @@ namespace AutoCraft
 
         [System.Runtime.InteropServices.DllImport("user32.dll", CharSet = System.Runtime.InteropServices.CharSet.Unicode)] static extern int GetClassName(IntPtr w, System.Text.StringBuilder s, int n);
         [System.Runtime.InteropServices.DllImport("user32.dll", CharSet = System.Runtime.InteropServices.CharSet.Unicode)] static extern int GetWindowText(IntPtr w, System.Text.StringBuilder s, int n);
+        [System.Runtime.InteropServices.DllImport("user32.dll")] static extern bool ShowWindow(IntPtr w, int how);
         [System.Runtime.InteropServices.DllImport("user32.dll")] static extern bool SetCursorPos(int x, int y);
         [System.Runtime.InteropServices.DllImport("user32.dll")] static extern void mouse_event(uint what, int x, int y, uint data, IntPtr extra);
     }
