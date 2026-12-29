@@ -863,7 +863,6 @@ namespace AutoCraft
             List<Spot> spots = Spots();
             var left = new StackPanel();
             Action<string> pick = id => { setupAt = id; ResetStep(); Render(); };
-            Func<string, Button> row = null;
             foreach (Spot x in spots)
             {
                 Spot s = x;

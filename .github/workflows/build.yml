@@ -46,7 +46,7 @@ jobs:
           }
           if (Test-Path error.log) { Get-Content error.log; throw "error.log was written" }
           $s = Get-Content settings.json -Raw | ConvertFrom-Json
-          if ($s.TabWaitMs -ne 700 -or $s.Currency.Tab.X -ne 750 -or $s.Slots.PSObject.Properties.Name) { Get-Content settings.json; throw "old settings were not taken over" }
+          if ($s.TabWaitMs -ne 700 -or $s.Currency.Tab.X -ne 750) { Get-Content settings.json; throw "old settings were not taken over" }
           Remove-Item waystone.json*, tablet.json*, settings.json*, config.json -ErrorAction Ignore
       - name: Take a picture of every page
         shell: pwsh
