@@ -211,6 +211,13 @@ namespace AutoCraft
             };
         }
 
+        static TabletFilter[] PairFilters()
+        {
+            TabletFilter[] f = Filters();
+            foreach (TabletFilter x in f.Take(2)) { x.Pair = x.RegalPair = true; if (x.Wanted.All(w => w.Mod != Brimming)) x.Wanted.Add(W(Brimming, 0, true)); }
+            return f;
+        }
+
         static FakeTabletGame Game(TabletConfig c, int count, int seed)
         {
             var g = new FakeTabletGame(c, mods, seed);
@@ -247,7 +254,8 @@ namespace AutoCraft
                 {
                     var was = new FakeTabletGame.Item { Type = x.Type, Rarity = "Magic" };
                     foreach (TabletMod m in x.Lost) { was.Mods.Add(m); was.Rolls.Add(0); }
-                    if (x.Type == "Abyss" && x.Lost.Any(m => m.Text == Champions || m.Text == Depths)) return "a good tablet was rerolled: " + Parsed(was).Summary();
+                    bool good = x.Lost.Any(m => m.Text == Champions || m.Text == Depths) && (!c.Filters[0].RegalPair || x.Lost.Any(m => m.Text == Brimming));
+                    if (x.Type == "Abyss" && good) return "a good tablet was rerolled: " + Parsed(was).Summary();
                 }
                 foreach (string t in c.Targets.Keys)
                 {
@@ -310,6 +318,19 @@ namespace AutoCraft
             Check(next("Magic", new[] { Brimming, Shrine }) == Orbs.Alchemy, "a wanted modifier without the regal tick is not enough");
             c.Filters[0].Need = 3; c.Filters[0].Wanted.Clear(); c.Filters[0].Wanted.AddRange(new[] { W(Champions, 0, true), W(Depths, 0, true), W(Shrine, 0, true) });
             Check(c.MissingSetup(true, true, mods).Any(m => m.Contains("possible")), "three suffixes at once are refused before the run");
+            // pairs: a prefix and a suffix
+            c = Config(new TabletFilter { Type = "Abyss", Target = "pair", Pair = true, RegalPair = true, Wanted = { W(Brimming, 0, true), W(Champions, 0, true), W(Depths, 0, true) } });
+            Check(next("Normal", new string[0]) == TabletOrbs.Transmute && next("Magic", new[] { Brimming }) == TabletOrbs.Augment && next("Magic", new[] { Champions }) == TabletOrbs.Augment, "pair: half of it gets an augment");
+            Check(next("Magic", new[] { Brimming, Champions }) == TabletOrbs.Regal, "pair: both halves get a regal");
+            Check(next("Magic", new[] { Exp, Champions }) == Orbs.Alchemy && next("Magic", new[] { Brimming, Shrine }) == Orbs.Alchemy && next("Magic", new[] { Exp }) == Orbs.Alchemy && next("Magic", new[] { Shrine }) == Orbs.Alchemy, "pair: one half with a wrong other half gets alchemy");
+            Func<string[], bool> fits = texts => { var x = new FakeTabletGame.Item { Rarity = "Rare" }; foreach (string t in texts) { x.Mods.Add(mods.Get(t)); x.Rolls.Add(mods.Get(t).Highest); } return c.Best(Parsed(x), mods) != null; };
+            Check(fits(new[] { Brimming, Exp, Depths, Shrine }) && !fits(new[] { Gold, Exp, Depths, Champions }), "pair: two wanted suffixes are not a pair");
+            c.Filters[0].RegalPair = false;
+            Check(next("Magic", new[] { Exp, Champions }) == TabletOrbs.Regal && next("Rare", new[] { Exp, Champions, Shrine }) == Orbs.Exalted && next("Rare", new[] { Exp, Gold, Champions }) == null, "pair wanted, regal on one: exalt only while the pair can still come");
+            c.Filters[0].Pair = false; c.Filters[0].RegalPair = true;
+            Check(next("Magic", new[] { Exp, Champions }) == Orbs.Alchemy && fits(new[] { Gold, Exp, Depths, Shrine }), "regal only on a pair, but one is enough to keep a finished tablet");
+            c.Filters[0].Pair = true; c.Filters[0].Wanted.RemoveAt(0);
+            Check(c.MissingSetup(true, true, mods).Any(m => m.Contains("possible")), "a pair without a wanted prefix is refused before the run");
 
             for (int seed = 0; seed < 40; seed++)
             {
@@ -322,6 +343,16 @@ namespace AutoCraft
                 if (seed % 10 == 0) Console.WriteLine("      seed " + seed + ": " + r.Totals() + ", " + g.NowMs / 1000 + " simulated s, " + string.Join(", ", g.Order.ToArray()));
             }
             Check(fails == 0, "40 full runs: no good tablet rerolled, used and Breach tablets untouched, all in the right tab, also with lost clicks");
+
+            for (int seed = 0; seed < 20; seed++)
+            {
+                c = Config(PairFilters());
+                FakeTabletGame g = Game(c, 140, 300 + seed);
+                var r = new TabletRunner(c, mods, g, delegate { }); r.OnProgress = p => g.Closing = p.StartsWith("Closing");
+                string end = Try(r, true, true), bad = Wrong(c, g, 140);
+                if (end != "" || bad != "") Check(false, "pairs, seed " + seed + ": " + end + " " + bad);
+            }
+            Check(fails == 0, "20 full runs with pairs: no pair rerolled, all in the right tab");
 
             // tablets that stay close up at the start of the tab, and the next run finds nothing to do
             foreach (int mode in new[] { 0, 1, 2, 3, 4 })

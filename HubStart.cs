@@ -5,6 +5,7 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Windows;
+using System.Windows.Controls;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
 using System.Windows.Threading;
@@ -50,7 +51,7 @@ namespace AutoCraft
             w.UpdateLayout();
             w.Dispatcher.Invoke((Action)(() => { }), DispatcherPriority.ApplicationIdle);
             bool strip = w is Strip;
-            var what = strip ? (FrameworkElement)w.Content : (FrameworkElement)((System.Windows.Controls.Canvas)w.Content).Children[0];
+            var what = strip ? (FrameworkElement)w.Content : (FrameworkElement)((Canvas)w.Content).Children[0];
             double edge = strip ? 20 : 0;
             var v = new DrawingVisual();
             double wide = what.ActualWidth + 2 * edge, high = what.ActualHeight + 2 * edge;
@@ -76,6 +77,7 @@ namespace AutoCraft
             app = new AppSettings { LastRun = "545 waystones in 19 min" };
             way = new WaystoneConfig { Rules = WaystoneConfig.DefaultRules() };
             tab = new TabletConfig { League = "Standard" };
+            app.League = "Conquerors of Wraeclast"; app.Leagues = new List<string> { "Conquerors of Wraeclast", "HC Conquerors of Wraeclast", "Early Access", "Standard" };
             take("01-home");
             page = "craft"; take("02-craft-not-ready");
             view = "setup"; take("03-setup-first");
@@ -93,14 +95,23 @@ namespace AutoCraft
             take("10-settings-checked");
             settingsAt = "bag"; take("11-settings-bag");
             settingsAt = "keys"; take("12-settings-keys");
+            settingsAt = "league"; take("12-settings-league");
             foreach (Spot s in Spots().Where(x => !x.Ok).ToList()) s.Tab.Tab = new Pt(740, 300);
             page = "craft"; view = "craft"; take("13-craft-ready");
-            view = "sort"; take("14-sorting");
+            view = "sort"; take("14-sorting-start");
+            way.Rules = new List<SortRule>
+            {
+                new SortRule { Target = "T16 sell", Tier = 16, MinDrop = 140, MinEffectiveness = 40 }, new SortRule { Target = "T16", Tier = 16 }, new SortRule { Target = "T14", Tier = 14 },
+                new SortRule { Target = "T15 bossing", Tier = 15, MinDrop = 140 }, new SortRule { Target = "T15 juiced", Tier = 15, MinEffectiveness = 40 }, new SortRule { Target = "T15 corrupt", Tier = 15 }
+            };
+            foreach (Spot s in Spots().Where(x => !x.Ok).ToList()) s.Tab.Tab = new Pt(740, 300);
+            take("14-sorting");
+            DragTest(shot);
             way.Rules[0].Must.Add("Infernal"); way.Rules[0].Never.AddRange(new[] { "of Smothering", "of Exposure" });
             SortRule first = way.Rules[0]; way.Rules.RemoveAt(0); way.Rules.Insert(1, first); picked = 1;
             take("15-sorting-warning");
             more = true; take("16-sorting-more"); more = false;
-            picking = "must"; take("17-modifiers"); picking = null;
+            picking = "must"; take("17-modifiers"); picking = "never"; find = "resist"; take("17-modifiers-search"); picking = null; find = "";
             MoveTo(1, 0);
             if (way.Rules[0] != first || picked != 0) throw new Exception("moving a rule lost the selection");
             running = true; now = Step.Of("Exalted Orb: 310 of 524", false); view = "craft"; take("18-running"); running = false;
@@ -111,9 +122,13 @@ namespace AutoCraft
             kind = "tab"; view = "sort"; picked = 0; take("21-tablets-empty");
             Func<string, bool, string> mod = (type, any) => tabMods.All.First(m => m.Types.Contains("Any") == any && m.OnType(type)).Text;
             tab.Filters.Add(new TabletFilter { Type = "Breach", Target = "Breach good", Price = 35, PriceDate = DateTime.Now.ToString("yyyy-MM-dd"), League = "Standard", Need = 2,
-                Wanted = new List<WantedMod> { new WantedMod { Mod = mod("Breach", false), Regal = true }, new WantedMod { Mod = mod("Breach", true), Min = tabMods.Get(mod("Breach", true)).Highest } } });
+                Wanted = new List<WantedMod> { new WantedMod { Mod = mod("Breach", false), Regal = true }, new WantedMod { Mod = mod("Breach", true), Min = tabMods.Get(mod("Breach", true)).Highest, Regal = true } } });
             tab.Filters.Add(new TabletFilter { Type = "Delirium", Target = "Delirium rest" });
             take("22-tablets-filter");
+            tab.Filters[0].Pair = tab.Filters[0].RegalPair = true; scrolled["filter"] = 330; take("22-tablets-pair");
+            scrolled["filter"] = 2000; take("22-tablets-price"); scrolled.Remove("filter");
+            WantedMod gone = tab.Filters[0].Wanted[0]; tab.Filters[0].Wanted.RemoveAt(0); take("22-tablets-half"); tab.Filters[0].Wanted.Insert(0, gone);
+            picking = "league"; take("22-tablets-league");
             picking = "must"; take("23-tablets-modifiers"); picking = null;
             Toast("Filter deleted: Delirium rest", "Undo", () => { }); take("24-toast"); toast.Child = null;
             view = "craft"; take("25-tablets-craft");
@@ -138,5 +153,46 @@ namespace AutoCraft
             if (Math.Abs((r.Left + r.Right) / 2 - middle) > 2 || r.Top != 0) throw new Exception("the strip is not at the top centre: " + r.Left + " to " + r.Right + ", top " + r.Top);
             s2.Close();
         }
+
+        // Drags the first rule below the third one with the real mouse, then clicks a row.
+        void DragTest(Action<string, Window> shot)
+        {
+            Action settle = () => { for (int i = 0; i < 4; i++) { System.Threading.Thread.Sleep(30); Dispatcher.Invoke((Action)(() => { }), DispatcherPriority.ApplicationIdle); } };
+            Func<string, Button> row = name => Buttons(this).First(b => Texts(b).Any(t => t.Text == name));
+            Action<string, double> go = (name, part) => { Button b = row(name); Point p = b.PointToScreen(new Point(60, b.ActualHeight * part)); SetCursorPos((int)p.X, (int)p.Y); settle(); };
+            Topmost = true; Activate(); settle();
+            string before = string.Join(", ", way.Rules.Select(r => r.Target).ToArray());
+            go("T16 sell", 0.5); mouse_event(2, 0, 0, 0, IntPtr.Zero); settle();
+            go("T16", 0.5); go("T14", 0.8);
+            shot("14-sorting-drag", this);
+            mouse_event(4, 0, 0, 0, IntPtr.Zero); settle();
+            string after = string.Join(", ", way.Rules.Select(r => r.Target).ToArray());
+            if (after != "T16, T14, T16 sell, T15 bossing, T15 juiced, T15 corrupt") throw new Exception("dragging a rule: before " + before + "; after " + after);
+            if (way.Rules[picked].Target != "T16 sell") throw new Exception("dragging lost the selection");
+            go("T15 juiced", 0.5); mouse_event(2, 0, 0, 0, IntPtr.Zero); settle(); mouse_event(4, 0, 0, 0, IntPtr.Zero); settle();
+            if (way.Rules[picked].Target != "T15 juiced") throw new Exception("a click on a rule does not open it");
+            MoveTo(2, 0); picked = 0; Topmost = false;
+            OnlyTiers();
+            if (string.Join(", ", way.Rules.Select(r => r.Target).ToArray()) != "T15 corrupt, T16, T14") throw new Exception("only T14, T15 and T16 lost a tab name");
+            Buttons(toast).First().RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent));
+            if (way.Rules.Count != 6 || way.Rules[0].Target != "T16 sell") throw new Exception("undo does not bring the rules back");
+            toast.Child = null; picked = 0;
+        }
+
+        static IEnumerable<T> Inside<T>(DependencyObject o) where T : DependencyObject
+        {
+            for (int i = 0; i < VisualTreeHelper.GetChildrenCount(o); i++)
+            {
+                DependencyObject c = VisualTreeHelper.GetChild(o, i);
+                if (c is T) yield return (T)c;
+                foreach (T x in Inside<T>(c)) yield return x;
+            }
+        }
+
+        static IEnumerable<Button> Buttons(DependencyObject o) { return Inside<Button>(o); }
+        static IEnumerable<TextBlock> Texts(DependencyObject o) { return Inside<TextBlock>(o); }
+
+        [System.Runtime.InteropServices.DllImport("user32.dll")] static extern bool SetCursorPos(int x, int y);
+        [System.Runtime.InteropServices.DllImport("user32.dll")] static extern void mouse_event(uint what, int x, int y, uint data, IntPtr extra);
     }
 }

@@ -112,6 +112,12 @@ namespace AutoCraft
             // files next to the exe
             var modsFile = ser.Deserialize<List<Dictionary<string, object>>>(File.ReadAllText("waystone-mods.json"));
             Check(modsFile.Count == 32 && modsFile.Select(x => x["Name"]).Distinct().Count() == 32, "waystone modifier list loads");
+            Check(modsFile.All(x => ((string)x["Group"]).Length > 0), "every waystone modifier has a group");
+            var withLeague = new AppSettings { League = "My League (PL1)" }; var tablets = new TabletConfig();
+            withLeague.Apply(tablets, TabletOrbs.Passes, new Rectangle(0, 0, 1920, 1080));
+            Check(tablets.League == "My League (PL1)", "every crafter gets the shared league");
+            List<SortRule> start = WaystoneConfig.DefaultRules();
+            Check(start.Count == 3 && new[] { 14, 15, 16 }.All(n => start.Count(r => r.Matches(new WaystoneItem { Tier = n, Corrupted = true })) == 1), "a new start has one rule each for T14, T15 and T16");
             var icons = ser.Deserialize<Dictionary<string, List<string>>>(File.ReadAllText("icons.json"));
             Check(Layout.Currency.All(c => icons.ContainsKey(c.Name)) && icons.Values.All(l => l.Count > 0 && l.All(x => x.StartsWith("https://"))), "every currency has an icon link");
 

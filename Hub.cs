@@ -26,6 +26,7 @@ namespace AutoCraft
         public string Short { get; set; }
         public string Text { get; set; }
         public string Affix { get; set; }
+        public string Group { get; set; }
         public int Drop { get; set; }
         public int Effect { get; set; }
         public int Rarity { get; set; }
@@ -56,13 +57,13 @@ namespace AutoCraft
 
     public partial class Hub : Window
     {
-        public const string Version = "1.0"; // raise with every build that is handed out
+        public const string Version = "1.2"; // raise with every build that is handed out
 
         string page = "home", kind = "way", view = "craft"; // page: home / craft / settings
         int mode;          // 0 craft and sort, 1 craft only, 2 sort only
         int picked;        // rule or filter
         bool more, details;
-        string find = "", picking;       // "must" or "never" while the modifier list is open
+        string find = "", picking;       // "must" or "never" while the modifier picker is open, "league" for that list
         string setupAt = "source", settingsAt = "currency", slotAt;
         int step;                        // which point of the current spot comes next
         bool? inFolder; bool folderAgain, setByHand;
@@ -247,7 +248,7 @@ namespace AutoCraft
             if (missing == "source tab") return at("The tab with your " + Things + " is not set", "source");
             if (missing == "currency tab") return Tuple.Create<string, Action>("The currency tab is not set", () => { settingsAt = "currency"; slotAt = null; Go("settings"); });
             if (missing.StartsWith("tab \"")) { string n = missing.Substring(5, missing.Length - 6); return at("The tab " + n + " is not set", "t:" + n); }
-            if (missing.StartsWith("a filter that")) return Tuple.Create<string, Action>("One filter asks for more than a tablet can have", () => Go("craft", "sort"));
+            if (missing.StartsWith("a filter that")) return Tuple.Create<string, Action>("One filter can never fit a tablet, check what it asks for", () => Go("craft", "sort"));
             if (missing.Contains("filter")) return Tuple.Create<string, Action>(missing.StartsWith("at least") ? "Add a filter first, so the app knows what to keep" : "A filter has no tab name", () => Go("craft", "sort"));
             if (missing.Contains("rule")) return Tuple.Create<string, Action>("Add a sorting rule first", () => Go("craft", "sort"));
             return at("Not set yet: " + missing, "slots");
@@ -380,21 +381,25 @@ namespace AutoCraft
         FrameworkElement Rules()
         {
             picked = Math.Max(0, Math.Min(picked, way.Rules.Count - 1));
+            if (picking != null && way.Rules.Count > 0) return WayPicker(way.Rules[picked]);
             var list = new StackPanel();
+            var rows = new List<Button>();
             Action fill = () =>
             {
-                list.Children.Clear();
+                list.Children.Clear(); rows.Clear();
                 for (int i = 0; i < way.Rules.Count; i++)
                 {
                     int at = i;
                     SortRule r = way.Rules[i];
                     bool on = i == picked;
                     int above = way.Rules.FindIndex(a => a.Covers(r));
-                    var words = Ui.Col(Ui.Limit(Ui.Text(r.Target.Length > 0 ? r.Target : "No name", 16, null, true), on ? 140 : 230), Ui.Hint(Say(r)));
+                    var words = Ui.Col(Ui.Limit(Ui.Text(r.Target.Length > 0 ? r.Target : "No name", 16, null, true), on ? 124 : 214), Ui.Hint(Say(r)));
                     words.VerticalAlignment = VerticalAlignment.Center;
-                    var g = Ui.Columns(new double[] { 46, 0 }, Icons.Get(Icons.Waystone(r.Tier), 36).At(-6), words).At(0, 8, 0, 8);
+                    var g = Ui.Columns(new double[] { 16, 46, 0 }, Ui.Line(Ui.Grip, 20, Ui.Quiet).At(-8), Icons.Get(Icons.Waystone(r.Tier), 36).At(-6), words).At(0, 8, 0, 8);
                     if (!r.Enabled) g.Opacity = 0.45;
-                    FrameworkElement row = Ui.ListRow(g, on, () => { picked = at; picking = null; find = ""; Render(); });
+                    Button button = Ui.ListRow(g, on, () => { picked = at; picking = null; find = ""; Render(); });
+                    rows.Add(button);
+                    FrameworkElement row = button;
                     if (on && way.Rules.Count > 1)
                     {
                         // the arrows lie on top, because a button inside a button is hard to hit
@@ -409,15 +414,32 @@ namespace AutoCraft
                 }
             };
             fill();
-            var left = Ui.Col(Ui.Hint("A stone goes to the first rule it fits.").At(14, 6, 0, 10), list, Ui.Add("Add rule", () =>
+            var left = Ui.Col(Ui.Hint("A stone goes to the first rule it fits. Drag a rule to change the order.").At(14, 6, 0, 10), Draggable(list, rows, MoveTo), Ui.Add("Add rule", () =>
             {
                 way.Rules.Add(new SortRule { Target = "New tab", Tier = way.StartTier });
                 picked = way.Rules.Count - 1; picking = null;
                 Changed();
             }).At(6, 8));
+            if (way.Rules.Count != 3 || !SimpleTiers().All(t => way.Rules.Any(r => Plain(r, t)))) left.Children.Add(Ui.Ghost("Use only T14, T15 and T16", OnlyTiers).At(6));
             if (way.Rules.Count == 0) return TwoParts(left, Ui.Box(Ui.Text("Add a rule to say which stones go to which tab.", 16, Ui.Dim).Center()));
             SortRule now = way.Rules[picked];
-            return TwoParts(Keep("rules", left), Ui.Box(picking != null ? WayPicker(now) : (UIElement)Keep("rule", RuleEditor(now, fill))));
+            return TwoParts(Keep("rules", left), Ui.Box(Keep("rule", RuleEditor(now, fill))));
+        }
+
+        static int[] SimpleTiers() { return new[] { 15, 16, 14 }; }
+
+        static bool Plain(SortRule r, int tier) { return r.Tier == tier && r.Covers(new SortRule { Target = "x", Tier = tier }); }
+
+        // One rule per tier. A plain rule that is there already keeps its name and so its tab.
+        void OnlyTiers()
+        {
+            CommitName();
+            List<SortRule> old = way.Rules;
+            int was = picked;
+            way.Rules = SimpleTiers().Select(t => old.FirstOrDefault(r => Plain(r, t)) ?? new SortRule { Target = "T" + t, Tier = t }).ToList();
+            picked = 0;
+            Changed();
+            Toast("One rule per tier now.", "Undo", () => { way.Rules = old; picked = was; Changed(); });
         }
 
         void Move(int from, int by)
@@ -498,63 +520,38 @@ namespace AutoCraft
             return w;
         }
 
-        // ---------- the modifier list ----------
+        // ---------- the modifier picker ----------
 
-        class Choice { public string Id, Text, Side, Small; }
+        FrameworkElement Head(string must) { return Ui.Seg(picking, v => { picking = v; Render(); }, "must", must, "never", "Never"); }
 
-        FrameworkElement Picker(List<Choice> all, List<string> mine, List<string> other, Action<string, bool> set)
-        {
-            bool must = picking == "must";
-            var rows = new StackPanel();
-            Action fill = null;
-            fill = () =>
-            {
-                rows.Children.Clear();
-                foreach (Choice x in all.Where(c => (c.Text + " " + c.Small).IndexOf(find.Trim(), StringComparison.OrdinalIgnoreCase) >= 0))
-                {
-                    Choice c = x;
-                    bool on = mine.Contains(c.Id), taken = other.Contains(c.Id);
-                    var line = Ui.Columns(new double[] { 0, 28 }, Ui.Split(Ui.Text(c.Text), Ui.Hint(taken ? (must ? "In Never" : Tablets ? "In Wanted" : "In Must have") : c.Side).At(16)), on ? Ui.Line(Ui.Check, 20, Ui.Ember).At(8) : null);
-                    Button b = Ui.ListRow(line, on, () => { set(c.Id, !on); Save(); fill(); }, 46);
-                    if (c.Small.Length > 0) b.ToolTip = c.Small;
-                    b.IsEnabled = !taken;
-                    rows.Children.Add(b.At(0, 0, 8, 2));
-                }
-                if (rows.Children.Count == 0) rows.Children.Add(Ui.Text("Nothing found. Try another word.", 16, Ui.Dim).At(12, 12));
-            };
-            fill();
-            TextBox box = Ui.Input(find, s => { find = s; fill(); });
-            System.Windows.Automation.AutomationProperties.SetName(box, "Search modifiers");
-            box.Loaded += delegate { box.Focus(); };
-            var search = new Grid();
-            search.Children.Add(box);
-            var hint = Ui.Text("Search", 16, Ui.Dim).At(16); hint.IsHitTestVisible = false;
-            Action see = () => hint.Visibility = box.Text.Length == 0 ? Visibility.Visible : Visibility.Hidden;
-            box.TextChanged += delegate { see(); }; see();
-            search.Children.Add(hint);
-            return Page(Ui.Col(Ui.Split(Ui.Text(!must ? "Never" : Tablets ? "Wanted" : "Must have", 24, null, true), Ui.Primary("Done", () => { picking = null; Render(); })), search.At(0, 14, 0, 12)), Ui.Scroll(rows));
-        }
+        FrameworkElement PickPage(FrameworkElement picker) { return Ui.Box(picker, 24).At(24, 4, 24, 24); }
 
+        // A modifier is on one of the two lists. Picking it on the other list moves it.
         FrameworkElement WayPicker(SortRule r)
         {
             bool must = picking == "must";
-            List<string> mine = must ? r.Must : r.Never;
-            return Picker(wayMods.Select(m => new Choice { Id = m.Name, Text = m.Short, Side = m.Gives(), Small = "\"" + m.Name + "\": " + m.Text }).ToList(), mine, must ? r.Never : r.Must,
-                (id, on) => { if (on) mine.Add(id); else mine.Remove(id); });
+            List<string> mine = must ? r.Must : r.Never, other = must ? r.Never : r.Must;
+            return PickPage(ModPicker(Head("Must have"), wayMods.OrderBy(m => m.Affix).Select(m => new ModChoice { Id = m.Name, Text = m.Short, Small = m.Gives(), Tip = "\"" + m.Name + "\": " + m.Text, Group = m.Group ?? "", Prefix = m.Affix == "prefix" }).ToList(),
+                id => mine.Contains(id), id => other.Contains(id) ? (must ? "Now in Never" : "Now in Must have") : "",
+                id => { if (!mine.Remove(id)) { mine.Add(id); other.Remove(id); } }, () => { picking = null; Render(); }));
         }
 
         FrameworkElement TabPicker(TabletFilter f)
         {
+            if (picking == "league") return PickPage(Ui.Scroll(LeaguePanel(() => { picking = null; Changed(); })));
             bool must = picking == "must";
             // the modifiers of this tablet type first, they are what makes it special
-            var all = tabMods.For(f.Type).OrderBy(m => m.Types.Contains("Any")).ThenBy(m => m.IsPrefix).Select(m => new Choice { Id = m.Text, Text = m.Text, Side = m.Name, Small = m.Name }).ToList();
-            List<string> want = f.Wanted.Select(w => w.Mod).ToList();
-            return Picker(all, must ? want : f.Never, must ? f.Never : want, (id, on) =>
-            {
-                if (!must) { if (on) f.Never.Add(id); else f.Never.Remove(id); return; }
-                if (on) { want.Add(id); f.Wanted.Add(new WantedMod { Mod = id, Regal = true }); }
-                else { want.Remove(id); f.Wanted.RemoveAll(w => w.Mod == id); }
-            });
+            var all = tabMods.For(f.Type).OrderBy(m => m.Types.Contains("Any")).Select(m => new ModChoice { Id = m.Text, Text = m.Text, Tip = m.Name, Prefix = m.IsPrefix, Group = m.Types.Contains("Any") ? "On every tablet" : "Only on " + m.Types[0] + " tablets" }).ToList();
+            return PickPage(ModPicker(Head("Wanted"), all,
+                id => must ? f.Wanted.Any(w => w.Mod == id) : f.Never.Contains(id),
+                id => must ? (f.Never.Contains(id) ? "Now in Never" : "") : f.Wanted.Any(w => w.Mod == id) ? "Now in Wanted" : "",
+                id =>
+                {
+                    bool wanted = f.Wanted.Any(w => w.Mod == id), never = f.Never.Contains(id), regal = RegalOn(f) != 0;
+                    f.Wanted.RemoveAll(w => w.Mod == id); f.Never.Remove(id);
+                    if (must && !wanted) f.Wanted.Add(new WantedMod { Mod = id, Regal = regal });
+                    if (!must && !never) f.Never.Add(id);
+                }, () => { picking = null; Render(); }));
         }
 
         // ---------- tablet filters ----------
@@ -565,7 +562,7 @@ namespace AutoCraft
         {
             if (!f.Enabled) return "Off";
             string s = f.Type == "Any" ? "Any tablet" : f.Type;
-            s += f.Wanted.Count == 0 ? ", everything" : ", " + f.Needed + " of " + f.Wanted.Count + " wanted";
+            s += f.Wanted.Count == 0 ? ", everything" : f.Pair ? ", prefix and suffix" : ", " + f.Needed + " of " + f.Wanted.Count + " wanted";
             if (f.Never.Count > 0) s += ", " + f.Never.Count + " never";
             return s + (f.Price > 0 ? ", " + Money(f.Price) + " ex" : "");
         }
@@ -575,6 +572,8 @@ namespace AutoCraft
         FrameworkElement Filters()
         {
             picked = Math.Max(0, Math.Min(picked, tab.Filters.Count - 1));
+            if (picking != null && tab.Filters.Count > 0) return TabPicker(tab.Filters[picked]);
+            if (app.Leagues.Count == 0) FetchMarket(false);
             var list = new StackPanel();
             Action fill = () =>
             {
@@ -599,7 +598,7 @@ namespace AutoCraft
             }).At(6, 8));
             if (tab.Filters.Count == 0) return TwoParts(left, Ui.Box(Ui.Text("A filter says which tablets are good and which tab they go to.\nAdd one to begin.", 16, Ui.Dim).Center()));
             TabletFilter now = tab.Filters[picked];
-            return TwoParts(Keep("filters", left), Ui.Box(picking != null ? TabPicker(now) : (UIElement)Keep("filter", FilterEditor(now, fill))));
+            return TwoParts(Keep("filters", left), Ui.Box(Keep("filter", FilterEditor(now, fill))));
         }
 
         FrameworkElement FilterEditor(TabletFilter f, Action refresh)
@@ -630,34 +629,71 @@ namespace AutoCraft
                     Changed();
                     if (n > 0) Toast(n + (n == 1 ? " modifier was" : " modifiers were") + " removed, because " + v + " tablets can't have " + (n == 1 ? "it." : "them."), null, null);
                 }, types.ToArray())));
-            var wanted = new StackPanel();
-            foreach (WantedMod x in f.Wanted.ToList())
+            p.Children.Add(Ui.Text("Wanted modifiers", 18, null, true).At(0, 6, 0, 10));
+            p.Children.Add(Halves(WantedSide(f, true), WantedSide(f, false)).At(0, 0, 0, 16));
+            if (f.Wanted.Count > 0)
+            {
+                bool pre = f.Wanted.Any(w => IsPrefix(w)), suf = f.Wanted.Any(w => !IsPrefix(w));
+                if (f.Wanted.Count > 1 || f.Pair)
+                {
+                    var n = new List<object> { 1, "Any one", 0, "A prefix and a suffix" };
+                    for (int i = 2; i <= Math.Min(4, f.Wanted.Count); i++) { n.Add(i); n.Add(i == f.Wanted.Count ? "All " + i : "Any " + i); }
+                    p.Children.Add(Ask("A finished tablet is good with", Ui.Seg(f.Pair ? 0 : f.Needed, v => { f.Pair = v == 0; f.Need = v == 0 ? 2 : v; Changed(); }, n.ToArray())));
+                }
+                p.Children.Add(Ask("Use a Regal Orb on a magic tablet with", Ui.Seg(RegalOn(f), v => { f.RegalPair = v == 2; foreach (WantedMod w in f.Wanted) w.Regal = v != 0; Changed(); }, 1, "One wanted", 2, "A wanted prefix and suffix", 0, "Never")));
+                if ((f.Pair || f.RegalPair) && !(pre && suf)) p.Children.Add(Ui.Row(Ui.Dot(Ui.Amber).At(0, 0, 10), Ui.Text("Add a wanted " + (pre ? "suffix" : "prefix") + " too, or no tablet can fit.", 14, Ui.Amber)).At(0, 0, 0, 16));
+            }
+            p.Children.Add(Steps(f));
+            p.Children.Add(Ui.Field("Never", Chips(f.Never, "never", s => s, s => f.Never.Remove(s))));
+            p.Children.Add(Ui.Field("Price", PriceRow(f, refresh)));
+            return p.At(0, 0, 10);
+        }
+
+        bool IsPrefix(WantedMod w) { TabletMod m = tabMods.Get(w.Mod); return m != null && m.IsPrefix; }
+
+        // When a magic tablet gets a regal: 0 never, 1 with one wanted modifier, 2 with a wanted prefix and suffix.
+        static int RegalOn(TabletFilter f) { return f.RegalPair ? 2 : f.Wanted.Count == 0 || f.Wanted.Any(w => w.Regal) ? 1 : 0; }
+
+        static FrameworkElement Ask(string question, FrameworkElement answers) { return Ui.Col(Ui.Text(question).At(0, 0, 0, 8), answers).At(0, 0, 0, 18); }
+
+        FrameworkElement WantedSide(TabletFilter f, bool prefix)
+        {
+            var p = Ui.Col(Ui.Text(prefix ? "Prefix" : "Suffix", 16, Ui.Dim).At(2, 0, 0, 8));
+            foreach (WantedMod x in f.Wanted.Where(w => IsPrefix(w) == prefix).ToList())
             {
                 WantedMod w = x;
                 TabletMod m = tabMods.Get(w.Mod);
-                Func<int, string> say = v => v > 0 ? v + "+" : "Any roll";
+                Func<int, string> say = v => v > 0 ? v + " or more" : "Any roll";
                 UIElement roll = null;
                 if (m != null && m.HasRange)
                 {
                     var t = Ui.Text(say(w.Min), 14, w.Min > 0 ? Ui.Ink : Ui.Dim);
-                    roll = Ui.Columns(new double[] { 170, 14, 0 }, new Bar("Lowest roll", m.Lowest, m.Highest, 1, w.Min, v => { w.Min = v <= m.Lowest ? 0 : v; t.Text = say(w.Min); t.Foreground = w.Min > 0 ? Ui.Ink : Ui.Dim; }), null, t);
+                    roll = Ui.Columns(new double[] { 0, 14, 84 }, new Bar("Lowest roll", m.Lowest, m.Highest, 1, w.Min, v => { w.Min = v <= m.Lowest ? 0 : v; t.Text = say(w.Min); t.Foreground = w.Min > 0 ? Ui.Ink : Ui.Dim; }), null, t).At(0, 0, 6, 4);
                 }
-                var regal = Ui.Row(Ui.Hint("Worth a regal"), Ui.Switch("Worth a regal", w.Regal, v => { w.Regal = v; Changed(); }).At(6));
-                regal.ToolTip = "On: a magic tablet with this modifier gets a regal and an exalt.\nOff: it gets alchemy.";
-                wanted.Children.Add(Ui.Box(Ui.Col(Ui.Split(Ui.Text(w.Mod), Ui.Icon(Ui.Cross, "Remove", () => { f.Wanted.Remove(w); Changed(); })), Ui.Split(roll ?? Ui.Hint("No roll"), regal)), 10, Ui.Raised, 14).At(0, 0, 0, 8));
-                ((Border)wanted.Children[wanted.Children.Count - 1]).Padding = new Thickness(16, 4, 6, 6);
+                Border card = Ui.Box(Ui.Col(Ui.Split(Ui.Text(w.Mod), Ui.Icon(Ui.Cross, "Remove", () => { f.Wanted.Remove(w); Changed(); })), roll), 0, Ui.Raised, 14).At(0, 0, 0, 8);
+                card.Padding = new Thickness(16, 4, 6, 4);
+                p.Children.Add(card);
             }
-            wanted.Children.Add(Ui.Add("Add", () => { CommitName(); picking = "must"; find = ""; Render(); }));
-            p.Children.Add(Ui.Field("Wanted", wanted));
-            if (f.Wanted.Count > 1)
+            p.Children.Add(Ui.Add(prefix ? "Add prefix" : "Add suffix", () => { CommitName(); picking = "must"; find = ""; Render(); }));
+            return p;
+        }
+
+        // What the crafter will do with this filter, in words.
+        FrameworkElement Steps(TabletFilter f)
+        {
+            int regal = f.Wanted.Count == 0 ? 0 : RegalOn(f);
+            var p = Ui.Col(Ui.Text("What happens", 16, null, true).At(0, 0, 0, 10));
+            Action<string, string> step = (icon, text) => p.Children.Add(Ui.Columns(new double[] { 44, 0 }, Icons.Get(icon, 28).At(-10), Ui.Text(text, 15)).At(0, 0, 0, 10));
+            if (regal > 0)
             {
-                var n = new List<object>();
-                for (int i = 1; i <= Math.Min(4, f.Wanted.Count); i++) { n.Add(i); n.Add(i == f.Wanted.Count ? "All " + i : i.ToString()); }
-                p.Children.Add(Ui.Field("At least", Ui.Seg(f.Needed, v => { f.Need = v; Changed(); }, n.ToArray())));
+                step(TabletOrbs.Augment, "A white tablet gets a Transmutation. If it can still get what you want, an Augmentation too.");
+                step(TabletOrbs.Regal, (regal == 2 ? "With a wanted prefix and a wanted suffix" : "With " + (f.Wanted.Count == 1 ? "your" : "one") + " wanted modifier") + ", it gets a Regal and an Exalted Orb. It keeps what it has and ends with 4 modifiers.");
             }
-            p.Children.Add(Ui.Field("Never", Chips(f.Never, "never", s => s, s => f.Never.Remove(s))));
-            p.Children.Add(Ui.Field("Price", PriceRow(f, refresh)));
-            return p.At(0, 0, 10);
+            step(Orbs.Alchemy, (regal > 0 ? "Every other white or magic tablet" : "Every white or magic tablet") + " gets an Alchemy: 4 new modifiers, the old ones are lost.");
+            string good = f.Wanted.Count == 0 ? "Every finished tablet" : "A finished tablet with " + (f.Pair ? "a wanted prefix and a wanted suffix" : f.Needed == f.Wanted.Count ? (f.Wanted.Count == 1 ? "your wanted modifier" : "all " + f.Wanted.Count + " wanted modifiers") : f.Needed == 1 ? "any wanted modifier" : f.Needed + " wanted modifiers");
+            step(TabletIcon(f.Type), good + (f.Never.Count > 0 ? " and none from Never" : "") + " goes to " + (f.Target.Length > 0 ? f.Target : "its tab") + ". The rest stays in the source tab.");
+            if (tab.Filters.Any(o => o != f && o.Enabled && (o.Type == f.Type || o.Type == "Any" || f.Type == "Any"))) p.Children.Add(Ui.Hint("Another filter for the same tablets can also ask for a Regal, or take a tablet if its price is higher."));
+            return Ui.Box(p, 18, Ui.Raised, 14).At(0, 0, 0, 22);
         }
 
         FrameworkElement PriceRow(TabletFilter f, Action refresh)
@@ -679,16 +715,16 @@ namespace AutoCraft
                 see(); refresh();
             });
             price.Width = 90;
-            TextBox league = Ui.Input(tab.League, s => { tab.League = s.Trim(); see(); });
-            league.Width = 190;
+            Button league = Ui.Ghost(app.League.Length > 0 ? app.League : "Choose your league", () => { CommitName(); picking = "league"; Render(); });
+            league.ToolTip = "Change the league";
             see();
-            return Ui.Col(Ui.Wrap(Ui.Row(price, Icons.Get("Exalted Orb", 28).At(8, 0, 20), Ui.Text("League", 16, Ui.Dim).At(0, 0, 10), league.At(0, 0, 10)), Ui.Second("Look up price", () => CheckPrice(f))), age.At(0, 8));
+            return Ui.Col(Ui.Wrap(Ui.Row(price, Icons.Get("Exalted Orb", 28).At(8, 0, 20), league.At(0, 0, 10)), Ui.Second("Look up price", () => CheckPrice(f))), age.At(0, 8));
         }
 
         // Opens the trade site and puts the wanted modifiers on the clipboard. Nothing is read from the site.
         void CheckPrice(TabletFilter f)
         {
-            if (tab.League.Length == 0) { Toast("Type the league name first, exactly as on the trade site.", null, null); return; }
+            if (tab.League.Length == 0) { picking = "league"; Render(); return; }
             string list = string.Join(Environment.NewLine, f.Wanted.Select(w => w.Mod + (w.Min > 0 ? "  min " + w.Min : "")).ToArray());
             try
             {
@@ -951,10 +987,11 @@ namespace AutoCraft
             var left = Ui.Col(
                 SideRow("Exalted Orb", "Currency tab", Tick(app.Currency.Tab.Set), settingsAt == "currency", () => pick("currency")),
                 SideRow(BagIcon, "Bag", Ui.Hint(app.BagFirst.Set ? "By hand" : "Pre-set"), settingsAt == "bag", () => pick("bag")),
+                SideRow("Divine Orb", "League", Ui.Limit(Ui.Hint(app.League.Length > 0 ? app.League : "Not set"), 92), settingsAt == "league", () => pick("league")),
                 SideRow(KeysIcon, "Keys and speed", null, settingsAt == "keys", () => pick("keys")),
                 Ui.Hint("These count for every crafter.").At(14, 16),
                 Ui.Hint("AutoCraft " + Version).At(14, 6));
-            UIElement panel = settingsAt == "bag" ? AutoPanel(BagSpot(), BagIcon, null, () => { System.Drawing.Rectangle r = GameScreen(); ShowMarks(GridMarks(app.First(r), app.Last(r), WaystoneConfig.InvCols, WaystoneConfig.InvRows)); }) : settingsAt == "keys" ? Keys() : CurrencyPanel();
+            UIElement panel = settingsAt == "bag" ? AutoPanel(BagSpot(), BagIcon, null, () => { System.Drawing.Rectangle r = GameScreen(); ShowMarks(GridMarks(app.First(r), app.Last(r), WaystoneConfig.InvCols, WaystoneConfig.InvRows)); }) : settingsAt == "keys" ? Keys() : settingsAt == "league" ? Keep("league", LeaguePanel(null).At(8, 8, 18)) : CurrencyPanel();
             var g = Ui.Columns(new double[] { 260, 20, 0 }, left, null, Ui.Box(panel, 24)).At(24, 4, 24, 24);
             return Page(TopBar("Settings", null, null), g);
         }

@@ -339,13 +339,9 @@ namespace AutoCraft
         {
             return new List<SortRule>
             {
-                new SortRule { Target = "T16 sell", Tier = 16, MinDrop = 140, MinEffectiveness = 40 },
+                new SortRule { Target = "T15", Tier = 15 },
                 new SortRule { Target = "T16", Tier = 16 },
-                new SortRule { Target = "T14", Tier = 14 },
-                new SortRule { Target = "T15 bossing", Tier = 15, MinDrop = 140 },
-                new SortRule { Target = "T15 juiced", Tier = 15, MinEffectiveness = 40 },
-                new SortRule { Target = "T15 8-mod", Tier = 15, MinMods = 8 },
-                new SortRule { Target = "T15 corrupt", Tier = 15 }
+                new SortRule { Target = "T14", Tier = 14 }
             };
         }
 

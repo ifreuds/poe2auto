@@ -95,6 +95,8 @@ namespace AutoCraft
         public int TabWaitMs { get; set; }
         public bool OnTop { get; set; }
         public string LastRun { get; set; }
+        public string League { get; set; }                 // for prices, as on the trade site
+        public List<string> Leagues { get; set; }          // from the currency exchange feed
 
         public AppSettings()
         {
@@ -104,7 +106,7 @@ namespace AutoCraft
             BagFirst = new Pt(); BagLast = new Pt();
             DepositClick = d.DepositClick; CopyHotkey = d.CopyHotkey;
             ActionDelayMs = d.ActionDelayMs; TabWaitMs = d.TabWaitMs;
-            LastRun = "";
+            LastRun = ""; League = ""; Leagues = new List<string>();
         }
 
         public bool ByHand(string currency) { Pt p; return Slots.TryGetValue(currency, out p) && p.Set; }
@@ -125,6 +127,8 @@ namespace AutoCraft
             c.InvFirst = First(screen); c.InvLast = Last(screen);
             c.DepositClick = DepositClick; c.CopyHotkey = CopyHotkey;
             c.ActionDelayMs = ActionDelayMs; c.TabWaitMs = TabWaitMs;
+            var t = c as TabletConfig;
+            if (t != null) t.League = League;
             if (c.GridManual) return;
             Pt a, b;
             Layout.StashGrid(c.GridSize, screen, c.Source.Folder.Set, out a, out b);
