@@ -22,6 +22,8 @@ namespace AutoCraft
 
         bool HasUpdate { get { return newest != null && newest.NewerThan(Version); } }
 
+        [System.Runtime.InteropServices.DllImport("kernel32.dll")] static extern uint SetErrorMode(uint mode);
+
         void Background_(Action work)
         {
             new Thread(() => work()) { IsBackground = true }.Start();
@@ -61,7 +63,9 @@ namespace AutoCraft
                     Dispatcher.Invoke((Action)Save); // the copy in "previous" gets the newest settings
                     back = Updater.Install(dir, files);
                     // the new one waits until this one has saved and closed
-                    Process.Start(new ProcessStartInfo(FilePath("AutoCraft.exe"), "/updated " + Process.GetCurrentProcess().Id) { WorkingDirectory = dir, UseShellExecute = false });
+                    SetErrorMode(1); // an exe that can't start is an error here, not a Windows message that waits for a click
+                    using (Process p = Process.Start(new ProcessStartInfo(FilePath("AutoCraft.exe"), "/updated " + Process.GetCurrentProcess().Id) { WorkingDirectory = dir, UseShellExecute = false }))
+                        if (p.WaitForExit(1500)) throw new Exception("The new version closed by itself. An antivirus may have blocked it.");
                     OnUi(Close);
                 }
                 catch (Exception ex)

@@ -75,4 +75,4 @@ try {
   if (Test-Path "$run\error.log") { Get-Content "$run\error.log"; throw 'error.log was written' }
   'PASS  updates, restarts, and keeps settings and logs'
 }
-finally { $server.Kill(); Get-Process AutoCraft -ErrorAction Ignore | Stop-Process -Force; Get-ChildItem $run | Format-Table Name, Length }
+finally { Get-Process | Where-Object MainWindowTitle | Format-Table Name, Id, MainWindowTitle; $server.Kill(); Get-Process AutoCraft -ErrorAction Ignore | Stop-Process -Force; Get-ChildItem $run | Format-Table Name, Length }
