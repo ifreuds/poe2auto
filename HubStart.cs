@@ -163,6 +163,7 @@ namespace AutoCraft
             // a terminal lies on top of everything on the build machine; anywhere else the mouse is left alone
             if (Environment.GetEnvironmentVariable("GITHUB_ACTIONS") != "true") return;
             IntPtr mine = new System.Windows.Interop.WindowInteropHelper(this).Handle;
+            SizeToContent = SizeToContent.Manual; Width = 1000; Height = 700; settle(); // for the pictures it has no size
             Point middle = root.PointToScreen(new Point(100, 300));
             for (int i = 0; i < 5; i++)
             {
