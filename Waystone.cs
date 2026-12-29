@@ -455,6 +455,8 @@ namespace AutoCraft
         int sameStoneGap = 60; // extra ms between two orbs on one stone, grows when the second one gets lost
 
         public int Crafted, Sorted, Left, Used;
+        public readonly Dictionary<string, int> UsedBy = new Dictionary<string, int>();   // per currency
+        public readonly Dictionary<string, int> SortedTo = new Dictionary<string, int>(); // per target tab
         public readonly SortedDictionary<string, int> Outcomes = new SortedDictionary<string, int>();
         public Action<WaystoneItem, WaystoneItem, string> OnVaal;
         public Action<string> OnProgress;
@@ -483,6 +485,8 @@ namespace AutoCraft
             }
             finally { game.HoldShift(false); }
         }
+
+        static void Add(Dictionary<string, int> to, string key, int by) { int n; to.TryGetValue(key, out n); to[key] = n + by; }
 
         void Progress(string s) { if (OnProgress != null) OnProgress(s); }
 
@@ -739,7 +743,7 @@ namespace AutoCraft
                 if (i > 0) game.Pause(sameStoneGap);
                 game.Click(p, ClickKind.Left);
             }
-            Used += uses;
+            Used += uses; Add(UsedBy, orb, uses);
             heldLeft -= uses;
             if (heldLeft <= 0) held = null; // used up, so the cursor is empty
             if (orb == Orbs.Vaal) s.BeforeVaal = before;
@@ -771,7 +775,7 @@ namespace AutoCraft
                     if (again)
                         throw new StopRun(orb + " did not change the stone at " + Where(s.Slot) + ". You may be out of it, or the game is lagging.", true);
                     // The click got lost. If it still arrives now, the game refuses the extra one.
-                    Used -= lost; heldLeft += lost; held = orb;
+                    Used -= lost; Add(UsedBy, orb, -lost); heldLeft += lost; held = orb;
                     if (uses > 1) sameStoneGap = Math.Min(400, sameStoneGap + 60);
                     log(orb + " was lost at " + Where(s.Slot) + ", trying once more.");
                     s.Item = it;
@@ -808,7 +812,7 @@ namespace AutoCraft
                     stuck = stayed.Count == batch.Count ? stuck + 1 : 0;
                     if (stuck == 3) throw new StopRun("The stones for " + target + " do not move into the inventory.", true);
                     queue.AddRange(stayed);
-                    Sorted += batch.Count - stayed.Count;
+                    Sorted += batch.Count - stayed.Count; Add(SortedTo, target, batch.Count - stayed.Count);
                     first = false;
                 }
                 log(mine.Count + " stone(s) moved to " + target + ".");

@@ -11,6 +11,14 @@ waystones.jsonl
 waystone.log
 tablet.json*
 tablet.log
+settings.json*
+error.log
+
+# Game icons, downloaded on first start. They belong to Grinding Gear Games.
+icons/
+
+# Pictures of the pages, see /shots
+shots/
 
 # Local tool settings
 .claude/settings.local.json

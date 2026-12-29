@@ -1,0 +1,1034 @@
+// The hub: Home, Waystones, Tablets and Settings. Pages are built in code and built again after a change.
+// HubRun.cs has the files, hotkeys and runs, Ui.cs the look.
+//
+// C# 5 only: build.bat uses the compiler that ships with Windows.
+
+using System;
+using System.Collections.Generic;
+using System.Diagnostics;
+using System.Globalization;
+using System.IO;
+using System.Linq;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Documents;
+using System.Windows.Interop;
+using System.Windows.Media;
+using System.Windows.Media.Imaging;
+using System.Windows.Threading;
+
+namespace AutoCraft
+{
+    // One line of waystone-mods.json.
+    public class WaystoneMod
+    {
+        public string Name { get; set; }
+        public string Short { get; set; }
+        public string Text { get; set; }
+        public string Affix { get; set; }
+        public int Drop { get; set; }
+        public int Effect { get; set; }
+        public int Rarity { get; set; }
+        public int Packs { get; set; }
+        public int Magic { get; set; }
+
+        public string Gives()
+        {
+            var l = new List<string>();
+            Action<int, string> add = (n, what) => { if (n > 0) l.Add("+" + n + "% " + what); };
+            add(Drop, "drop"); add(Effect, "effect"); add(Rarity, "rarity"); add(Packs, "packs"); add(Magic, "magic and rare");
+            return string.Join(", ", l.ToArray());
+        }
+    }
+
+    // A position the player saves with F6: a tab, two corners, or one slot.
+    class Spot
+    {
+        public string Id = "", Name = "", Icon = "", Where = "";
+        public TabRef Tab;                     // a tab, maybe inside a folder
+        public Func<Pt>[] Get;                 // or one or two points, which have a pre-set position
+        public Action<Pt>[] Put;
+        public string[] Ask;
+        public Func<bool> ByHand = () => false;
+        public Action Auto;
+        public bool Ok { get { return Tab == null || Tab.Tab.Set; } }
+    }
+
+    public partial class Hub : Window
+    {
+        public const string Version = "1.0"; // raise with every build that is handed out
+
+        string page = "home", kind = "way", view = "craft"; // page: home / craft / settings
+        int mode;          // 0 craft and sort, 1 craft only, 2 sort only
+        int picked;        // rule or filter
+        bool more, details;
+        string find = "", picking;       // "must" or "never" while the modifier list is open
+        string setupAt = "source", settingsAt = "currency", slotAt;
+        int step;                        // which point of the current spot comes next
+        bool? inFolder; bool folderAgain, setByHand;
+        Pt lastFolder = new Pt();
+        Dictionary<string, SlotCheck.Answer> answers;
+        Action commitName;
+        bool loaded;
+        readonly Grid root = new Grid();
+        readonly Border body = new Border(), toast = new Border { VerticalAlignment = VerticalAlignment.Bottom, HorizontalAlignment = HorizontalAlignment.Center };
+        DispatcherTimer toastTimer;
+        readonly Dictionary<string, double> scrolled = new Dictionary<string, double>();
+
+        WaystoneConfig Cfg { get { return kind == "tab" ? tab : way; } }
+        bool Tablets { get { return kind == "tab"; } }
+        string Things { get { return Tablets ? "tablets" : "waystones"; } }
+
+        public Hub() : this(false) { }
+
+        internal Hub(bool demo)
+        {
+            this.demo = demo;
+            Title = "AutoCraft";
+            Background = Ui.Bg; Foreground = Ui.Ink; FontFamily = Ui.Font; FontSize = 16;
+            UseLayoutRounding = true;
+            Resources = Ui.Shared();
+            SizeToContent = SizeToContent.WidthAndHeight;
+            root.Width = 1180; root.Height = 740;
+            WindowStartupLocation = WindowStartupLocation.CenterScreen;
+            root.Children.Add(body); root.Children.Add(toast);
+            Content = root;
+            if (!demo) Icons.DownloadInBackground(Dispatcher);
+            string problem = Load();
+            foreach (TabRef t in new[] { app.Currency, way.Source, tab.Source }) if (t.Folder.Set) lastFolder = t.Folder;
+            loaded = true;
+            ApplyShared();
+            Topmost = app.OnTop;
+            Render();
+            if (problem != null) Toast(problem, null, null);
+            SourceInitialized += delegate
+            {
+                handle = new WindowInteropHelper(this).Handle;
+                Win32.DarkTitle(handle);
+                HwndSource.FromHwnd(handle).AddHook(Hook);
+                Hotkeys(true);
+            };
+            Loaded += delegate
+            {
+                // from here on the window can be resized, and a small screen gets a smaller window
+                Rect area = SystemParameters.WorkArea;
+                SizeToContent = SizeToContent.Manual;
+                root.Width = double.NaN; root.Height = double.NaN;
+                MinWidth = 940; MinHeight = 600;
+                if (ActualHeight > area.Height) { Height = area.Height; Top = area.Top; }
+                if (ActualWidth > area.Width) { Width = area.Width; Left = area.Left; }
+            };
+            Closing += Quit;
+            BitmapSource i = Icons.Picture(Icons.Waystone(15));
+            if (i != null) Icon = i;
+        }
+
+        // ---------- pages ----------
+
+        void Render()
+        {
+            CommitName();
+            commitName = null;
+            body.Child = page == "home" ? Home() : page == "settings" ? Settings() : Crafter();
+        }
+
+        void Go(string page, string view = null)
+        {
+            Save();
+            this.page = page;
+            if (view != null) this.view = view;
+            picking = null; find = ""; ResetStep();
+            Render();
+        }
+
+        void ResetStep() { step = 0; inFolder = null; folderAgain = false; setByHand = false; }
+
+        void Changed() { Save(); Render(); }
+
+        void CommitName() { Action c = commitName; if (c != null) c(); }
+
+        // Lists keep their place when the page is built again.
+        ScrollViewer Keep(string key, UIElement child)
+        {
+            ScrollViewer s = Ui.Scroll(child);
+            double at;
+            if (scrolled.TryGetValue(key, out at)) s.Loaded += delegate { s.ScrollToVerticalOffset(at); };
+            s.ScrollChanged += delegate(object o, ScrollChangedEventArgs e) { if (e.VerticalChange != 0 && s.IsLoaded) scrolled[key] = s.VerticalOffset; };
+            return s;
+        }
+
+        void Toast(string text, string action, Action what)
+        {
+            if (toastTimer != null) toastTimer.Stop();
+            Action hide = () => { toast.Child = null; };
+            var line = Ui.Row(Ui.Dot(Ui.Amber).At(0, 0, 14), Ui.Text(text));
+            ((TextBlock)line.Children[1]).MaxWidth = 700;
+            if (action != null) line.Children.Add(Ui.Second(action, () => { hide(); what(); }).At(20));
+            line.Children.Add(Ui.Icon(Ui.Cross, "Close", hide).At(6));
+            toast.Child = Ui.Box(line, 12, Ui.Hover, 16).At(20, 0, 20, 24);
+            toastTimer = After(action != null ? 8000 : 7000, hide);
+        }
+
+        FrameworkElement Home()
+        {
+            var g = new Grid { Margin = new Thickness(56, 36, 56, 24) };
+            foreach (GridLength h in new[] { GridLength.Auto, new GridLength(1, GridUnitType.Star), GridLength.Auto }) g.RowDefinitions.Add(new RowDefinition { Height = h });
+            var top = Ui.Split(Ui.Text("What do you want to craft?", 36, null, true), Ui.Raw(Ui.Row(Ui.Line(Ui.Sliders, 22, Ui.Dim).At(0, 0, 10), Ui.Text("Settings", 16, Ui.Dim)), () => Go("settings"), Ui.None, Ui.Raised, Ui.Hover, 12, 44, 14));
+            var cards = Ui.Columns(new double[] { 0, 20, 0 },
+                Card("Waystones & tablets", "Craft a whole tab, then sort it.", () => Go("craft", "craft"), Icons.Get("Breach Tablet", 96, true).At(0, 0, -14), Icons.Get(Icons.Waystone(15), 126, true), Icons.Get("Delirium Tablet", 96, true).At(-14)),
+                null,
+                Card("Gear", GearOpen ? "Open in its own window." : "Roll one item until it hits.", OpenGear, Icons.Get("Twin Crossbow", 180, true).At(0, 0, -50), Icons.Get("Wyrmscale Coat", 180, true), Icons.Get("Vaal Tower Shield", 180, true).At(-50)));
+            cards.Margin = new Thickness(0, 28, 0, 24);
+            var run = new TextBlock { FontSize = 16, Foreground = Ui.Dim };
+            if (!string.IsNullOrEmpty(app.LastRun)) { run.Inlines.Add("Last run: "); run.Inlines.Add(new Run(app.LastRun) { Foreground = Ui.Ink }); }
+            var foot = Ui.Split(run, Ui.Hint("This product isn't affiliated with or endorsed by Grinding Gear Games in any way."));
+            Grid.SetRow(cards, 1); Grid.SetRow(foot, 2);
+            g.Children.Add(top); g.Children.Add(cards); g.Children.Add(foot);
+            return g;
+        }
+
+        static Button Card(string title, string text, Action go, params UIElement[] pictures)
+        {
+            var g = new Grid();
+            var glow = new RadialGradientBrush { Center = new Point(0.5, 0.35), GradientOrigin = new Point(0.5, 0.35), RadiusX = 0.55, RadiusY = 0.6 };
+            glow.GradientStops.Add(new GradientStop((Color)ColorConverter.ConvertFromString("#66c63a25"), 0));
+            glow.GradientStops.Add(new GradientStop((Color)ColorConverter.ConvertFromString("#00c63a25"), 1));
+            g.Children.Add(new Border { Background = glow, CornerRadius = new CornerRadius(24) });
+            StackPanel p = Ui.Row(pictures);
+            p.HorizontalAlignment = HorizontalAlignment.Center; p.Margin = new Thickness(0, 0, 0, 70);
+            g.Children.Add(p);
+            var words = Ui.Split(Ui.Col(Ui.Text(title, 24, null, true), Ui.Text(text, 16, Ui.Dim).At(0, 4)), Ui.Line(Ui.Next, 28, Ui.Ember));
+            words.VerticalAlignment = VerticalAlignment.Bottom;
+            g.Children.Add(words.At(32, 0, 28, 28));
+            Button b = Ui.Raw(g, go, Ui.Panel, Ui.Raised, Ui.Hover, 24, 380, 0);
+            b.HorizontalAlignment = HorizontalAlignment.Stretch;
+            b.HorizontalContentAlignment = HorizontalAlignment.Stretch; b.VerticalContentAlignment = VerticalAlignment.Stretch;
+            System.Windows.Automation.AutomationProperties.SetName(b, title);
+            return b;
+        }
+
+        FrameworkElement TopBar(string title, UIElement middle, UIElement right)
+        {
+            var g = Ui.Columns(new double[] { 0, 420, 0 }, Ui.Row(Ui.Icon(Ui.Back, "Home", () => Go("home")).At(0, 0, 6), Ui.Text(title, 22, null, true)), middle, right);
+            return g.At(24, 16, 24, 12);
+        }
+
+        static Grid Page(UIElement top, UIElement rest)
+        {
+            var g = new Grid();
+            g.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+            g.RowDefinitions.Add(new RowDefinition());
+            Grid.SetRow(rest, 1);
+            g.Children.Add(top); g.Children.Add(rest);
+            return g;
+        }
+
+        // List on the left, one panel on the right.
+        static Grid TwoParts(UIElement list, UIElement panel) { return Ui.Columns(new double[] { 330, 20, 0 }, list, null, panel).At(24, 4, 24, 24); }
+
+        FrameworkElement Crafter()
+        {
+            int open = Spots().Count(s => !s.Ok) + (app.Currency.Tab.Set ? 0 : 1);
+            var tabs = Ui.Seg(view, v => Go("craft", v), "craft", "Craft", "sort", Tablets ? "Filters" : "Sorting", "setup", open > 0 ? "Setup (" + open + ")" : "Setup").Center();
+            Button swap = Ui.Ghost(Tablets ? "Waystones" : "Tablets", () => { CommitName(); kind = Tablets ? "way" : "tab"; picked = 0; last = null; setupAt = "source"; Go("craft"); });
+            swap.HorizontalAlignment = HorizontalAlignment.Right;
+            swap.IsEnabled = !running;
+            return Page(TopBar(Tablets ? "Tablets" : "Waystones", tabs, swap), running || view == "craft" ? Craft() : view == "sort" ? (Tablets ? Filters() : Rules()) : Setup());
+        }
+
+        // ---------- craft ----------
+
+        // What a missing setting is called, and where it is set.
+        Tuple<string, Action> Problem(string missing)
+        {
+            Func<string, string, Tuple<string, Action>> at = (text, id) => Tuple.Create<string, Action>(text, () => { setupAt = id; Go("craft", "setup"); });
+            if (missing == "source tab") return at("The tab with your " + Things + " is not set", "source");
+            if (missing == "currency tab") return Tuple.Create<string, Action>("The currency tab is not set", () => { settingsAt = "currency"; slotAt = null; Go("settings"); });
+            if (missing.StartsWith("tab \"")) { string n = missing.Substring(5, missing.Length - 6); return at("The tab " + n + " is not set", "t:" + n); }
+            if (missing.StartsWith("a filter that")) return Tuple.Create<string, Action>("One filter asks for more than a tablet can have", () => Go("craft", "sort"));
+            if (missing.Contains("filter")) return Tuple.Create<string, Action>(missing.StartsWith("at least") ? "Add a filter first, so the app knows what to keep" : "A filter has no tab name", () => Go("craft", "sort"));
+            if (missing.Contains("rule")) return Tuple.Create<string, Action>("Add a sorting rule first", () => Go("craft", "sort"));
+            return at("Not set yet: " + missing, "slots");
+        }
+
+        FrameworkElement Message(Brush dot, string title, string text, UIElement button)
+        {
+            return Ui.Box(Ui.Split(Ui.Columns(new double[] { 28, 0 }, Ui.Dot(dot), Ui.Col(Ui.Text(title, 16, null, true), text.Length > 0 ? Ui.Text(text, 16, Ui.Dim) : null)), button), 20, null, 18);
+        }
+
+        FrameworkElement Craft()
+        {
+            string icon = Tablets ? "Breach Tablet" : Icons.Waystone(way.StartTier);
+            StackPanel p;
+            if (running)
+            {
+                p = Ui.Col(Icons.Get(now.Icon.Length > 0 ? now.Icon : icon, 96, true), Ui.Text(now.Title, 18, Ui.Ember, true).Center().At(0, 14),
+                    now.Total > 0 ? Ui.Text(now.Done.ToString(), 72, null, true).Center() : null, now.Total > 0 ? Ui.Text("of " + now.Total, 16, Ui.Dim).Center() : null);
+                string[] names = Tablets ? Step.Tab : Step.Way;
+                var bars = new System.Windows.Controls.Primitives.UniformGrid { Rows = 1, Width = 640, Margin = new Thickness(0, 30, 0, 30) };
+                for (int i = 0; i < names.Length; i++)
+                {
+                    // tablets jump between currencies, so only the current one is certain
+                    double part = i == now.Index ? (now.Total > 0 ? now.Done / (double)now.Total : 0) : !Tablets && i < now.Index ? 1 : 0;
+                    var line = new Grid { Height = 5, Margin = new Thickness(4, 0, 4, 8) };
+                    line.Children.Add(new Border { Background = Ui.Track, CornerRadius = new CornerRadius(2.5) });
+                    line.Children.Add(new Border { Background = Ui.Fill, CornerRadius = new CornerRadius(2.5), HorizontalAlignment = HorizontalAlignment.Left, Width = Math.Max(0, (640.0 / names.Length - 8) * part) });
+                    bars.Children.Add(Ui.Col(line, Ui.Text(names[i], 14, i == now.Index ? Ui.Ink : Ui.Dim).Center()));
+                }
+                p.Children.Add(bars);
+                p.Children.Add(Ui.Second("Stop (F9)", () => stopFlag = true).Center());
+                p.VerticalAlignment = VerticalAlignment.Center; p.HorizontalAlignment = HorizontalAlignment.Center;
+                return p;
+            }
+            if (last != null && last.Tablets == Tablets) return Result();
+
+            List<string> missing = Tablets ? tab.MissingSetup(mode != 2, mode != 1, tabMods) : way.Missing(mode != 2, mode != 1);
+            FrameworkElement start;
+            if (missing.Count > 0)
+            {
+                Tuple<string, Action> first = Problem(missing[0]);
+                start = Message(Ui.Amber, first.Item1, missing.Count == 1 ? "Then you are ready." : missing.Count + " things to set before you can start.", Ui.Primary("Set it", first.Item2).At(24));
+                start.MinWidth = 560;
+            }
+            else start = Ui.Primary("Start (F8)", () => Start(mode != 2, mode != 1)).At(0, 4);
+            var amount = new List<object> { 0, "Whole tab", 3, "Try 3 first" };
+            if (Cfg.StoneLimit != 0 && Cfg.StoneLimit != 3) { amount.Add(Cfg.StoneLimit); amount.Add("First " + Cfg.StoneLimit); }
+            p = Ui.Col(Icons.Get(icon, 124, true), Ui.Text(missing.Count > 0 ? "Almost ready" : "Ready to craft", 34, null, true).Center().At(0, 24),
+                Ui.Text("Open your stash in the game first. Don't touch the mouse during a run.", 16, Ui.Dim).Center().At(0, 8, 0, 30),
+                Ui.Row(Ui.Seg(mode, v => { mode = v; Render(); }, 0, "Craft and sort", 1, "Craft only", 2, "Sort only"), Ui.Seg(Cfg.StoneLimit, v => { Cfg.StoneLimit = v; Changed(); }, amount.ToArray()).At(14)).Center(),
+                start.Center().At(0, 32));
+            p.VerticalAlignment = VerticalAlignment.Center;
+            return p.At(0, 0, 0, 30);
+        }
+
+        FrameworkElement Result()
+        {
+            RunResult r = last;
+            var p = new StackPanel { MaxWidth = 760 };
+            Button again = Ui.Primary(r.Finished ? "Run again (F8)" : "Continue (F8)", () => Start(mode != 2, mode != 1));
+            if (!r.Finished) p.Children.Add(Message(Ui.Amber, r.End, r.Error ? "Check your cursor and your bag, then continue. Finished " + Things + " are skipped." : "You can go on where it stopped.", again.At(24)).At(0, 0, 0, 28));
+            var count = new TextBlock { VerticalAlignment = VerticalAlignment.Bottom };
+            count.Inlines.Add(new Run(r.Count.ToString()) { FontSize = 64, FontWeight = FontWeights.SemiBold });
+            count.Inlines.Add(new Run("   " + r.Text().Substring(r.Count.ToString().Length + 1)) { FontSize = 18, Foreground = Ui.Dim });
+            p.Children.Add(count);
+            var rows = r.Sorted.Where(x => x.Value > 0).OrderByDescending(x => x.Value).ToList();
+            if (r.Left > 0) rows.Add(new KeyValuePair<string, int>("Stayed", r.Left));
+            int most = rows.Count == 0 ? 1 : rows.Max(x => x.Value);
+            foreach (KeyValuePair<string, int> x in rows)
+            {
+                var line = new Grid { Height = 12, VerticalAlignment = VerticalAlignment.Center };
+                line.Children.Add(new Border { Background = Ui.Raised, CornerRadius = new CornerRadius(6) });
+                line.Children.Add(new Border { Background = x.Key == "Stayed" ? Ui.Quiet : Ui.Fill, CornerRadius = new CornerRadius(6), HorizontalAlignment = HorizontalAlignment.Left, Width = Math.Max(12, 520.0 * x.Value / most) });
+                line.Width = 520; line.HorizontalAlignment = HorizontalAlignment.Left;
+                p.Children.Add(Ui.Columns(new double[] { 160, 540, 0 }, Ui.Limit(Ui.Text(x.Key, 16, null, true), 150), line, Ui.Text(x.Value.ToString(), 16, null, true)).At(0, 8));
+            }
+            var used = Ui.Wrap();
+            foreach (KeyValuePair<string, int> x in r.Used.Where(x => x.Value > 0))
+                used.Children.Add(Ui.Row(Icons.Get(x.Key, 40).At(0, 0, 12), Ui.Col(Ui.Text(x.Value.ToString(), 16, null, true), Ui.Hint(x.Key))).At(0, 0, 30));
+            if (used.Children.Count > 0) p.Children.Add(Ui.Box(used, 20).At(0, 24));
+            var foot = Ui.Row(Ui.Ghost(details ? "Hide details" : "Show details", () => { details = !details; Render(); }), Ui.Ghost("Back to start", () => { last = null; Render(); }));
+            if (r.Finished) foot.Children.Insert(0, again.At(0, 0, 12));
+            p.Children.Add(foot.At(0, 20));
+            if (details)
+            {
+                string text;
+                lock (log) text = log.ToString();
+                p.Children.Add(Ui.Box(new TextBox { Text = text, IsReadOnly = true, Background = Ui.None, Foreground = Ui.Dim, BorderThickness = new Thickness(0), FontSize = 14, TextWrapping = TextWrapping.Wrap }, 20).At(0, 12));
+            }
+            return Ui.Scroll(p.At(24, 24, 24, 40));
+        }
+
+        // ---------- waystone rules ----------
+
+        string Say(SortRule r)
+        {
+            if (!r.Enabled) return "Off";
+            var limits = new List<string>();
+            Action<int, string, string> add = (n, name, unit) => { if (n > 0) limits.Add(name + n + unit); };
+            add(r.MinDrop, "drop chance ", "%+"); add(r.MinEffectiveness, "effectiveness ", "%+"); add(r.MinRarity, "item rarity ", "%+"); add(r.MinPackSize, "pack size ", "%+"); add(r.MinMods, "", "+ modifiers");
+            int mods = r.Must.Count + r.Never.Count;
+            if (limits.Count == 0 && mods == 0 && r.Corrupted == "Any" && (r.Avoid ?? "").Length == 0) return r.Tier > 0 ? "Every T" + r.Tier : "Every stone";
+            var all = new List<string> { r.Tier > 0 ? "T" + r.Tier : "Any tier" };
+            if (r.Corrupted != "Any") all.Add(r.Corrupted == "Yes" ? "corrupted" : "not corrupted");
+            if (limits.Count > 0) all.Add(string.Join(r.NeedAll ? " and " : " or ", limits.ToArray()));
+            if (r.Must.Count > 0) all.Add(r.Must.Count + " must have");
+            if (r.Never.Count > 0) all.Add(r.Never.Count + " never");
+            return string.Join(", ", all.ToArray());
+        }
+
+        // A tab keeps its position when its name changes.
+        void RenameTab(string from, string to, IEnumerable<string> names)
+        {
+            if (from == to || from.Length == 0 || to.Length == 0 || !Cfg.Targets.ContainsKey(from) || Cfg.Targets.ContainsKey(to) && Cfg.Targets[to].Tab.Set) return;
+            Cfg.Targets[to] = Cfg.Targets[from];
+            if (!names.Contains(from)) Cfg.Targets.Remove(from);
+            else Cfg.Targets[to] = new TabRef { Folder = Cfg.Targets[from].Folder };
+        }
+
+        FrameworkElement NameField(string value, Action<string> set, Func<IEnumerable<string>> names, Action refresh)
+        {
+            string from = value;
+            Action commit = () => { string to = value; if (to != from) { RenameTab(from, to, names()); from = to; } };
+            var box = Ui.Input(value, s => { value = s.Trim(); set(value); refresh(); }, 24, true);
+            box.MaxWidth = 460; box.HorizontalAlignment = HorizontalAlignment.Stretch;
+            box.LostFocus += delegate { commit(); };
+            commitName = commit;
+            return Ui.Col(Ui.Hint("Goes to tab").At(8), box);
+        }
+
+        FrameworkElement Rules()
+        {
+            picked = Math.Max(0, Math.Min(picked, way.Rules.Count - 1));
+            var list = new StackPanel();
+            Action fill = () =>
+            {
+                list.Children.Clear();
+                for (int i = 0; i < way.Rules.Count; i++)
+                {
+                    int at = i;
+                    SortRule r = way.Rules[i];
+                    bool on = i == picked;
+                    int above = way.Rules.FindIndex(a => a.Covers(r));
+                    var words = Ui.Col(Ui.Limit(Ui.Text(r.Target.Length > 0 ? r.Target : "No name", 16, null, true), on ? 140 : 230), Ui.Hint(Say(r)));
+                    words.VerticalAlignment = VerticalAlignment.Center;
+                    var g = Ui.Columns(new double[] { 46, 0 }, Icons.Get(Icons.Waystone(r.Tier), 36).At(-6), words).At(0, 8, 0, 8);
+                    if (!r.Enabled) g.Opacity = 0.45;
+                    FrameworkElement row = Ui.ListRow(g, on, () => { picked = at; picking = null; find = ""; Render(); });
+                    if (on && way.Rules.Count > 1)
+                    {
+                        // the arrows lie on top, because a button inside a button is hard to hit
+                        var arrows = Ui.Row(Ui.Icon(Ui.Up, "Move up", () => Move(at, -1)), Ui.Icon(Ui.Down, "Move down", () => Move(at, 1)));
+                        arrows.HorizontalAlignment = HorizontalAlignment.Right; arrows.VerticalAlignment = VerticalAlignment.Top; arrows.Margin = new Thickness(0, 8, 4, 0);
+                        g.Margin = new Thickness(0, 8, 92, 8);
+                        var both = new Grid(); both.Children.Add(row); both.Children.Add(arrows); row = both;
+                    }
+                    list.Children.Add(row.At(0, 0, 0, 2));
+                    if (above >= 0 && above < i)
+                        list.Children.Add(Ui.Split(Ui.Text("Never used: " + way.Rules[above].Target + " is above it.", 14, Ui.Amber), Ui.Raw(Ui.Text("Fix", 14, Ui.Amber, true), () => MoveTo(at, above), Ui.None, Ui.Hover, Ui.Picked, 8, 32, 10)).At(14, 0, 8, 6));
+                }
+            };
+            fill();
+            var left = Ui.Col(Ui.Hint("A stone goes to the first rule it fits.").At(14, 6, 0, 10), list, Ui.Add("Add rule", () =>
+            {
+                way.Rules.Add(new SortRule { Target = "New tab", Tier = way.StartTier });
+                picked = way.Rules.Count - 1; picking = null;
+                Changed();
+            }).At(6, 8));
+            if (way.Rules.Count == 0) return TwoParts(left, Ui.Box(Ui.Text("Add a rule to say which stones go to which tab.", 16, Ui.Dim).Center()));
+            SortRule now = way.Rules[picked];
+            return TwoParts(Keep("rules", left), Ui.Box(picking != null ? WayPicker(now) : (UIElement)Keep("rule", RuleEditor(now, fill))));
+        }
+
+        void Move(int from, int by)
+        {
+            int to = from + by;
+            if (to < 0 || to >= way.Rules.Count) return;
+            MoveTo(from, to);
+        }
+
+        void MoveTo(int from, int to)
+        {
+            CommitName();
+            SortRule sel = way.Rules[picked], r = way.Rules[from];
+            way.Rules.RemoveAt(from);
+            way.Rules.Insert(to, r);
+            picked = way.Rules.IndexOf(sel);
+            Changed();
+        }
+
+        FrameworkElement Limit(string name, int value, int max, int step, string unit, Action<int> set)
+        {
+            Func<int, string> say = v => v > 0 ? v + unit : "Any";
+            var t = Ui.Text(say(value), 16, value > 0 ? Ui.Ink : Ui.Dim, true);
+            var bar = new Bar(name, 0, max, step, value, v => { t.Text = say(v); t.Foreground = v > 0 ? Ui.Ink : Ui.Dim; set(v); });
+            return Ui.Col(Ui.Split(Ui.Text(name), t), bar.At(0, 4)).At(0, 0, 0, 18);
+        }
+
+        static Grid Pair(UIElement a, UIElement b) { return Ui.Columns(new double[] { 0, 36, 0 }, a, null, b); }
+
+        FrameworkElement RuleEditor(SortRule r, Action refresh)
+        {
+            Action soft = () => refresh(); // the list only, so a slider keeps the mouse
+            var needs = Ui.Seg(r.NeedAll, v => { r.NeedAll = v; Changed(); }, false, "Any of these", true, "All of these");
+            Action limits = () => { needs.IsEnabled = new[] { r.MinDrop, r.MinEffectiveness, r.MinRarity, r.MinPackSize, r.MinMods }.Count(x => x > 0) > 1; needs.Opacity = needs.IsEnabled ? 1 : 0.45; soft(); };
+            Func<string, int, int, int, string, Action<int>, FrameworkElement> limit = (n, v, max, st, unit, set) => Limit(n, v, max, st, unit, x => { set(x); limits(); });
+            var p = Ui.Col(
+                Ui.Split(NameField(r.Target, s => r.Target = s, () => way.Rules.Select(x => x.Target), refresh), Ui.Row(Ui.Switch("Rule", r.Enabled, v => { r.Enabled = v; Changed(); }).At(12, 0, 4), Ui.Icon(Ui.Bin, "Delete rule", () =>
+                {
+                    CommitName();
+                    int at = way.Rules.IndexOf(r);
+                    way.Rules.Remove(r);
+                    Changed();
+                    Toast("Rule deleted: " + r.Target, "Undo", () => { way.Rules.Insert(Math.Min(at, way.Rules.Count), r); picked = at; Changed(); });
+                }))).At(-8, 0, 0, 20),
+                Ui.Field("Tier", Ui.Seg(r.Tier, v => { r.Tier = v; Changed(); }, TierChoices(r.Tier))),
+                Pair(limit("Drop chance", r.MinDrop, 200, 5, "%+", v => r.MinDrop = v), limit("Effectiveness", r.MinEffectiveness, 100, 5, "%+", v => r.MinEffectiveness = v)));
+            bool extra = more || r.MinRarity + r.MinPackSize + r.MinMods > 0 || r.Corrupted != "Any" || (r.Avoid ?? "").Length > 0;
+            if (extra)
+            {
+                p.Children.Add(Pair(limit("Item rarity", r.MinRarity, 100, 5, "%+", v => r.MinRarity = v), limit("Pack size", r.MinPackSize, 60, 1, "%+", v => r.MinPackSize = v)));
+                p.Children.Add(Pair(limit("Modifiers", r.MinMods, 8, 1, " or more", v => r.MinMods = v), null));
+            }
+            p.Children.Add(Ui.Field("Needs", needs));
+            p.Children.Add(Ui.Field("Must have", Chips(r.Must, "must", ShortName, n => r.Must.Remove(n))));
+            if (r.Must.Count > 1) p.Children.Add(Ui.Field("", Ui.Seg(r.MustAll, v => { r.MustAll = v; Changed(); }, false, "Any one", true, "All of them")));
+            p.Children.Add(Ui.Field("Never", Chips(r.Never, "never", ShortName, n => r.Never.Remove(n))));
+            if (extra) p.Children.Add(Ui.Field("Corrupted", Ui.Seg(r.Corrupted, v => { r.Corrupted = v; Changed(); }, "Any", "Either", "Yes", "Yes", "No", "No")));
+            if ((r.Avoid ?? "").Length > 0) p.Children.Add(Ui.Field("Never text", Ui.Chip(r.Avoid, () => { r.Avoid = ""; Changed(); })));
+            if (!extra || more) p.Children.Add(Ui.Ghost(more ? "Fewer options" : "More options", () => { more = !more; Render(); }).At(-12));
+            limits();
+            return p.At(0, 0, 10);
+        }
+
+        object[] TierChoices(int now)
+        {
+            var l = new List<object> { 0, "Any" };
+            foreach (int t in new[] { 14, 15, 16, way.StartTier - 1, way.StartTier, way.StartTier + 1, now }.Where(t => t > 0 && t <= 16).Distinct().OrderBy(t => t)) { l.Add(t); l.Add(t.ToString()); }
+            return l.ToArray();
+        }
+
+        string ShortName(string name) { WaystoneMod m = wayMods.FirstOrDefault(x => x.Name == name); return m == null ? name : m.Short; }
+
+        FrameworkElement Chips(IEnumerable<string> list, string which, Func<string, string> name, Action<string> remove)
+        {
+            var w = Ui.Wrap();
+            foreach (string x in list) { string id = x; w.Children.Add(Ui.Chip(name(id), () => { remove(id); Changed(); })); }
+            w.Children.Add(Ui.Add("Add", () => { CommitName(); picking = which; find = ""; Render(); }).At(0, 0, 0, 8));
+            return w;
+        }
+
+        // ---------- the modifier list ----------
+
+        class Choice { public string Id, Text, Side, Small; }
+
+        FrameworkElement Picker(List<Choice> all, List<string> mine, List<string> other, Action<string, bool> set)
+        {
+            bool must = picking == "must";
+            var rows = new StackPanel();
+            Action fill = null;
+            fill = () =>
+            {
+                rows.Children.Clear();
+                foreach (Choice x in all.Where(c => (c.Text + " " + c.Small).IndexOf(find.Trim(), StringComparison.OrdinalIgnoreCase) >= 0))
+                {
+                    Choice c = x;
+                    bool on = mine.Contains(c.Id), taken = other.Contains(c.Id);
+                    var line = Ui.Columns(new double[] { 0, 28 }, Ui.Split(Ui.Text(c.Text), Ui.Hint(taken ? (must ? "In Never" : "In Must have") : c.Side).At(16)), on ? Ui.Line(Ui.Check, 20, Ui.Ember).At(8) : null);
+                    Button b = Ui.ListRow(line, on, () => { set(c.Id, !on); Save(); fill(); }, 46);
+                    if (c.Small.Length > 0) b.ToolTip = c.Small;
+                    b.IsEnabled = !taken;
+                    rows.Children.Add(b.At(0, 0, 8, 2));
+                }
+                if (rows.Children.Count == 0) rows.Children.Add(Ui.Text("Nothing found. Try another word.", 16, Ui.Dim).At(12, 12));
+            };
+            fill();
+            TextBox box = Ui.Input(find, s => { find = s; fill(); });
+            System.Windows.Automation.AutomationProperties.SetName(box, "Search modifiers");
+            box.Loaded += delegate { box.Focus(); };
+            var search = new Grid();
+            search.Children.Add(box);
+            var hint = Ui.Text("Search", 16, Ui.Dim).At(16); hint.IsHitTestVisible = false;
+            Action see = () => hint.Visibility = box.Text.Length == 0 ? Visibility.Visible : Visibility.Hidden;
+            box.TextChanged += delegate { see(); }; see();
+            search.Children.Add(hint);
+            return Page(Ui.Col(Ui.Split(Ui.Text(must ? "Must have" : "Never", 24, null, true), Ui.Primary("Done", () => { picking = null; Render(); })), search.At(0, 14, 0, 12)), Ui.Scroll(rows));
+        }
+
+        FrameworkElement WayPicker(SortRule r)
+        {
+            bool must = picking == "must";
+            List<string> mine = must ? r.Must : r.Never;
+            return Picker(wayMods.Select(m => new Choice { Id = m.Name, Text = m.Short, Side = m.Gives(), Small = "\"" + m.Name + "\": " + m.Text }).ToList(), mine, must ? r.Never : r.Must,
+                (id, on) => { if (on) mine.Add(id); else mine.Remove(id); });
+        }
+
+        FrameworkElement TabPicker(TabletFilter f)
+        {
+            bool must = picking == "must";
+            // the modifiers of this tablet type first, they are what makes it special
+            var all = tabMods.For(f.Type).OrderBy(m => m.Types.Contains("Any")).ThenBy(m => m.IsPrefix).Select(m => new Choice { Id = m.Text, Text = m.Text, Side = m.Name, Small = m.Name }).ToList();
+            List<string> want = f.Wanted.Select(w => w.Mod).ToList();
+            return Picker(all, must ? want : f.Never, must ? f.Never : want, (id, on) =>
+            {
+                if (!must) { if (on) f.Never.Add(id); else f.Never.Remove(id); return; }
+                if (on) { want.Add(id); f.Wanted.Add(new WantedMod { Mod = id, Regal = true }); }
+                else { want.Remove(id); f.Wanted.RemoveAll(w => w.Mod == id); }
+            });
+        }
+
+        // ---------- tablet filters ----------
+
+        static string Money(double v) { return v.ToString("0.##", CultureInfo.InvariantCulture); }
+
+        static string Say(TabletFilter f)
+        {
+            if (!f.Enabled) return "Off";
+            string s = f.Type == "Any" ? "Any tablet" : f.Type;
+            s += f.Wanted.Count == 0 ? ", everything" : ", " + f.Needed + " of " + f.Wanted.Count + " wanted";
+            if (f.Never.Count > 0) s += ", " + f.Never.Count + " never";
+            return s + (f.Price > 0 ? ", " + Money(f.Price) + " ex" : "");
+        }
+
+        static string TabletIcon(string type) { return (type == "Any" ? "Irradiated" : type) + " Tablet"; }
+
+        FrameworkElement Filters()
+        {
+            picked = Math.Max(0, Math.Min(picked, tab.Filters.Count - 1));
+            var list = new StackPanel();
+            Action fill = () =>
+            {
+                list.Children.Clear();
+                for (int i = 0; i < tab.Filters.Count; i++)
+                {
+                    int at = i;
+                    TabletFilter f = tab.Filters[i];
+                    var words = Ui.Col(Ui.Limit(Ui.Text(f.Target.Length > 0 ? f.Target : "No name", 16, null, true), 230), Ui.Hint(Say(f)));
+                    words.VerticalAlignment = VerticalAlignment.Center;
+                    var g = Ui.Columns(new double[] { 46, 0 }, Icons.Get(TabletIcon(f.Type), 36).At(-6), words).At(0, 8, 0, 8);
+                    if (!f.Enabled) g.Opacity = 0.45;
+                    list.Children.Add(Ui.ListRow(g, i == picked, () => { picked = at; picking = null; find = ""; Render(); }).At(0, 0, 0, 2));
+                }
+            };
+            fill();
+            var left = Ui.Col(Ui.Hint("If a tablet fits several filters, the highest price wins.").At(14, 6, 0, 10), list, Ui.Add("Add filter", () =>
+            {
+                tab.Filters.Add(new TabletFilter { Type = tab.Filters.Count > 0 ? tab.Filters[picked].Type : "Breach", Target = "New tab" });
+                picked = tab.Filters.Count - 1; picking = null;
+                Changed();
+            }).At(6, 8));
+            if (tab.Filters.Count == 0) return TwoParts(left, Ui.Box(Ui.Text("A filter says which tablets are good and which tab they go to.\nAdd one to begin.", 16, Ui.Dim).Center()));
+            TabletFilter now = tab.Filters[picked];
+            return TwoParts(Keep("filters", left), Ui.Box(picking != null ? TabPicker(now) : (UIElement)Keep("filter", FilterEditor(now, fill))));
+        }
+
+        FrameworkElement FilterEditor(TabletFilter f, Action refresh)
+        {
+            var types = new List<object> { "Any", "Any" };
+            foreach (string t in TabletMods.Types) { types.Add(t); types.Add(t); }
+            var p = Ui.Col(
+                Ui.Split(NameField(f.Target, s => f.Target = s, () => tab.Filters.Select(x => x.Target), refresh), Ui.Row(Ui.Switch("Filter", f.Enabled, v => { f.Enabled = v; Changed(); }).At(12, 0, 4), Ui.Icon(Ui.Plus, "Copy filter", () =>
+                {
+                    CommitName();
+                    tab.Filters.Insert(picked + 1, ser.Deserialize<TabletFilter>(ser.Serialize(f)));
+                    picked++;
+                    Changed();
+                }), Ui.Icon(Ui.Bin, "Delete filter", () =>
+                {
+                    CommitName();
+                    int at = tab.Filters.IndexOf(f);
+                    tab.Filters.Remove(f);
+                    Changed();
+                    Toast("Filter deleted: " + f.Target, "Undo", () => { tab.Filters.Insert(Math.Min(at, tab.Filters.Count), f); picked = at; Changed(); });
+                }))).At(-8, 0, 0, 20),
+                Ui.Field("Tablet", Ui.Seg(f.Type, v =>
+                {
+                    f.Type = v;
+                    // modifiers that the new type cannot have
+                    Func<string, bool> gone = t => { TabletMod m = tabMods.Get(t); return m == null || !m.OnType(v); };
+                    int n = f.Wanted.RemoveAll(w => gone(w.Mod)) + f.Never.RemoveAll(t => gone(t));
+                    Changed();
+                    if (n > 0) Toast(n + (n == 1 ? " modifier was" : " modifiers were") + " removed, because " + v + " tablets can't have " + (n == 1 ? "it." : "them."), null, null);
+                }, types.ToArray())));
+            var wanted = new StackPanel();
+            foreach (WantedMod x in f.Wanted.ToList())
+            {
+                WantedMod w = x;
+                TabletMod m = tabMods.Get(w.Mod);
+                Func<int, string> say = v => v > 0 ? v + " or more" : "Any roll";
+                UIElement roll = null;
+                if (m != null && m.HasRange)
+                {
+                    var t = Ui.Text(say(w.Min), 14, w.Min > 0 ? Ui.Ink : Ui.Dim);
+                    roll = Ui.Columns(new double[] { 170, 14, 0 }, new Bar("Lowest roll", m.Lowest, m.Highest, 1, w.Min, v => { w.Min = v <= m.Lowest ? 0 : v; t.Text = say(w.Min); t.Foreground = w.Min > 0 ? Ui.Ink : Ui.Dim; }), null, t);
+                }
+                var regal = Ui.Row(Ui.Hint("Worth a regal"), Ui.Switch("Worth a regal", w.Regal, v => { w.Regal = v; Changed(); }).At(6));
+                regal.ToolTip = "On: a magic tablet with this modifier gets a regal and an exalt.\nOff: it gets alchemy.";
+                wanted.Children.Add(Ui.Box(Ui.Col(Ui.Split(Ui.Text(w.Mod), Ui.Icon(Ui.Cross, "Remove", () => { f.Wanted.Remove(w); Changed(); })), Ui.Split(roll ?? Ui.Hint("No roll"), regal)), 10, Ui.Raised, 14).At(0, 0, 0, 8));
+                ((Border)wanted.Children[wanted.Children.Count - 1]).Padding = new Thickness(16, 4, 6, 6);
+            }
+            wanted.Children.Add(Ui.Add("Add", () => { CommitName(); picking = "must"; find = ""; Render(); }));
+            p.Children.Add(Ui.Field("Wanted", wanted));
+            if (f.Wanted.Count > 1)
+            {
+                var n = new List<object>();
+                for (int i = 1; i <= Math.Min(4, f.Wanted.Count); i++) { n.Add(i); n.Add(i == f.Wanted.Count ? "All " + i : i.ToString()); }
+                p.Children.Add(Ui.Field("At least", Ui.Seg(f.Needed, v => { f.Need = v; Changed(); }, n.ToArray())));
+            }
+            p.Children.Add(Ui.Field("Never", Chips(f.Never, "never", s => s, s => f.Never.Remove(s))));
+            p.Children.Add(Ui.Field("Price", PriceRow(f, refresh)));
+            return p.At(0, 0, 10);
+        }
+
+        FrameworkElement PriceRow(TabletFilter f, Action refresh)
+        {
+            var age = Ui.Hint("");
+            Action see = () =>
+            {
+                DateTime d;
+                if (f.Price <= 0 || !DateTime.TryParseExact(f.PriceDate, "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out d)) { age.Text = "No price yet. Look one up and type it here."; age.Foreground = Ui.Dim; return; }
+                bool old = (DateTime.Now.Date - d).TotalDays > 7 || f.League != tab.League;
+                age.Text = (old ? "Old price, checked " : "Checked ") + d.ToString("d MMM", CultureInfo.InvariantCulture) + (f.League.Length > 0 ? " in " + f.League : "");
+                age.Foreground = old ? Ui.Amber : Ui.Dim;
+            };
+            TextBox price = Ui.Input(f.Price > 0 ? Money(f.Price) : "", s =>
+            {
+                double v;
+                if (!double.TryParse(s.Trim().Replace(',', '.'), NumberStyles.AllowDecimalPoint, CultureInfo.InvariantCulture, out v)) v = 0;
+                f.Price = v; f.PriceDate = v > 0 ? DateTime.Now.ToString("yyyy-MM-dd") : ""; f.League = v > 0 ? tab.League : "";
+                see(); refresh();
+            });
+            price.Width = 90;
+            TextBox league = Ui.Input(tab.League, s => { tab.League = s.Trim(); see(); });
+            league.Width = 190;
+            see();
+            return Ui.Col(Ui.Wrap(Ui.Row(price, Icons.Get("Exalted Orb", 28).At(8, 0, 20), Ui.Text("League", 16, Ui.Dim).At(0, 0, 10), league.At(0, 0, 10)), Ui.Second("Look up price", () => CheckPrice(f))), age.At(0, 8));
+        }
+
+        // Opens the trade site and puts the wanted modifiers on the clipboard. Nothing is read from the site.
+        void CheckPrice(TabletFilter f)
+        {
+            if (tab.League.Length == 0) { Toast("Type the league name first, exactly as on the trade site.", null, null); return; }
+            string list = string.Join(Environment.NewLine, f.Wanted.Select(w => w.Mod + (w.Min > 0 ? "  min " + w.Min : "")).ToArray());
+            try
+            {
+                if (list.Length > 0) Clipboard.SetText(list);
+                Process.Start(new ProcessStartInfo("https://www.pathofexile.com/trade2/search/poe2/" + Uri.EscapeDataString(tab.League)) { UseShellExecute = true });
+                Toast("The trade site opens in your browser. Your wanted modifiers are copied, so you can paste them there.", null, null);
+            }
+            catch (Exception ex) { Toast("Could not open the trade site: " + ex.Message, null, null); }
+        }
+
+        // ---------- positions ----------
+
+        IEnumerable<string> TargetNames()
+        {
+            return (Tablets ? tab.Filters.Where(f => f.Enabled).Select(f => f.Target) : way.Rules.Where(r => r.Enabled).Select(r => r.Target)).Where(t => !string.IsNullOrEmpty(t)).Distinct();
+        }
+
+        List<Spot> Spots()
+        {
+            WaystoneConfig c = Cfg;
+            var l = new List<Spot>();
+            l.Add(new Spot { Id = "source", Name = Tablets ? "Tablet tab" : "Waystone tab", Icon = Tablets ? "Breach Tablet" : Icons.Waystone(way.StartTier), Tab = c.Source, Where = "The tab with the " + Things + " you want to craft." });
+            foreach (string t in TargetNames())
+            {
+                string name = t;
+                TabRef r;
+                if (!c.Targets.TryGetValue(name, out r)) c.Targets[name] = r = new TabRef();
+                TabletFilter f = Tablets ? tab.Filters.First(x => x.Target == name) : null;
+                l.Add(new Spot { Id = "t:" + name, Name = name, Icon = Tablets ? TabletIcon(f.Type) : Icons.Waystone(way.Rules.First(x => x.Target == name).Tier), Tab = r, Where = "Sorted " + Things + " go here." });
+            }
+            return l;
+        }
+
+        Spot SlotsSpot()
+        {
+            WaystoneConfig c = Cfg;
+            return new Spot
+            {
+                Id = "slots", Name = "Slots in the tab", Icon = "", Ask = new[] { "Hover the first slot, top left", "Hover the last slot, bottom right" },
+                Get = new Func<Pt>[] { () => c.GridFirst, () => c.GridLast }, Put = new Action<Pt>[] { p => { c.GridFirst = p; c.GridManual = true; }, p => { c.GridLast = p; c.GridManual = true; } },
+                ByHand = () => c.GridManual, Auto = () => c.GridManual = false
+            };
+        }
+
+        Spot CurrencyTab() { return new Spot { Id = "currency", Name = "Currency tab", Icon = "Exalted Orb", Tab = app.Currency, Where = "Every crafter uses this tab." }; }
+
+        Spot SlotSpot(string name)
+        {
+            return new Spot
+            {
+                Id = "slot", Name = name, Icon = name, Ask = new[] { "Hover it in your currency tab" }, Get = new Func<Pt>[] { () => app.Slot(name, GameScreen()) },
+                Put = new Action<Pt>[] { p => app.Slots[name] = p }, ByHand = () => app.ByHand(name), Auto = () => app.Slots.Remove(name)
+            };
+        }
+
+        Spot BagSpot()
+        {
+            return new Spot
+            {
+                Id = "bag", Name = "Your bag", Icon = "", Ask = new[] { "Hover the first slot of your bag, top left", "Hover the last slot of your bag, bottom right" },
+                Get = new Func<Pt>[] { () => app.First(GameScreen()), () => app.Last(GameScreen()) }, Put = new Action<Pt>[] { p => app.BagFirst = p, p => app.BagLast = p },
+                ByHand = () => app.BagFirst.Set || app.BagLast.Set, Auto = () => { app.BagFirst = new Pt(); app.BagLast = new Pt(); }
+            };
+        }
+
+        // The spot that F6 saves right now, or null.
+        Spot Current()
+        {
+            if (page == "settings") return settingsAt == "currency" ? (slotAt == null ? CurrencyTab() : SlotSpot(slotAt)) : settingsAt == "bag" && setByHand ? BagSpot() : null;
+            if (page != "craft" || view != "setup") return null;
+            if (setupAt == "slots") return setByHand ? SlotsSpot() : null;
+            return Spots().FirstOrDefault(s => s.Id == setupAt);
+        }
+
+        bool InFolder(TabRef t) { return inFolder ?? (t.Folder.Set || !t.Tab.Set && lastFolder.Set); }
+        bool FolderNext(TabRef t) { return InFolder(t) && (folderAgain || !t.Folder.Set && !lastFolder.Set); }
+
+        void CaptureNow()
+        {
+            POINT c;
+            Spot s = Current();
+            if (running || GearOpen || !Native.GetCursorPos(out c)) return;
+            if (s == null) { Flash("Pick a position in AutoCraft first", "", Ui.Amber); return; }
+            Capture(s, new Pt(c.X, c.Y));
+            try { Console.Beep(1200, 80); } catch { }
+        }
+
+        void Capture(Spot s, Pt p)
+        {
+            string said = s.Name + " saved", next = "";
+            if (s.Tab != null)
+            {
+                if (FolderNext(s.Tab)) { s.Tab.Folder = lastFolder = p; folderAgain = false; inFolder = true; said = "Folder saved"; next = "Now the tab " + s.Name; }
+                else
+                {
+                    if (!InFolder(s.Tab)) s.Tab.Folder = new Pt();
+                    else if (!s.Tab.Folder.Set) s.Tab.Folder = lastFolder;
+                    s.Tab.Tab = p;
+                    ResetStep();
+                    if (page == "craft")
+                    {
+                        Spot open = Spots().FirstOrDefault(x => !x.Ok);
+                        if (open != null) { setupAt = open.Id; next = "Next: " + open.Name; }
+                    }
+                }
+            }
+            else
+            {
+                s.Put[step](p);
+                if (++step < s.Put.Length) { said = "First slot saved"; next = "Now the last slot"; }
+                else ResetStep();
+                answers = null;
+            }
+            Changed();
+            Flash(said, next, Ui.Ember, s.Icon);
+        }
+
+        void CaptureSoon()
+        {
+            int left = 3;
+            Action tick = null;
+            tick = () =>
+            {
+                if (left == 0) { CaptureNow(); return; }
+                Flash("Saving the mouse position in " + left, "Hover the spot", Ui.Ember);
+                left--;
+                After(1000, tick);
+            };
+            tick();
+        }
+
+        // The right side for every position: what to hover, F6, and the pre-set choice.
+        FrameworkElement SpotPanel(Spot s, bool small)
+        {
+            var p = new StackPanel { VerticalAlignment = small ? VerticalAlignment.Top : VerticalAlignment.Center };
+            if (s.Icon.Length > 0) p.Children.Add(Icons.Get(s.Icon, small ? 72 : 100, true));
+            p.Children.Add(Ui.Text(s.Name, small ? 22 : 32, null, true).Center().At(0, 14));
+            string ask;
+            if (s.Tab != null)
+            {
+                TabRef t = s.Tab;
+                if (!small) p.Children.Add(Ui.Text(s.Where, 16, Ui.Dim).Center().At(0, 6));
+                p.Children.Add(Ui.Seg(InFolder(t), v =>
+                {
+                    inFolder = v; folderAgain = false;
+                    if (!v) { t.Folder = new Pt(); Changed(); }
+                    else { if (lastFolder.Set) t.Folder = lastFolder; Changed(); }
+                }, false, small ? "No folder" : "Not in a folder", true, "In a folder").Center().At(0, 22));
+                bool folder = FolderNext(t);
+                if (InFolder(t) && !folder) p.Children.Add(Ui.Raw(Ui.Hint("Folder is saved. Change it"), () => { folderAgain = true; inFolder = true; Render(); }, Ui.None, Ui.Hover, Ui.Picked, 8, 32, 10).Center().At(0, 6));
+                ask = folder ? "First hover the folder in the game, then press" : t.Tab.Set ? "Saved. To change it, hover the tab in the game and press" : "Hover the tab in the game, then press";
+            }
+            else ask = s.Ask[step] + ", then press";
+            p.Children.Add(Ui.Text(ask, 16, Ui.Dim).Center().At(0, 20));
+            p.Children.Add(new Border { Background = Ui.Raised, CornerRadius = new CornerRadius(16), BorderBrush = Ui.Bg, BorderThickness = new Thickness(0, 0, 0, 3), Padding = new Thickness(26, small ? 10 : 16, 26, small ? 10 : 16), Child = Ui.Text("F6", small ? 24 : 32, null, true) }.Center().At(0, 14));
+            p.Children.Add((small ? Ui.Ghost("Or in 3 seconds", CaptureSoon) : Ui.Second("Or save it in 3 seconds", CaptureSoon)).Center().At(0, 14));
+            if (s.Auto != null && s.ByHand()) p.Children.Add(Ui.Second("Use the pre-set position", () => { s.Auto(); answers = null; ResetStep(); Changed(); }).Center().At(0, 12));
+            return p;
+        }
+
+        static FrameworkElement Tick(bool ok) { return ok ? Ui.Line(Ui.Check, 18, Ui.Dim) : Ui.Text("Not set", 14, Ui.Amber); }
+
+        Button SideRow(string icon, string name, UIElement right, bool on, Action pick)
+        {
+            UIElement pic = icon == null ? null : icon.StartsWith("M") && icon.Contains(",") ? Ui.Line(icon, 24, Ui.Dim) : icon.Length > 0 ? Icons.Get(icon, 28) : null;
+            return Ui.ListRow(Ui.Split(Ui.Columns(new double[] { 42, 0 }, pic is FrameworkElement ? ((FrameworkElement)pic).At(-4, 0, 6) : null, Ui.Limit(Ui.Text(name), 170)), right ?? new Border()), on, pick, 44).At(0, 0, 0, 2);
+        }
+
+        const string GridIcon = "M5,5 H10 V10 H5 Z M14,5 H19 V10 H14 Z M5,14 H10 V19 H5 Z M14,14 H19 V19 H14 Z", BagIcon = "M6,9 H18 L19,20 H5 Z M9,9 V7 A3,3 0 0 1 15,7 V9", KeysIcon = "M3,7 H21 V17 H3 Z M7,14 H17 M7,10.5 H7.01 M11,10.5 H11.01 M15,10.5 H15.01";
+
+        FrameworkElement Setup()
+        {
+            List<Spot> spots = Spots();
+            var left = new StackPanel();
+            Action<string> pick = id => { setupAt = id; ResetStep(); Render(); };
+            Func<string, Button> row = null;
+            foreach (Spot x in spots)
+            {
+                Spot s = x;
+                left.Children.Add(SideRow(s.Icon, s.Name, Tick(s.Ok), setupAt == s.Id, () => pick(s.Id)));
+                if (s.Id != "source") continue;
+                left.Children.Add(SideRow(GridIcon, "Slots in the tab", Ui.Hint(Cfg.GridManual ? "By hand" : "Pre-set"), setupAt == "slots", () => pick("slots")));
+            }
+            left.Children.Add(SideRow("Exalted Orb", "Currency tab", Tick(app.Currency.Tab.Set), setupAt == "currency", () => pick("currency")));
+            left.Children.Add(SideRow(Ui.Sliders, "Options", null, setupAt == "options", () => pick("options")));
+            Spot now = spots.FirstOrDefault(s => s.Id == setupAt);
+            UIElement panel;
+            if (setupAt == "slots") panel = SlotsPanel();
+            else if (setupAt == "currency")
+            {
+                panel = Ui.Col(Icons.Get("Exalted Orb", 100, true), Ui.Text("Currency tab", 32, null, true).Center().At(0, 14),
+                    Ui.Text(app.Currency.Tab.Set ? "Saved. Every crafter uses the same one, so it lives in Settings." : "Set it once in Settings. Every crafter uses it.", 16, Ui.Dim).Center().At(0, 8, 0, 24),
+                    Ui.Second("Open settings", () => { settingsAt = "currency"; slotAt = null; Go("settings"); }).Center());
+                ((StackPanel)panel).VerticalAlignment = VerticalAlignment.Center;
+            }
+            else if (setupAt == "options") panel = Options();
+            else panel = SpotPanel(now ?? spots[0], false);
+            if (now == null && setupAt.StartsWith("t:")) setupAt = "source";
+            return TwoParts(Keep("setup", left), Ui.Box(panel));
+        }
+
+        static List<MarkOverlay.Mark> GridMarks(Pt a, Pt b, int cols, int rows)
+        {
+            var l = new List<MarkOverlay.Mark>();
+            int w = Math.Max(4, Math.Abs(b.X - a.X) / (cols - 1) - 3), h = Math.Max(4, Math.Abs(b.Y - a.Y) / (rows - 1) - 3);
+            for (int x = 0; x < cols; x++) for (int y = 0; y < rows; y++)
+                l.Add(new MarkOverlay.Mark { W = w, H = h, At = new System.Drawing.Point(a.X + (int)Math.Round((b.X - a.X) * x / (double)(cols - 1)), a.Y + (int)Math.Round((b.Y - a.Y) * y / (double)(rows - 1))) });
+            return l;
+        }
+
+        // For slots that are worked out from the size of the screen.
+        FrameworkElement AutoPanel(Spot s, string icon, UIElement extra, Action show)
+        {
+            if (setByHand) return SpotPanel(s, false);
+            System.Drawing.Rectangle r = GameScreen();
+            var p = Ui.Col(Ui.Line(icon, 72, Ui.Dim), Ui.Text(s.Name, 32, null, true).Center().At(0, 18),
+                Ui.Text(s.ByHand() ? "Set by hand." : "Worked out for your " + r.Width + " x " + r.Height + " screen. Nothing to do here.", 16, Ui.Dim).Center().At(0, 8, 0, 26), extra,
+                Ui.Row(Ui.Second("Show it in the game", show), s.ByHand() ? Ui.Second("Use pre-set", () => { s.Auto(); Changed(); }).At(12) : null, Ui.Ghost("Set by hand", () => { ResetStep(); setByHand = true; Render(); }).At(12)).Center());
+            p.VerticalAlignment = VerticalAlignment.Center;
+            return p;
+        }
+
+        FrameworkElement SlotsPanel()
+        {
+            WaystoneConfig c = Cfg;
+            return AutoPanel(SlotsSpot(), GridIcon, Ui.Seg(c.GridSize, v => { c.ChangeGridSize(v); Changed(); }, 24, "Quad tab", 12, "Normal tab").Center().At(0, 0, 0, 26), () => { Save(); ShowMarks(GridMarks(c.GridFirst, c.GridLast, c.GridSize, c.GridSize)); });
+        }
+
+        FrameworkElement SwitchRow(string name, string text, bool on, Action<bool> set)
+        {
+            return Ui.Split(Ui.Col(Ui.Text(name), Ui.Hint(text)), Ui.Switch(name, on, v => { set(v); Changed(); }).At(20)).At(0, 0, 0, 20);
+        }
+
+        FrameworkElement Number(string name, string text, int value, int min, int max, int step, Func<int, string> say, Action<int> set)
+        {
+            var t = Ui.Text(say(value), 16, null, true);
+            return Ui.Col(Ui.Split(Ui.Text(name), t), Ui.Hint(text), new Bar(name, min, max, step, value, v => { t.Text = say(v); set(v); }) { MaxWidth = 520, HorizontalAlignment = HorizontalAlignment.Stretch }.At(0, 4)).At(0, 0, 0, 20);
+        }
+
+        FrameworkElement Options()
+        {
+            WaystoneConfig c = Cfg;
+            var p = Ui.Col(Ui.Text("Options", 24, null, true).At(0, 0, 0, 24));
+            if (Tablets) p.Children.Add(Number("Uses left", "Tablets with fewer uses are left alone. 10 means only new ones.", tab.MinUses, 1, 10, 1, v => v + " or more", v => tab.MinUses = v));
+            else
+            {
+                p.Children.Add(Number("Stones to craft", "Another tier in the tab stops the run before any currency is used.", way.StartTier, 1, 16, 1, v => "Tier " + v, v => way.StartTier = v));
+                p.Children.Add(SwitchRow("Corrupt every stone", "Off: stones that are already good stay uncorrupted.", way.SkipVaalAtEffectiveness == 0, v => way.SkipVaalAtEffectiveness = v ? 0 : 40));
+                if (way.SkipVaalAtEffectiveness > 0) p.Children.Add(Number("Good means effectiveness from", "", way.SkipVaalAtEffectiveness, 5, 100, 5, v => v + "%", v => way.SkipVaalAtEffectiveness = v));
+            }
+            p.Children.Add(SwitchRow("Look for gaps", "Off: the first empty slot ends the tab, which is faster.", c.SkipGaps, v => c.SkipGaps = v));
+            p.Children.Add(SwitchRow("Close gaps after sorting", "The last " + Things + " move into the empty slots.", c.CloseGaps, v => c.CloseGaps = v));
+            return Keep("options", p.At(0, 0, 10));
+        }
+
+        // ---------- settings ----------
+
+        FrameworkElement Settings()
+        {
+            Action<string> pick = id => { settingsAt = id; slotAt = null; ResetStep(); Render(); };
+            var left = Ui.Col(
+                SideRow("Exalted Orb", "Currency tab", Tick(app.Currency.Tab.Set), settingsAt == "currency", () => pick("currency")),
+                SideRow(BagIcon, "Bag", Ui.Hint(app.BagFirst.Set ? "By hand" : "Pre-set"), settingsAt == "bag", () => pick("bag")),
+                SideRow(KeysIcon, "Keys and speed", null, settingsAt == "keys", () => pick("keys")),
+                Ui.Hint("These count for every crafter.").At(14, 16),
+                Ui.Hint("AutoCraft " + Version).At(14, 6));
+            UIElement panel = settingsAt == "bag" ? AutoPanel(BagSpot(), BagIcon, null, () => { System.Drawing.Rectangle r = GameScreen(); ShowMarks(GridMarks(app.First(r), app.Last(r), WaystoneConfig.InvCols, WaystoneConfig.InvRows)); }) : settingsAt == "keys" ? Keys() : CurrencyPanel();
+            var g = Ui.Columns(new double[] { 260, 20, 0 }, left, null, Ui.Box(panel, 24)).At(24, 4, 24, 24);
+            return Page(TopBar("Settings", null, null), g);
+        }
+
+        FrameworkElement CurrencyPanel()
+        {
+            const double k = 0.84;
+            const int x0 = 32, y0 = 149, wide = 602, high = 460;
+            System.Drawing.Rectangle screen = GameScreen();
+            var map = new Canvas { Width = wide * k, Height = high * k };
+            int byHand = 0;
+            foreach (CurrencySlot x in Layout.Currency)
+            {
+                CurrencySlot s = x;
+                bool on = slotAt == s.Name, hand = app.ByHand(s.Name);
+                if (hand) byHand++;
+                SlotCheck.Answer a = null;
+                if (answers != null) answers.TryGetValue(s.Name, out a);
+                bool wrong = a != null && !a.Ok && a.Found != null;
+                var g = new Grid();
+                Image pic = Icons.Get(s.Name, 38);
+                pic.HorizontalAlignment = HorizontalAlignment.Center;
+                if (a != null && a.Found == null) pic.Opacity = 0.35;
+                g.Children.Add(pic);
+                g.Children.Add(new Border { CornerRadius = new CornerRadius(8), BorderThickness = new Thickness(2), BorderBrush = on ? Ui.Ember : wrong ? Ui.Amber : Ui.None });
+                if (hand) g.Children.Add(new System.Windows.Shapes.Ellipse { Width = 8, Height = 8, Fill = Brushes.White, HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Top, Margin = new Thickness(0, 4, 4, 0) });
+                Button b = Ui.Raw(g, () => { slotAt = on ? null : s.Name; ResetStep(); Render(); }, Ui.Raised, Ui.Picked, Ui.Picked, 8, 0, 0);
+                b.Width = b.Height = 54 * k + 1;
+                b.HorizontalContentAlignment = HorizontalAlignment.Stretch; b.VerticalContentAlignment = VerticalAlignment.Stretch;
+                b.ToolTip = s.Name + (hand ? " (set by hand)" : "") + (wrong ? "\nThe game shows " + a.Found + " here" : a != null && a.Found == null ? "\nEmpty, so it could not be checked" : "");
+                System.Windows.Automation.AutomationProperties.SetName(b, s.Name);
+                Canvas.SetLeft(b, (s.X - 27 - x0) * k); Canvas.SetTop(b, (s.Y - 27 - y0) * k);
+                map.Children.Add(b);
+            }
+            string state;
+            Brush dot = Ui.Ember;
+            if (answers != null)
+            {
+                int ok = answers.Values.Count(a => a.Ok), empty = answers.Values.Count(a => a.Found == null), wrong = answers.Count - ok - empty;
+                state = ok + " of " + answers.Count + " slots are right." + (wrong > 0 ? " " + wrong + " wrong, marked in yellow." : "") + (empty > 0 ? " " + empty + " empty, so not checked." : "");
+                if (wrong > 0) dot = Ui.Amber;
+            }
+            else state = Layout.Currency.Length - byHand + " slots are pre-set for your " + screen.Width + " x " + screen.Height + " screen" + (byHand > 0 ? ", " + byHand + " set by hand." : ".");
+            var under = Ui.Wrap(Ui.Second("Check in the game", CheckSlots).At(0, 0, 10, 8), Ui.Second("Show in the game", () =>
+            {
+                ShowMarks(Layout.Currency.Select(c => new MarkOverlay.Mark { At = app.Slot(c.Name, screen).P, W = Layout.SlotSize * screen.Height / Layout.BaseHeight, H = Layout.SlotSize * screen.Height / Layout.BaseHeight, Strong = app.ByHand(c.Name) }).ToList());
+            }).At(0, 0, 10, 8), byHand > 0 ? Ui.Ghost("Reset all slots", () =>
+            {
+                Dictionary<string, Pt> old = app.Slots;
+                app.Slots = new Dictionary<string, Pt>(); answers = null;
+                Changed();
+                Toast("All slots are pre-set again.", "Undo", () => { app.Slots = old; Changed(); });
+            }) : null);
+            var a1 = Ui.Col(Ui.Text("Currency tab", 24, null, true), Ui.Hint("Click a slot only if its place is different in your game.").At(0, 4, 0, 16), map, Ui.Row(Ui.Dot(dot).At(0, 0, 10), Ui.Hint(state)).At(0, 14, 0, 14), under);
+            map.HorizontalAlignment = HorizontalAlignment.Left;
+            var side = Ui.Col(SpotPanel(slotAt == null ? CurrencyTab() : SlotSpot(slotAt), true));
+            if (slotAt != null) side.Children.Add(Ui.Ghost("Back to the tab", () => { slotAt = null; ResetStep(); Render(); }).Center().At(0, 8));
+            return Keep("currency", Ui.Columns(new double[] { wide * k + 16, 0 }, a1, side.At(8, 8)));
+        }
+
+        FrameworkElement Keys()
+        {
+            var p = Ui.Col(Ui.Text("Keys and speed", 24, null, true).At(0, 0, 0, 22),
+                Ui.Row(Key("F6", "Save a position"), Key("F8", "Start"), Key("F9", "Stop at once")).At(0, 0, 0, 26),
+                Ui.Text("Copy an item with"), Ui.Hint("The keys that copy an item's text in your game.").At(0, 0, 0, 8),
+                Ui.Seg(app.CopyHotkey, v => { app.CopyHotkey = v; Changed(); }, "Ctrl+Shift+C", "Ctrl+Shift+C", "Ctrl+C", "Ctrl+C", "Ctrl+Alt+C", "Ctrl+Alt+C").At(0, 0, 0, 20),
+                Ui.Text("Move items with"), Ui.Hint("Ctrl+Shift moves them to the open tab, even if another tab has an affinity.").At(0, 0, 0, 8),
+                Ui.Seg(app.DepositClick, v => { app.DepositClick = v; Changed(); }, "Ctrl+Shift", "Ctrl+Shift+click", "Ctrl", "Ctrl+click").At(0, 0, 0, 20),
+                Number("Wait around clicks", "Higher is slower and safer.", app.ActionDelayMs, 0, 150, 5, v => v + " ms", v => app.ActionDelayMs = v),
+                Number("Wait after opening a tab", "Raise it if the game is slow to show a tab.", app.TabWaitMs, 100, 2000, 50, v => v + " ms", v => app.TabWaitMs = v),
+                SwitchRow("Keep AutoCraft on top", "The window stays above the game.", app.OnTop, v => { app.OnTop = v; Topmost = v; }));
+            return Keep("keys", p.At(8, 8, 18));
+        }
+
+        static FrameworkElement Key(string key, string what) { return Ui.Row(Ui.Box(Ui.Text(key, 16, null, true), 10, Ui.Raised, 10).At(0, 0, 10), Ui.Text(what, 16, Ui.Dim)).At(0, 0, 28); }
+    }
+}

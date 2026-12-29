@@ -669,12 +669,16 @@ namespace AutoCraft
             lblHistorySummary = new Label { Text = "", Location = new Point(258, 570), AutoSize = true, ForeColor = Color.Gray };
             Controls.Add(lblHistorySummary);
 
+            // these two live in the hub now; /old still shows them
+            if (!Program.GearOnly)
+            {
             var btnWaystones = new Button { Text = "Waystones...", Bounds = new Rectangle(870, 566, 110, 24) };
             btnWaystones.Click += delegate { ShowWaystones(); };
             Controls.Add(btnWaystones);
             var btnTablets = new Button { Text = "Tablets...", Bounds = new Rectangle(754, 566, 110, 24) };
             btnTablets.Click += delegate { ShowTablets(); };
             Controls.Add(btnTablets);
+            }
 
             // log
             txtLog = new TextBox
@@ -1750,8 +1754,12 @@ namespace AutoCraft
 
     public static class Program
     {
+        public static bool GearOnly; // the gear window, opened from the hub
+
+        // No argument = the hub. /gear = the gear crafter, /old = the old windows for everything,
+        // /shots <folder> = saves a picture of every page of the hub (used by the Windows check on GitHub).
         [STAThread]
-        public static void Main()
+        public static int Main(string[] args)
         {
             // Per-monitor-v2 DPI awareness: on mixed-DPI multi-monitor setups, plain
             // system-DPI awareness makes GetCursorPos return virtualized coordinates that
@@ -1764,7 +1772,12 @@ namespace AutoCraft
             if (!dpiOk) { try { Native.SetProcessDPIAware(); } catch { } }
             Application.EnableVisualStyles();
             Application.SetCompatibleTextRenderingDefault(false);
-            Application.Run(new MainForm());
+            string mode = args.Length > 0 ? args[0].ToLowerInvariant() : "";
+            if (mode == "/shots") return HubShots.Run(args.Length > 1 ? args[1] : "shots");
+            GearOnly = mode == "/gear";
+            if (GearOnly || mode == "/old") Application.Run(new MainForm());
+            else HubStart.Run();
+            return 0;
         }
     }
 }

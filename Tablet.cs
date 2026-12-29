@@ -318,6 +318,8 @@ namespace AutoCraft
         bool limited;
 
         public int Crafted, Sorted, Left, Used;
+        public readonly Dictionary<string, int> UsedBy = new Dictionary<string, int>();   // per currency
+        public readonly Dictionary<string, int> SortedTo = new Dictionary<string, int>(); // per target tab
         public Action<string> OnProgress;
         public Action<int> OnSortUntil; // keep this in SortUntil for the next run
 
@@ -340,6 +342,8 @@ namespace AutoCraft
             }
             finally { game.HoldShift(false); }
         }
+
+        static void Add(Dictionary<string, int> to, string key, int by) { int n; to.TryGetValue(key, out n); to[key] = n + by; }
 
         void Progress(string s) { if (OnProgress != null) OnProgress(s); }
 
@@ -522,7 +526,7 @@ namespace AutoCraft
                     string bad = Unexpected(orb, before, after);
                     if (bad != null) throw new StopRun(orb + " gave an unexpected result at " + Where(t.Slot) + " (" + bad + ").", true);
                     t.Item = after;
-                    Used++;
+                    Used++; Add(UsedBy, orb, 1);
                     if (--heldLeft <= 0) held = null; // used up, so the cursor is empty
                     string next = cfg.Next(after, mods);
                     log(Where(t.Slot) + ", " + orb + ": " + after.Summary() + (next == null ? "" : "  [next: " + next + "]"));
@@ -572,7 +576,7 @@ namespace AutoCraft
                     stuck = stayed.Count == batch.Count ? stuck + 1 : 0;
                     if (stuck == 3) throw new StopRun("The tablets for " + g.Key + " do not move into the inventory.", true);
                     queue.AddRange(stayed);
-                    Sorted += batch.Count - stayed.Count;
+                    Sorted += batch.Count - stayed.Count; Add(SortedTo, g.Key, batch.Count - stayed.Count);
                 }
                 log(g.Count() + " tablet(s) moved to " + g.Key + ".");
             }
