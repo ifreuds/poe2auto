@@ -216,11 +216,10 @@ namespace AutoCraft
             return CanStillMatch(it, mods) && (RegalPair ? HasSide(it, mods, true) && HasSide(it, mods, false) : Wanted.Any(w => w.Regal && Good(w, it, mods)));
         }
 
-        // Could one more modifier make this normal or magic tablet worth keeping?
-        public bool OneMoreCouldKeep(TabletItem it, TabletMods mods)
-        {
-            return CanStillMatch(it, mods) && (RegalPair ? PairPossible(it, mods, 1, 1) : Open(it, mods, 1, 1).Any(w => w.Regal));
-        }
+        public bool For(string type) { return Enabled && (Type == "Any" || Type == type); }
+
+        // Does it look at magic tablets at all, or does everything get an alchemy?
+        public bool ChecksMagic { get { return Wanted.Count > 0 && (RegalPair || Wanted.Any(w => w.Regal)); } }
 
         public string Title()
         {
@@ -267,17 +266,20 @@ namespace AutoCraft
         public string Next(TabletItem it, TabletMods mods)
         {
             if (!Usable(it) || it.Corrupted) return null;
+            // without a wanted modifier nothing tells a good tablet from a bad one, so nothing is spent on it
+            List<TabletFilter> mine = Filters.Where(f => f.For(it.Type) && f.Wanted.Count > 0).ToList();
+            if (mine.Count == 0) return null;
             if (it.Unidentified) return Orbs.Wisdom;
-            bool magic = it.Rarity == "Magic";
-            if (it.Rarity == "Normal" || magic && it.Mods.Count == 0)
-                return !Filters.Any(f => f.OneMoreCouldKeep(it, mods)) ? Orbs.Alchemy : magic ? TabletOrbs.Augment : TabletOrbs.Transmute;
-            if (magic)
+            if (it.Rarity == "Normal" || it.Rarity == "Magic")
             {
-                if (Filters.Any(f => f.KeepsMagic(it, mods))) return it.Mods.Count == 1 ? TabletOrbs.Augment : TabletOrbs.Regal;
-                return it.Mods.Count == 1 && Filters.Any(f => f.OneMoreCouldKeep(it, mods)) ? TabletOrbs.Augment : Orbs.Alchemy;
+                // always 2 modifiers first, then the decision: keep it with a regal, or start over with an alchemy
+                if (!mine.Any(f => f.ChecksMagic)) return Orbs.Alchemy;
+                if (it.Rarity == "Normal") return TabletOrbs.Transmute;
+                if (it.Mods.Count < 2) return TabletOrbs.Augment;
+                return mine.Any(f => f.KeepsMagic(it, mods)) ? TabletOrbs.Regal : Orbs.Alchemy;
             }
             // a rare tablet that cannot fit any more is not worth another exalt
-            return it.Rarity == "Rare" && it.Mods.Count < FullMods && Filters.Any(f => f.Wanted.Count > 0 && f.CanStillMatch(it, mods)) ? Orbs.Exalted : null;
+            return it.Rarity == "Rare" && it.Mods.Count < FullMods && mine.Any(f => f.CanStillMatch(it, mods)) ? Orbs.Exalted : null;
         }
 
         // The filter that decides the tab: highest price, then the one that asks for more, then list order.
@@ -293,6 +295,7 @@ namespace AutoCraft
             var m = new List<string>();
             List<TabletFilter> on = Filters.Where(f => f.Enabled).ToList();
             if (on.Count == 0) m.Add("at least one filter");
+            else if (craft && on.All(f => f.Wanted.Count == 0)) m.Add("a wanted modifier in a filter");
             foreach (TabletFilter f in on)
                 if (!(f.Type == "Any" ? TabletMods.Types : new[] { f.Type }).Any(t => f.CanStillMatch(new TabletItem { Type = t }, mods)))
                     m.Add("a filter that is possible (\"" + f.Title() + "\" can't get what it asks for: a tablet has 2 prefixes and 2 suffixes)");

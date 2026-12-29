@@ -249,6 +249,7 @@ namespace AutoCraft
                 if (touched && (x.Unid || x.Rarity != "Rare")) return "not finished: " + Parsed(x).Summary();
                 if (!touched && x.Alched > 0) return "touched: " + Parsed(x).Summary();
                 if (x.Alched > 1) return "rerolled twice";
+                if (x.Alched == 1 && x.Lost.Count < 2) return "rerolled before it had 2 modifiers";
                 // a magic tablet that a filter wanted must never get an alchemy: checked with the lost modifiers
                 if (x.Alched == 1)
                 {
@@ -309,7 +310,7 @@ namespace AutoCraft
             const string Exp = "(12-18)% increased Experience gain in Map", Shrine = "Map contains an additional Shrine";
             Check(next("Magic", new[] { Exp, Champions }) == TabletOrbs.Regal, "wanted suffix on magic: regal");
             Check(next("Magic", new[] { Exp, Shrine }) == Orbs.Alchemy, "nothing wanted on magic: alchemy");
-            Check(next("Magic", new[] { Shrine }) == Orbs.Alchemy, "unwanted suffix, only suffixes wanted: straight to alchemy, no augment");
+            Check(next("Magic", new[] { Shrine }) == TabletOrbs.Augment, "one modifier: always an augment before the decision");
             Check(next("Magic", new[] { Champions }) == TabletOrbs.Augment, "wanted suffix alone: augment first");
             Check(next("Rare", new[] { Exp, Champions, Shrine }) == Orbs.Exalted, "after the regal: exalt");
             Check(next("Rare", new[] { Exp, Gold, Shrine }) == Orbs.Exalted && next("Rare", new[] { Exp, Shrine, "Map has 1 additional random Modifier" }) == null, "a rare that cannot fit any more gets no exalt");
@@ -318,11 +319,17 @@ namespace AutoCraft
             Check(next("Magic", new[] { Brimming, Shrine }) == Orbs.Alchemy, "a wanted modifier without the regal tick is not enough");
             c.Filters[0].Need = 3; c.Filters[0].Wanted.Clear(); c.Filters[0].Wanted.AddRange(new[] { W(Champions, 0, true), W(Depths, 0, true), W(Shrine, 0, true) });
             Check(c.MissingSetup(true, true, mods).Any(m => m.Contains("possible")), "three suffixes at once are refused before the run");
+            // a filter without wanted modifiers only sorts
+            c = Config(new TabletFilter { Type = "Abyss", Target = "rest" });
+            Check(next("Normal", new string[0]) == null && next("Magic", new[] { Champions, Exp }) == null && c.Next(u, mods) == null, "nothing wanted: no currency is spent");
+            Check(c.MissingSetup(true, false, mods).Any(m => m.Contains("wanted")) && c.MissingSetup(false, true, mods).Count == 0, "nothing wanted: crafting does not start, sorting does");
+            c.Filters.Add(new TabletFilter { Type = "Abyss", Target = "rest", Wanted = { W(Champions, 0, false) } });
+            Check(next("Normal", new string[0]) == Orbs.Alchemy, "no check after 2 modifiers: straight to alchemy");
             // pairs: a prefix and a suffix
             c = Config(new TabletFilter { Type = "Abyss", Target = "pair", Pair = true, RegalPair = true, Wanted = { W(Brimming, 0, true), W(Champions, 0, true), W(Depths, 0, true) } });
             Check(next("Normal", new string[0]) == TabletOrbs.Transmute && next("Magic", new[] { Brimming }) == TabletOrbs.Augment && next("Magic", new[] { Champions }) == TabletOrbs.Augment, "pair: half of it gets an augment");
             Check(next("Magic", new[] { Brimming, Champions }) == TabletOrbs.Regal, "pair: both halves get a regal");
-            Check(next("Magic", new[] { Exp, Champions }) == Orbs.Alchemy && next("Magic", new[] { Brimming, Shrine }) == Orbs.Alchemy && next("Magic", new[] { Exp }) == Orbs.Alchemy && next("Magic", new[] { Shrine }) == Orbs.Alchemy, "pair: one half with a wrong other half gets alchemy");
+            Check(next("Magic", new[] { Exp, Champions }) == Orbs.Alchemy && next("Magic", new[] { Brimming, Shrine }) == Orbs.Alchemy, "pair: one half with a wrong other half gets alchemy");
             Func<string[], bool> fits = texts => { var x = new FakeTabletGame.Item { Rarity = "Rare" }; foreach (string t in texts) { x.Mods.Add(mods.Get(t)); x.Rolls.Add(mods.Get(t).Highest); } return c.Best(Parsed(x), mods) != null; };
             Check(fits(new[] { Brimming, Exp, Depths, Shrine }) && !fits(new[] { Gold, Exp, Depths, Champions }), "pair: two wanted suffixes are not a pair");
             c.Filters[0].RegalPair = false;
