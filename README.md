@@ -57,47 +57,46 @@ At the end it moves every finished stone to the tab chosen by your sorting rules
 
 Setup, once:
 
-1. In game, open the stash and your inventory, and keep the tab list open (pinned), so tab names stay in the same place.
-2. In the **Positions** list, select a row, hover the spot in game and press **F6**. The next row is selected for you. The slot positions start with values for a quad tab inside a folder at 1920x1080.
-3. If a tab is inside a folder, set its folder row too. The tool then clicks the folder first and the tab second.
-4. Choose the tab type: quad (24x24) or normal (12x12). For another resolution, capture the first and last slot of the stash grid and of the inventory (always 5 rows by 12 columns). Click **Show grid** to draw the slots over the game. Every box should sit on a slot.
-5. Edit the **Sorting** rows. The first matching row wins. A stone that matches no row stays in the source tab.
-6. Test first: set **Only the first stones** to 3 and click **Craft only**. This corrupts 3 stones. Then click **Sort only**. When both work, set it back to 0.
+1. In the game, open the stash and your inventory, and keep the tab list open (pinned), so tab names stay in the same place.
+2. In **Setup**, save the waystone tab and one tab for each rule. The folder of the last tab is used again, so you save it only once.
+3. Choose quad or normal tab under **Slots in the tab**.
+4. In **Sorting**, edit the rules. A stone goes to the first rule it fits, and a stone that fits none stays where it is. Pick modifiers from a list with **Must have** and **Never**. If a rule can never be used because a wider one stands above it, the app says so, and **Fix** puts it in the right place.
+5. Test first: **Try 3 first** with **Craft only**. This corrupts 3 stones. Then **Sort only**. When both work, choose **Whole tab**.
 
 Good to know:
 
 - Currency comes only from the currency tab. Nothing that is already in your inventory is used or moved.
 - Crafting does not need the inventory at all. Sorting carries stones through the free slots and skips the taken ones, so more free slots means fewer trips.
 - Do not press Shift during a run: letting go of it can drop the currency from the cursor.
-- Put the stones in without gaps, column by column from the top left. The first empty slot after them ends the reading, so the tab can be partly full. Turn on **Read the whole tab, skip gaps** if your stones have gaps.
+- Put the stones in without gaps, column by column from the top left. The first empty slot after them ends the reading, so the tab can be partly full. Turn on **Look for gaps** in Setup > Options if your stones have gaps.
 - **Close gaps after sorting** (on by default) moves the last stones that stayed in the source tab into the empty slots before them. It does not run after a test with a stone limit.
 - After a stop, put stones that are still in your inventory back into the source tab and press start again. It does only what is left. If it was stopped while sorting, it remembers how far the stones went and reads past the gaps.
 - It stops on a stone of the wrong tier, a missing currency, a full target tab, a lost window focus, or any result it did not expect.
 - Every Vaal result is added to `waystones.jsonl`, so you can see your real odds over time.
-- If stones do not go into the target tab, change **Move stones with** from `Ctrl+Shift` to `Ctrl`. With `Ctrl`, a stash affinity for waystones can send them to a different tab.
+- If stones do not go into the target tab, change **Move items with** in Settings to `Ctrl+click`. With it, a stash affinity for waystones can send them to a different tab.
 
 ## Tablets
 
-Click **Tablets...** in the main window. It crafts a tab of tablets to 4 modifiers and moves the ones that fit your filters to their tabs. Only one of the waystone and tablet windows is open at a time. F6 and F8 belong to the open one, and F9 always stops.
+It crafts a tab of tablets to 4 modifiers and moves the ones that fit your filters to their tabs.
 
 One pass over the tab per currency:
 
 1. Scroll of Wisdom on unidentified tablets
 2. Orb of Transmutation on normal ones
 3. Orb of Augmentation on magic ones with 1 modifier. It is skipped when no augment could make the tablet worth keeping.
-4. Regal Orb on magic ones that have a modifier you ticked under **Regal**
+4. Regal Orb on magic ones that have a modifier marked **Worth a regal**
 5. Exalted Orb on those, to reach 4 modifiers
 6. Orb of Alchemy on the rest
 
 Every tablet is read right before and right after each click, because the next step depends on it.
 
-**Filters.** Pick a tablet type and tick modifiers:
+**Filters.** Pick a tablet type and choose modifiers from the list:
 
-- **Want**: counts towards "Needs at least ... of the wanted". **Min roll** is optional.
-- **Regal**: a magic tablet with this modifier is worth keeping. Ticked for you when you tick Want.
+- **Wanted**: **At least** says how many of them a tablet needs. The slider sets the lowest roll, if you want one.
+- **Worth a regal**: a magic tablet with this modifier is worth keeping. On for every new one.
 - **Never**: a tablet with it does not fit the filter.
 - **Goes to tab**: several filters can use the same tab.
-- **Price in exalted**: typed in by hand and saved with the date and the league. **Check price** opens the trade site and copies the wanted modifiers. If a tablet fits several filters, the highest price wins. Prices older than 7 days or from another league are marked as old.
+- **Price**, in exalted: typed in by hand and saved with the date and the league. **Look up price** opens the trade site and copies the wanted modifiers. If a tablet fits several filters, the highest price wins. Prices older than 7 days or from another league are marked as old.
 
 A filter without any wanted modifier takes everything of its type, for example as a "Rest" tab. Tablets that fit no filter stay in the source tab. **Close gaps after sorting** (on by default) moves the last of them into the empty slots, but not after a run with a tablet limit.
 
@@ -105,19 +104,11 @@ A filter without any wanted modifier takes everything of its type, for example a
 
 4 modifiers need the atlas passives Environment of the Exceptional and Divine Power.
 
-**Setup** works as for waystones. On the first start it takes the currency tab, inventory and stash grid from `waystone.json`, so only the source tab, the new currency slots and the target tabs are missing.
+**Setup** works as for waystones. The currency tab and the bag are shared, so only the tablet tab and the target tabs are missing.
 
-**Test first:** the limit starts at 5 tablets. Use cheap ones, click **Craft only**, check them, then click **Sort only**. The limit counts tablets that still need work, so pressing start again takes the next 5. Set it to 0 for the whole tab. Everything is written to `tablet.log`.
+**Test first:** the limit starts at 5 tablets. Use cheap ones, run **Craft only**, check them, then **Sort only**. The limit counts tablets that still need work, so pressing start again takes the next 5. Choose **Whole tab** when it works. Everything is written to `tablet.log`.
 
 The modifier list is `tablet-mods.json`, from the game data of version 1.0.1.2.2. Keep it next to the exe.
-
-## Rebuilding from source
-
-Edit the `.cs` files, then double-click `build.bat`. It compiles with the C# compiler that ships with Windows — no Visual Studio needed.
-
-## Note
-
-Automating input in an online game may violate its Terms of Service and can risk account penalties. Use at your own discretion.
 
 ## Gear
 
@@ -178,3 +169,10 @@ All hotkeys are global — they work while the game window has focus.
 
 Click **Show run history** below the Run group to swap the live log for a table of every finished run: date, duration, attempts, ms per attempt, result (matched / stopped / error / max) and the matched mod or error. Runs are appended to `history.jsonl` next to the exe, so the table survives restarts. **Clear history** deletes that file after a confirmation.
 
+## Rebuilding from source
+
+Edit the `.cs` files, then double-click `build.bat`. It compiles with the C# compiler that ships with Windows, so Visual Studio is not needed. `AutoCraft.exe /old` still opens the old windows for everything.
+
+## Note
+
+Automating input in an online game may violate its Terms of Service and can risk account penalties. Use at your own discretion.
