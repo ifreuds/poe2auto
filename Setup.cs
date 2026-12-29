@@ -98,6 +98,7 @@ namespace AutoCraft
         public int ActionDelayMs { get; set; }
         public int TabWaitMs { get; set; }
         public bool OnTop { get; set; }
+        public bool LookForUpdates { get; set; }
         public string LastRun { get; set; }
         public string League { get; set; }                 // for prices, as on the trade site
         public List<string> Leagues { get; set; }          // from the currency exchange feed
@@ -110,7 +111,7 @@ namespace AutoCraft
             BagFirst = new Pt(); BagLast = new Pt();
             DepositClick = d.DepositClick; CopyHotkey = d.CopyHotkey;
             ActionDelayMs = d.ActionDelayMs; TabWaitMs = d.TabWaitMs;
-            LastRun = ""; League = ""; Leagues = new List<string>();
+            LookForUpdates = true; LastRun = ""; League = ""; Leagues = new List<string>();
         }
 
         public bool ByHand(string currency) { Pt p; return Slots.TryGetValue(currency, out p) && p.Set; }

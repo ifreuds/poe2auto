@@ -2,8 +2,8 @@ name: Build and test on Windows
 
 on:
   push:
-    branches: ["claude/**"]
-    paths: ["**.cs", "**.xaml", "**.json", "build.bat", ".github/workflows/build.yml"]
+    branches: [main, "claude/**"]
+    paths: ["**.cs", "**.xaml", "**.json", "**.ps1", "notes.txt", "build.bat", ".github/workflows/build.yml"]
   workflow_dispatch:
 
 permissions:
@@ -26,9 +26,9 @@ jobs:
         shell: cmd
         run: |
           set FW=%WINDIR%\Microsoft.NET\Framework64\v4.0.30319
-          set SRC=AutoCraft.cs Waystone.cs WaystoneForm.cs Tablet.cs TabletForm.cs Jewel.cs Setup.cs Market.cs Ui.cs Hub.cs HubRun.cs HubPick.cs HubJewel.cs HubStart.cs
-          set REF=/lib:"%FW%\WPF" /r:System.Web.Extensions.dll /r:PresentationFramework.dll /r:PresentationCore.dll /r:WindowsBase.dll /r:System.Xaml.dll
-          for %%T in (Waystone Tablet Jewel Setup) do (
+          set SRC=AutoCraft.cs Waystone.cs WaystoneForm.cs Tablet.cs TabletForm.cs Jewel.cs Setup.cs Market.cs Ui.cs Hub.cs HubRun.cs HubPick.cs HubJewel.cs HubStart.cs Update.cs HubUpdate.cs
+          set REF=/lib:"%FW%\WPF" /r:System.Web.Extensions.dll /r:System.IO.Compression.dll /r:PresentationFramework.dll /r:PresentationCore.dll /r:WindowsBase.dll /r:System.Xaml.dll
+          for %%T in (Waystone Tablet Jewel Setup Update) do (
             %FW%\csc.exe /nologo /target:exe /main:AutoCraft.%%TTest /out:%%TTest.exe %REF% %SRC% Test%%T.cs || exit /b 1
             %%TTest.exe || exit /b 1
           )
@@ -60,6 +60,13 @@ jobs:
         with:
           name: Pictures
           path: shots
+      - name: Pack
+        shell: pwsh
+        run: ./package.ps1
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Package
+          path: dist
       - uses: actions/upload-artifact@v4
         with:
           name: AutoCraft
@@ -71,3 +78,35 @@ jobs:
             jewel-mods.json
             icons.json
             fonts
+
+  # Its own job, because it builds other versions. Nothing from here is handed out.
+  update:
+    runs-on: windows-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - name: Update from an old version to a new one
+        shell: pwsh
+        run: ./test-update.ps1
+
+  # Merging to main with a higher version in Hub.cs gives everyone the update.
+  publish:
+    needs: [build, update]
+    if: github.ref == 'refs/heads/main' && !github.event.repository.private
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: Package
+          path: dist
+      - name: Publish, if this version is not out yet
+        run: |
+          version=$(jq -r .Version dist/latest.json)
+          if gh release view "v$version" >/dev/null 2>&1; then echo "$version is already out"; exit 0; fi
+          jq -r '.Notes[] | "- " + .' dist/latest.json > notes.md
+          gh release create "v$version" "dist/AutoCraft-$version.zip" dist/latest.json --target "$GITHUB_SHA" --title "AutoCraft $version" --notes-file notes.md --latest

@@ -20,7 +20,15 @@ A full run does many actions from one key press. That breaks GGG's rule of one a
 3. **Waystones > Setup** (or **Tablets > Setup**): save the tab with your items and one tab for each rule. F6 jumps to the next one by itself.
 4. On **Craft**, choose **Try 3 first** and start.
 
-Already used an older version? Put the new files in the same folder. Your tabs, rules and filters are taken over, and the old files are kept as `waystone.json.old` and `tablet.json.old`.
+Already used version 1.2 or older? Put the new files in the same folder, one last time. Your tabs, rules and filters are taken over, and the old files are kept as `waystone.json.old` and `tablet.json.old`.
+
+### Updates
+
+AutoCraft looks for a new version when it starts. If there is one, **Update to ...** appears on the first page. Click it: the app downloads the new version, checks it, closes and opens again. Your settings, rules and logs are never part of an update.
+
+- **Settings > Updates** shows what is new, looks again, and can turn the check at start off. Nothing is installed without your click.
+- The version before is kept in the folder `previous`, with a copy of your settings and logs. If an update fails, the old version is put back by itself.
+- An antivirus can warn, because the app is not signed and replaces its own exe.
 
 ### One currency tab for everything
 
@@ -138,6 +146,14 @@ The older window for amulets still opens with `AutoCraft.exe /gear`.
 ## Rebuilding from source
 
 Edit the `.cs` files, then double-click `build.bat`. It compiles with the C# compiler that ships with Windows, so Visual Studio is not needed. `AutoCraft.exe /old` still opens the old windows for everything.
+
+### Handing out a new version
+
+Raise `Version` in `Hub.cs`, write what is new in `notes.txt` (one line each) and merge to `main`. GitHub builds and tests it on Windows and publishes it, and every copy of the app then offers it.
+
+## Credits
+
+Game data and icons belong to Grinding Gear Games. Modifier lists are made with data from [RePoE](https://github.com/repoe-fork/repoe-fork.github.io) and [poe2db](https://poe2db.tw/) (CC BY-NC-SA 3.0). The font is Geist (SIL Open Font License, see `fonts/LICENSE.txt`).
 
 ## Note
 

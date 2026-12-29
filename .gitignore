@@ -25,3 +25,9 @@ shots/
 
 # Local tool settings
 .claude/settings.local.json
+
+# Made by an update, and by package.ps1
+previous/
+*.replaced
+*.incoming
+dist/

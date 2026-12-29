@@ -57,7 +57,7 @@ namespace AutoCraft
 
     public partial class Hub : Window
     {
-        public const string Version = "1.2"; // raise with every build that is handed out
+        public const string Version = "1.3"; // raise with every build that is handed out
 
         string page = "home", kind = "way", view = "craft"; // page: home / craft / jewel / settings
         int mode;          // 0 craft and sort, 1 craft only, 2 sort only
@@ -97,6 +97,7 @@ namespace AutoCraft
             else Content = root;
             if (!demo) Icons.DownloadInBackground(Dispatcher);
             string problem = Load();
+            if (app.LookForUpdates) LookForUpdate(false);
             foreach (TabRef t in new[] { app.Currency, way.Source, tab.Source }) if (t.Folder.Set) lastFolder = t.Folder;
             loaded = true;
             ApplyShared();
@@ -176,7 +177,7 @@ namespace AutoCraft
         {
             var g = new Grid { Margin = new Thickness(56, 36, 56, 24) };
             foreach (GridLength h in new[] { GridLength.Auto, new GridLength(1, GridUnitType.Star), GridLength.Auto }) g.RowDefinitions.Add(new RowDefinition { Height = h });
-            var top = Ui.Split(Ui.Text("What do you want to craft?", 36, null, true), Ui.Raw(Ui.Row(Ui.Line(Ui.Sliders, 22, Ui.Dim).At(0, 0, 10), Ui.Text("Settings", 16, Ui.Dim)), () => Go("settings"), Ui.None, Ui.Raised, Ui.Hover, 12, 44, 14));
+            var top = Ui.Split(Ui.Text("What do you want to craft?", 36, null, true), Ui.Row(UpdateButton(), Ui.Raw(Ui.Row(Ui.Line(Ui.Sliders, 22, Ui.Dim).At(0, 0, 10), Ui.Text("Settings", 16, Ui.Dim)), () => Go("settings"), Ui.None, Ui.Raised, Ui.Hover, 12, 44, 14)));
             var cards = Ui.Columns(new double[] { 0, 20, 0 },
                 Card("Waystones & tablets", "Craft a whole tab, then sort it.", () => Go("craft", "craft"), Icons.Get("Breach Tablet", 96, true).At(0, 0, -14), Icons.Get(Icons.Waystone(15), 126, true), Icons.Get("Delirium Tablet", 96, true).At(-14)),
                 null,
@@ -990,9 +991,9 @@ namespace AutoCraft
                 SideRow(BagIcon, "Bag", Ui.Hint(app.BagFirst.Set ? "By hand" : "Pre-set"), settingsAt == "bag", () => pick("bag")),
                 SideRow("Divine Orb", "League", Ui.Limit(Ui.Hint(app.League.Length > 0 ? app.League : "Not set"), 92), settingsAt == "league", () => pick("league")),
                 SideRow(KeysIcon, "Keys and speed", null, settingsAt == "keys", () => pick("keys")),
-                Ui.Hint("These count for every crafter.").At(14, 16),
-                Ui.Hint("AutoCraft " + Version).At(14, 6));
-            UIElement panel = settingsAt == "bag" ? AutoPanel(BagSpot(), BagIcon, null, () => { System.Drawing.Rectangle r = GameScreen(); ShowMarks(GridMarks(app.First(r), app.Last(r), WaystoneConfig.InvCols, WaystoneConfig.InvRows)); }) : settingsAt == "keys" ? Keys() : settingsAt == "league" ? Keep("league", LeaguePanel(null).At(8, 8, 18)) : CurrencyPanel();
+                SideRow(UpdateIcon, "Updates", HasUpdate ? Ui.Text(newest.Version, 14, Ui.Ember, true) : Ui.Hint(Version), settingsAt == "update", () => pick("update")),
+                Ui.Hint("These count for every crafter.").At(14, 16));
+            UIElement panel = settingsAt == "bag" ? AutoPanel(BagSpot(), BagIcon, null, () => { System.Drawing.Rectangle r = GameScreen(); ShowMarks(GridMarks(app.First(r), app.Last(r), WaystoneConfig.InvCols, WaystoneConfig.InvRows)); }) : settingsAt == "update" ? UpdatePanel() : settingsAt == "keys" ? Keys() : settingsAt == "league" ? Keep("league", LeaguePanel(null).At(8, 8, 18)) : CurrencyPanel();
             var g = Ui.Columns(new double[] { 260, 20, 0 }, left, null, Ui.Box(panel, 24)).At(24, 4, 24, 24);
             return Page(TopBar("Settings", null, null), g);
         }

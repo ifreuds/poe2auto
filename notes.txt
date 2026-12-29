@@ -1,0 +1,1 @@
+AutoCraft can update itself now. No more unzipping.

@@ -96,6 +96,10 @@ namespace AutoCraft
             settingsAt = "bag"; take("11-settings-bag");
             settingsAt = "keys"; take("12-settings-keys");
             settingsAt = "league"; take("12-settings-league");
+            newest = new Release { Version = Version }; settingsAt = "update"; take("12-settings-updated");
+            newest = new Release { Version = "99.0", Notes = new List<string> { "Updates inside the app, no more unzipping.", "Rules can be dragged." } }; take("12-settings-update");
+            updateProblem = "The download is damaged or not the right file."; take("12-settings-update-failed"); updateProblem = "";
+            page = "home"; take("01-home-update"); newest = null; page = "settings";
             foreach (Spot s in Spots().Where(x => !x.Ok).ToList()) s.Tab.Tab = new Pt(740, 300);
             page = "craft"; view = "craft"; take("13-craft-ready");
             view = "sort"; take("14-sorting-start");
