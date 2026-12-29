@@ -65,6 +65,7 @@ jobs:
           name: AutoCraft
           path: |
             AutoCraft.exe
+            mods.json
             waystone-mods.json
             tablet-mods.json
             icons.json
