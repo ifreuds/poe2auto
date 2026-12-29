@@ -1,1 +1,3 @@
 AutoCraft can update itself now. No more unzipping.
+Tablets always get 2 modifiers before the app decides.
+The filter page shows the crafting steps.
