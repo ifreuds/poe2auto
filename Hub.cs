@@ -348,7 +348,7 @@ namespace AutoCraft
             if (!r.Enabled) return "Off";
             var limits = new List<string>();
             Action<int, string, string> add = (n, name, unit) => { if (n > 0) limits.Add(name + n + unit); };
-            add(r.MinDrop, "drop chance ", "%+"); add(r.MinEffectiveness, "effectiveness ", "%+"); add(r.MinRarity, "item rarity ", "%+"); add(r.MinPackSize, "pack size ", "%+"); add(r.MinMods, "", "+ modifiers");
+            add(r.MinDrop, "drop chance from ", "%"); add(r.MinEffectiveness, "effectiveness from ", "%"); add(r.MinRarity, "item rarity from ", "%"); add(r.MinPackSize, "pack size from ", "%"); add(r.MinMods, "", "+ modifiers");
             int mods = r.Must.Count + r.Never.Count;
             if (limits.Count == 0 && mods == 0 && r.Corrupted == "Any" && (r.Avoid ?? "").Length == 0) return r.Tier > 0 ? "Every T" + r.Tier : "Every stone";
             var all = new List<string> { r.Tier > 0 ? "T" + r.Tier : "Any tier" };
@@ -395,7 +395,7 @@ namespace AutoCraft
                     int above = way.Rules.FindIndex(a => a.Covers(r));
                     var words = Ui.Col(Ui.Limit(Ui.Text(r.Target.Length > 0 ? r.Target : "No name", 16, null, true), on ? 124 : 214), Ui.Hint(Say(r)));
                     words.VerticalAlignment = VerticalAlignment.Center;
-                    var g = Ui.Columns(new double[] { 16, 46, 0 }, Ui.Line(Ui.Grip, 20, Ui.Quiet).At(-8), Icons.Get(Icons.Waystone(r.Tier), 36).At(-6), words).At(0, 8, 0, 8);
+                    var g = Ui.Columns(new double[] { 16, 46, 0 }, Ui.Line(Ui.Grip, 22, Ui.Dim).At(-8), Icons.Get(Icons.Waystone(r.Tier), 36).At(-6), words).At(0, 8, 0, 8);
                     if (!r.Enabled) g.Opacity = 0.45;
                     Button button = Ui.ListRow(g, on, () => { picked = at; picking = null; find = ""; Render(); });
                     rows.Add(button);

@@ -164,10 +164,12 @@ namespace AutoCraft
             string before = string.Join(", ", way.Rules.Select(r => r.Target).ToArray());
             go("T16 sell", 0.5); mouse_event(2, 0, 0, 0, IntPtr.Zero); settle();
             go("T16", 0.5); go("T14", 0.8);
+            POINT at; Native.GetCursorPos(out at);
+            string seen = "mouse at " + at.X + "," + at.Y + ", over this window " + (Native.WindowFromPoint(at) == new System.Windows.Interop.WindowInteropHelper(this).Handle) + ", WPF sees " + System.Windows.Input.Mouse.DirectlyOver + " " + System.Windows.Input.Mouse.LeftButton + ", key " + Native.GetAsyncKeyState(1) + ", captured " + System.Windows.Input.Mouse.Captured;
             shot("14-sorting-drag", this);
             mouse_event(4, 0, 0, 0, IntPtr.Zero); settle();
             string after = string.Join(", ", way.Rules.Select(r => r.Target).ToArray());
-            if (after != "T16, T14, T16 sell, T15 bossing, T15 juiced, T15 corrupt") throw new Exception("dragging a rule: before " + before + "; after " + after);
+            if (after != "T16, T14, T16 sell, T15 bossing, T15 juiced, T15 corrupt") throw new Exception("dragging a rule: before " + before + "; after " + after + "; " + seen);
             if (way.Rules[picked].Target != "T16 sell") throw new Exception("dragging lost the selection");
             go("T15 juiced", 0.5); mouse_event(2, 0, 0, 0, IntPtr.Zero); settle(); mouse_event(4, 0, 0, 0, IntPtr.Zero); settle();
             if (way.Rules[picked].Target != "T15 juiced") throw new Exception("a click on a rule does not open it");
