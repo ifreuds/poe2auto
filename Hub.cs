@@ -92,7 +92,8 @@ namespace AutoCraft
             root.Width = 1180; root.Height = 740;
             WindowStartupLocation = WindowStartupLocation.CenterScreen;
             root.Children.Add(body); root.Children.Add(toast);
-            Content = root;
+            if (demo) { var free = new Canvas(); free.Children.Add(root); Content = free; } // not cut off at the edge of a small screen
+            else Content = root;
             if (!demo) Icons.DownloadInBackground(Dispatcher);
             string problem = Load();
             foreach (TabRef t in new[] { app.Currency, way.Source, tab.Source }) if (t.Folder.Set) lastFolder = t.Folder;
@@ -371,7 +372,6 @@ namespace AutoCraft
             string from = value;
             Action commit = () => { string to = value; if (to != from) { RenameTab(from, to, names()); from = to; } };
             var box = Ui.Input(value, s => { value = s.Trim(); set(value); refresh(); }, 24, true);
-            box.MaxWidth = 460; box.HorizontalAlignment = HorizontalAlignment.Stretch;
             box.LostFocus += delegate { commit(); };
             commitName = commit;
             return Ui.Col(Ui.Hint("Goes to tab").At(8), box);
@@ -961,7 +961,7 @@ namespace AutoCraft
 
         FrameworkElement CurrencyPanel()
         {
-            const double k = 0.84;
+            const double k = 0.8;
             const int x0 = 32, y0 = 149, wide = 602, high = 460;
             System.Drawing.Rectangle screen = GameScreen();
             var map = new Canvas { Width = wide * k, Height = high * k };

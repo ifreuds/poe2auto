@@ -49,13 +49,15 @@ namespace AutoCraft
         {
             w.UpdateLayout();
             w.Dispatcher.Invoke((Action)(() => { }), DispatcherPriority.ApplicationIdle);
-            var what = (FrameworkElement)w.Content;
+            bool strip = w is Strip;
+            var what = strip ? (FrameworkElement)w.Content : (FrameworkElement)((System.Windows.Controls.Canvas)w.Content).Children[0];
+            double edge = strip ? 20 : 0;
             var v = new DrawingVisual();
-            double wide = what.ActualWidth, high = what.ActualHeight;
+            double wide = what.ActualWidth + 2 * edge, high = what.ActualHeight + 2 * edge;
             using (DrawingContext d = v.RenderOpen())
             {
                 d.DrawRectangle(w is Strip ? Ui.Track : w.Background, null, new Rect(0, 0, wide, high));
-                d.DrawRectangle(new VisualBrush(what) { Stretch = Stretch.None, ViewboxUnits = BrushMappingMode.Absolute, Viewbox = new Rect(0, 0, wide, high) }, null, new Rect(0, 0, wide, high));
+                d.DrawRectangle(new VisualBrush(what) { Stretch = Stretch.None, ViewboxUnits = BrushMappingMode.Absolute, Viewbox = new Rect(-edge, -edge, wide, high) }, null, new Rect(0, 0, wide, high));
             }
             var b = new RenderTargetBitmap((int)wide, (int)high, 96, 96, PixelFormats.Pbgra32);
             b.Render(v);
