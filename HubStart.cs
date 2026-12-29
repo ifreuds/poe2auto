@@ -127,6 +127,8 @@ namespace AutoCraft
             root.Width = 1120; root.Height = 600; way.Rules[0].Target = "Sell me"; page = "home"; take("27-home-small");
             page = "craft"; take("28-sorting-small");
             page = "settings"; settingsAt = "currency"; take("28-settings-small");
+            root.Width = 1180; root.Height = 740;
+            DemoJewel(take);
             var s2 = new Strip(System.Windows.Forms.Screen.PrimaryScreen.Bounds);
             s2.Say("Exalting, 310 of 524", "F9 stops", "Exalted Orb", 0.59); s2.Show(); shot("29-strip", s2);
             // a run stops when another window covers a slot, so the strip must be invisible to the mouse
@@ -137,6 +139,42 @@ namespace AutoCraft
             int middle = System.Windows.Forms.Screen.PrimaryScreen.Bounds.Width / 2;
             if (Math.Abs((r.Left + r.Right) / 2 - middle) > 2 || r.Top != 0) throw new Exception("the strip is not at the top centre: " + r.Left + " to " + r.Right + ", top " + r.Top);
             s2.Close();
+        }
+
+        void DemoJewel(Action<string> take)
+        {
+            app.Currency.Tab = new Pt(750, 104);
+            jewel = new JewelConfig { Kind = "Ring", League = "Standard", RateTime = "29 Dec 18:14" };
+            jewel.PerDivine[ChaosOrbs.Normal] = 16.6; jewel.PerDivine[ChaosOrbs.Greater] = 5.54; jewel.PerDivine[ChaosOrbs.Perfect] = 0.24;
+            OpenJewel(); take("30-jewel-empty");
+            JewelFix(JewelMissing()[0]); take("31-jewel-suffixes");
+            Func<string, string, JewelMod> mod = (kind, text) => jewelMods.For(kind).First(m => m.Text == text);
+            Action<string, string, int, double> want = (kind, text, tier, worth) => { jewel.Kind = kind; jewel.Now().Add(new JewelWanted { Mod = mod(kind, text).Id(), MaxTier = tier, Worth = worth }); };
+            want("Ring", "#% increased Rarity of Items found", 1, 0);
+            want("Amulet", "+# to Level of all Projectile Skills", 1, 12.5); want("Amulet", "#% increased Critical Damage Bonus", 2, 3); want("Amulet", "+# to maximum Life", 0, 0);
+            want("Amulet", "+# to Spirit", 1, 4);
+            jewel.Cost["Amulet"] = 0.5;
+            jewelPick = null; take("32-jewel-roll");
+            jewelPick = "rate"; market = new List<Market.Rates> { new Market.Rates { League = "Standard" }, new Market.Rates { League = "Hardcore" } }; take("33-jewel-rate");
+            jewel.RateByHand = true; take("34-jewel-rate-own"); jewel.RateByHand = false; jewelPick = null;
+            running = true; rolls = 34; take("35-jewel-running"); running = false;
+            var mods = new List<string> { "P T3 +124 to maximum Life", "P T2 +45 to Spirit", "S T1 +3 to Level of all Projectile Skills", "S T4 +22% to Cold Resistance" };
+            Func<string, string, string, int, double, int, JewelRecord> rec = (kind, name, end, spent, worth, ago) => new JewelRecord
+            {
+                Start = DateTime.Now.AddHours(-ago).ToString("yyyy-MM-ddTHH:mm:ss"), Kind = kind, Base = name, Level = 82, Orb = ChaosOrbs.Normal, Spent = spent, SpentDivine = spent / 16.6, PerDivine = 16.6, League = "Standard", Seconds = spent / 3,
+                Result = end, Hit = end == "hit" ? "T1 +3 to Level of all Projectile Skills" : "", Mods = mods, Worth = worth, Cost = 0.5, Wanted = new List<string> { "+# to Level of all Projectile Skills, T1", "+# to Spirit, T1" }
+            };
+            rolled = new List<JewelRecord> { rec("Belt", "Heavy Belt", "limit", 100, 0.5, 60), rec("Ring", "Prismatic Ring", "hit", 21, 0, 50), rec("Amulet", "Stellar Amulet", "out", 212, 0, 3), rec("Amulet", "Solar Amulet", "hit", 74, 12.5, 1) };
+            result = rolled[3]; take("36-jewel-hit");
+            result = rolled[1]; take("37-jewel-hit-no-price");
+            result = rolled[2]; resultText = "Out of currency: Chaos Orb."; take("38-jewel-out");
+            result = null; resultText = "This item is level 60, too low for every modifier you picked. Nothing was used."; take("39-jewel-problem");
+            LeaveResult();
+            jewelView = "log"; take("40-jewel-log");
+            logAt = rolled[3]; take("41-jewel-log-item"); logAt = null;
+            logKind = "Belt"; logDays = 1; take("42-jewel-log-none"); logKind = ""; logDays = 0;
+            jewelView = "roll"; root.Width = 1120; root.Height = 600; take("43-jewel-small"); root.Width = 1180; root.Height = 740;
+            if (JewelMissing().Count != 0) throw new Exception("jewellery is not ready to start");
         }
     }
 }

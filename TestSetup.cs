@@ -38,6 +38,8 @@ namespace AutoCraft
             Check(Orbs.All.Concat(TabletOrbs.Passes).All(x => Layout.Find(x) != null), "every currency the crafters use has a pre-set slot");
             Check(Layout.Currency.All(x => Layout.Currency.All(y => x == y || Math.Abs(x.X - y.X) > 50 || Math.Abs(x.Y - y.Y) > 50)), "no two slots overlap");
             Check(Layout.CurrencyPoint("Exalted Orb", Hd, false).P == new Point(63, 382), "1080p: as in the screenshot");
+            Check(Layout.CurrencyPoint(Layout.Item.Name, Hd, false).P == new Point(333, 446) && Layout.CurrencyPoint(Layout.Item.Name, Hd, true).P == new Point(333, 481), "the slot for the item in the middle of the tab");
+            Check(ChaosOrbs.All.All(x => Layout.Find(x) != null), "every Chaos Orb has a pre-set slot");
             Check(Layout.CurrencyPoint("Exalted Orb", Hd, true).P == new Point(63, 417), "a currency tab inside a folder sits lower");
             Check(Layout.CurrencyPoint("Exalted Orb", Qhd, false).P == new Point(1920 + 84, 509), "1440p on a second screen");
             Check(Layout.BagLast(Wide).P == new Point(3440 - 57, 1103), "the bag stays at the right edge on a wide screen");

@@ -168,7 +168,6 @@ namespace AutoCraft
         IntPtr handle;
         Thread worker;
         volatile bool stopFlag, running;
-        Process gear;
         Strip strip;
         DispatcherTimer stripTimer;
         Step now = new Step();
@@ -197,7 +196,14 @@ namespace AutoCraft
             List<TabletMod> t = Read<List<TabletMod>>("tablet-mods.json", ref problem);
             if (t != null) tabMods = new TabletMods(t);
             if (wayMods.Count == 0 || t == null) problem = "The modifier lists are missing. Keep the .json files next to AutoCraft.exe.";
+            List<JewelMod> j = Read<List<JewelMod>>("jewel-mods.json", ref problem);
+            if (j != null) jewelMods = new JewelMods(j);
+            else if (problem == null) problem = "jewel-mods.json is missing. Keep the .json files next to AutoCraft.exe.";
             if (demo) return problem;
+            JewelConfig jc = Read<JewelConfig>("jewel.json", ref problem);
+            if (jc != null) jewel = jc;
+            else { string old_ = null; jewel.TakeOver(Read<AppConfig>("config.json", ref old_), jewelMods); }
+            rolled = Read<List<JewelRecord>>("jewel-log.json", ref problem) ?? rolled;
             var old = new List<WaystoneConfig>();
             WaystoneConfig w = Read<WaystoneConfig>("waystone.json", ref problem);
             if (w != null) { way = w; old.Add(w); }
@@ -226,7 +232,7 @@ namespace AutoCraft
             CommitName();
             ApplyShared();
             if (demo) return;
-            try { Write("settings.json", app); Write("waystone.json", way); Write("tablet.json", tab); }
+            try { Write("settings.json", app); Write("waystone.json", way); Write("tablet.json", tab); Write("jewel.json", jewel); Write("jewel-log.json", rolled); }
             catch (Exception ex) { Toast("Could not save your settings: " + ex.Message, null, null); }
         }
 
@@ -269,26 +275,9 @@ namespace AutoCraft
             else if (id == 3) stopFlag = true;
             else if (id == 2 && !running)
             {
-                if (page == "craft") Start(mode != 2, mode != 1); else Flash("Open Waystones or Tablets first", "", Ui.Amber);
+                if (page == "craft") Start(mode != 2, mode != 1); else if (page == "jewel") StartJewel(); else Flash("Open a crafter first", "", Ui.Amber);
             }
             return IntPtr.Zero;
-        }
-
-        bool GearOpen { get { try { return gear != null && !gear.HasExited; } catch { return false; } } }
-
-        // The gear crafter still has its old window and runs as a second program.
-        void OpenGear()
-        {
-            if (GearOpen) { try { Native.SetForegroundWindow(gear.MainWindowHandle); } catch { } return; }
-            Hotkeys(false);
-            try
-            {
-                gear = Process.Start(new ProcessStartInfo(System.Reflection.Assembly.GetExecutingAssembly().Location, "/gear") { UseShellExecute = false });
-                gear.EnableRaisingEvents = true;
-                gear.Exited += delegate { OnUi(delegate { Hotkeys(true); Render(); }); };
-            }
-            catch (Exception ex) { Hotkeys(true); Toast("Could not open the gear crafter: " + ex.Message, null, null); }
-            Render();
         }
 
         // ---------- over the game ----------
@@ -347,7 +336,6 @@ namespace AutoCraft
         void Start(bool craft, bool sort)
         {
             if (running || demo) return;
-            if (GearOpen) { Toast("Close the gear crafter first.", null, null); return; }
             Save();
             bool tablets = kind == "tab";
             List<string> missing = tablets ? tab.MissingSetup(craft, sort, tabMods) : way.Missing(craft, sort);
@@ -392,7 +380,6 @@ namespace AutoCraft
         void CheckSlots()
         {
             if (running || demo) return;
-            if (GearOpen) { Toast("Close the gear crafter first.", null, null); return; }
             if (!app.Currency.Tab.Set) { Toast("Set the currency tab first.", null, null); return; }
             Save();
             logFile = "waystone.log";

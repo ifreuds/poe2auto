@@ -11,6 +11,9 @@ waystones.jsonl
 waystone.log
 tablet.json*
 tablet.log
+jewel.json*
+jewel-log.json*
+jewel.log
 settings.json*
 error.log
 

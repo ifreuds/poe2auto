@@ -3,7 +3,7 @@
 A crafting helper for Path of Exile 2. Double-click `AutoCraft.exe` and pick what you want to craft:
 
 - **Waystones & tablets**: crafts a whole stash tab, then sorts it into your tabs.
-- **Gear**: rolls one item until a modifier you picked lands. It opens in its own window.
+- **Jewellery rolling**: rolls one amulet, ring or belt with Chaos Orbs until a modifier you picked lands, and keeps a profit log.
 
 No install is needed, it uses the .NET Framework that comes with Windows 10 and 11. The exe is not in the repository: double-click `build.bat` once to make it. Keep the `.json` files and the `fonts` folder next to the exe.
 
@@ -24,7 +24,7 @@ Already used an older version? Put the new files in the same folder. Your tabs, 
 
 ### One currency tab for everything
 
-The currency tab is set once, in Settings, and every crafter uses it. The places of the slots are pre-set from a 1920x1080 screenshot and scaled to the height of your screen. Only 1920x1080 was measured, so on another size use **Show in the game** and **Check in the game** first. To change one slot, click it, hover it in the game and press F6. A white dot marks slots you set by hand, and **Use the pre-set position** takes it back.
+The currency tab is set once, in Settings, and every crafter uses it. The places of the slots are pre-set from a 1920x1080 screenshot and scaled to the height of your screen. Only 1920x1080 was measured, so on another size use **Show in the game** and **Check in the game** first. To change one slot, click it, hover it in the game and press F6. The big slot in the middle, for the item you roll, can be set in the same way. A white dot marks slots you set by hand, and **Use the pre-set position** takes it back.
 
 The bag and the slots of a stash tab are worked out in the same way, and can be set by hand too.
 
@@ -110,64 +110,28 @@ A filter without any wanted modifier takes everything of its type, for example a
 
 The modifier list is `tablet-mods.json`, from the game data of version 1.0.1.2.2. Keep it next to the exe.
 
-## Gear
+## Jewellery rolling
 
-Loops a crafting action in your game and **stops automatically the moment one of your chosen prefix/suffix mods lands** on the item.
+Rolls one amulet, ring or belt with Chaos Orbs and stops the moment a modifier you want lands. A Chaos Orb takes one random modifier away and adds a new one.
 
-Each attempt it:
-1. Right-clicks the **currency position** (your crafting orb).
-2. Clicks the **item position** to apply it.
-3. Sends the **copy hotkey** (default `Ctrl+Shift+C`) while hovering the item.
-4. Reads the item text from the clipboard, parses the `{ Prefix Modifier ... }` / `{ Suffix Modifier ... }` blocks, and compares them against the mods you checked.
-5. If a target mod landed → **stops immediately** with beeps and a green status. Otherwise it loops.
+1. Put a rare item in the big slot in the middle of the **currency tab**. The app never leaves that tab.
+2. Choose Amulet, Ring or Belt. **Add prefix** and **Add suffix** show only the modifiers this item can have.
+3. Move the slider to ask for a better tier. T1 is the best. One hit is enough to stop.
+4. Choose the orb and how many it may use, then press **F8**.
 
-### Setup (once)
+**It stops when** a wanted modifier lands (it looks twice), the orbs run out, the limit is reached, you press F9, or something is wrong:
 
-1. Open the game and your crafting screen.
-2. Hover the **currency orb** and press **F6**. The app beeps and saves the spot.
-3. Hover the **item** and press **F7**.
-4. In the app, **check the mod(s)** that should stop the loop. Use the filter box to find them fast.
-   - Optional: highlight a row, set **Max tier**, and click *Apply to highlighted rows*. Tier 1 is best — "≤ T3" means only stop on a T1/T2/T3 roll of that mod.
-5. Positions and selections are saved to `config.json` automatically — they stay until you change them.
+- After each click it waits until the item is different before it clicks again. So a hit can't be rolled away by a click that was already on its way.
+- If nothing changes, it counts the orbs. That tells a lost click from a roll that gave exactly the same modifier and value. It goes on after the first and the second time, and stops at the third in a row.
+- It uses nothing if the item is the wrong kind, not rare, corrupted, too low in item level for all your picks, or already has what you want.
 
-**Verify parsing first (recommended):** hover your item in game, press your copy hotkey manually, then click **Parse clipboard (test)** in the app. The log shows exactly what it sees and whether your armed mods would match.
+**The log** keeps every item: base, orbs used, time, how it ended, and the exchange rate at that moment. Type what an item costs and what it sells for, and it shows profit or loss per item and on average. Going on with the same item continues its entry. Hits without a price are left out of the profit until you add one.
 
-### Running
+The rate comes from the public data of the in-game currency exchange, once per hour. Click the rate at the top right to choose your league or type your own.
 
-| Key | Action |
-|-----|--------|
-| **F6** | Capture currency position (hover it in game first) |
-| **F7** | Capture item position |
-| **F8** | Start (3-second countdown so you can focus the game) |
-| **F9** | **STOP — kill switch, works anytime, even mid-click** |
+Settings are in `jewel.json`, the log in `jewel-log.json`. Both stay on this PC. The modifier list is `jewel-mods.json`, from the game data of version 1.0.1.2.2.
 
-All hotkeys are global — they work while the game window has focus.
-
-### Options
-
-- **Action delay** — pause between mouse steps (default 20 ms). Increase if the game misses clicks.
-- **After-craft delay** — extra wait after applying the currency before the first copy (default 0). Usually unnecessary: the app waits for the item to change anyway (see Stall timeout).
-- **Stall timeout** — after each click the app re-copies the item until the text differs from what it was *before* that click. It never sends another click until that happens, so at most one click is ever in flight and every logged result is the item's true current state. If nothing changes within this timeout (default 2.5 s) the run stops with the item untouched: out of currency, wrong positions, or a lagging game.
-- **Adaptive wait** (automatic) — when the first copy after a click still shows the previous roll, the app adds 15 ms before the next attempt's first copy; while first copies come back fresh it trims 3 ms again. This tracks the game's own apply latency, which can change mid-run. Each log line shows the attempt time and, when a re-copy was needed, the copy count; the run-end line shows how many attempts needed a re-copy.
-- **Humanize** (on by default) — adds a random 40–180 ms think time to each attempt, a longer 0.4–0.9 s "reading" pause every 35–50 attempts, ±30–50 % jitter on the delays, randomized click and key hold lengths, and a pixel or two of cursor wobble. Turn it off for the fastest possible, perfectly regular loop.
-- **Hold Shift** — picks the currency up once (right-click), then holds Shift for the whole run and only left-clicks the item each attempt, exactly like shift-clicking by hand. Roughly halves the input per attempt. Shift is released when the run ends, on F9, and on exit. If the game refuses to copy the tooltip while a currency is on the cursor, the run stops with the "could not read item text" error — turn the option off in that case.
-- **Max tries** — hard safety cap; the loop stops when it's reached (0 = unlimited).
-- **Apply click** — plain left click by default; switch to `Shift + Left click` etc. if your crafting flow needs a modifier.
-- **Copy hotkey** — default `Ctrl+Shift+C`. If your log shows mods **without tier numbers**, switch to the game's *advanced* item copy binding (often `Ctrl+Alt+C`) or rebind in game — tiers are needed for the "max tier" filter.
-
-### Built-in safeties
-
-- The item is read **before the first click**, and after every click the app waits until the item actually differs from that pre-click read before it will click again. A click is never sent while the previous one is still unconfirmed, so a mod that just landed can't be rerolled away by a click that was already on its way.
-- Every match is **verified by a second read** 200 ms later before the run is declared a success.
-- If the item text can't be read, it **retries only the copy** (up to 5×) and then stops with an error — it never applies more currency to an item whose last result wasn't verified.
-- Only accepts **fresh** clipboard text (written after our copy keystroke) — stale text from a previous attempt is never mistaken for a new result.
-- Stops with an error if the item **doesn't change within the stall timeout** after a click (out of currency, or clicks not registering) — with no further clicks sent.
-- On exit it waits for the loop to finish its current input and releases any held keys/buttons, so nothing stays "stuck down".
-- Everything is logged on screen **and** to `autocraft.log` next to the exe.
-
-### Run history
-
-Click **Show run history** below the Run group to swap the live log for a table of every finished run: date, duration, attempts, ms per attempt, result (matched / stopped / error / max) and the matched mod or error. Runs are appended to `history.jsonl` next to the exe, so the table survives restarts. **Clear history** deletes that file after a confirmation.
+The older window for amulets still opens with `AutoCraft.exe /gear`.
 
 ## Rebuilding from source
 

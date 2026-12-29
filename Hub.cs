@@ -1,4 +1,4 @@
-// The hub: Home, Waystones, Tablets and Settings. Pages are built in code and built again after a change.
+// The hub: Home, Waystones, Tablets and Settings (HubJewel.cs: jewellery). Pages are built in code and built again after a change.
 // HubRun.cs has the files, hotkeys and runs, Ui.cs the look.
 //
 // C# 5 only: build.bat uses the compiler that ships with Windows.
@@ -56,9 +56,9 @@ namespace AutoCraft
 
     public partial class Hub : Window
     {
-        public const string Version = "1.0"; // raise with every build that is handed out
+        public const string Version = "1.1"; // raise with every build that is handed out
 
-        string page = "home", kind = "way", view = "craft"; // page: home / craft / settings
+        string page = "home", kind = "way", view = "craft"; // page: home / craft / jewel / settings
         int mode;          // 0 craft and sort, 1 craft only, 2 sort only
         int picked;        // rule or filter
         bool more, details;
@@ -131,7 +131,7 @@ namespace AutoCraft
         {
             CommitName();
             commitName = null;
-            body.Child = page == "home" ? Home() : page == "settings" ? Settings() : Crafter();
+            body.Child = page == "home" ? Home() : page == "settings" ? Settings() : page == "jewel" ? Jewellery() : Crafter();
         }
 
         void Go(string page, string view = null)
@@ -179,7 +179,7 @@ namespace AutoCraft
             var cards = Ui.Columns(new double[] { 0, 20, 0 },
                 Card("Waystones & tablets", "Craft a whole tab, then sort it.", () => Go("craft", "craft"), Icons.Get("Breach Tablet", 96, true).At(0, 0, -14), Icons.Get(Icons.Waystone(15), 126, true), Icons.Get("Delirium Tablet", 96, true).At(-14)),
                 null,
-                Card("Gear", GearOpen ? "Open in its own window." : "Roll one item until it hits.", OpenGear, Icons.Get("Twin Crossbow", 180, true).At(0, 0, -70), Icons.Get("Wyrmscale Coat", 180, true), Icons.Get("Vaal Tower Shield", 180, true).At(-70)));
+                Card("Jewellery rolling", "Roll an amulet, ring or belt until it hits.", OpenJewel, Icons.Get("Prismatic Ring", 104, true).At(0, 0, -4), Icons.Get("Solar Amulet", 126, true), Icons.Get("Heavy Belt", 130, true).At(4)));
             cards.Margin = new Thickness(0, 28, 0, 24);
             var run = new TextBlock { FontSize = 16, Foreground = Ui.Dim };
             if (!string.IsNullOrEmpty(app.LastRun)) { run.Inlines.Add("Last run: "); run.Inlines.Add(new Run(app.LastRun) { Foreground = Ui.Ink }); }
@@ -502,7 +502,7 @@ namespace AutoCraft
 
         class Choice { public string Id, Text, Side, Small; }
 
-        FrameworkElement Picker(List<Choice> all, List<string> mine, List<string> other, Action<string, bool> set)
+        FrameworkElement Picker(List<Choice> all, List<string> mine, List<string> other, Action<string, bool> set, string title = null, Action done = null)
         {
             bool must = picking == "must";
             var rows = new StackPanel();
@@ -532,7 +532,7 @@ namespace AutoCraft
             Action see = () => hint.Visibility = box.Text.Length == 0 ? Visibility.Visible : Visibility.Hidden;
             box.TextChanged += delegate { see(); }; see();
             search.Children.Add(hint);
-            return Page(Ui.Col(Ui.Split(Ui.Text(!must ? "Never" : Tablets ? "Wanted" : "Must have", 24, null, true), Ui.Primary("Done", () => { picking = null; Render(); })), search.At(0, 14, 0, 12)), Ui.Scroll(rows));
+            return Page(Ui.Col(Ui.Split(Ui.Text(title ?? (!must ? "Never" : Tablets ? "Wanted" : "Must have"), 24, null, true), Ui.Primary("Done", done ?? (() => { picking = null; Render(); }))), search.At(0, 14, 0, 12)), Ui.Scroll(rows));
         }
 
         FrameworkElement WayPicker(SortRule r)
@@ -739,7 +739,7 @@ namespace AutoCraft
         {
             return new Spot
             {
-                Id = "slot", Name = name, Icon = name, Ask = new[] { "Hover it in your currency tab" }, Get = new Func<Pt>[] { () => app.Slot(name, GameScreen()) },
+                Id = "slot", Name = name, Icon = name == Layout.Item.Name ? "Solar Amulet" : name, Ask = new[] { name == Layout.Item.Name ? "Hover the big slot in the middle of the tab" : "Hover it in your currency tab" }, Get = new Func<Pt>[] { () => app.Slot(name, GameScreen()) },
                 Put = new Action<Pt>[] { p => app.Slots[name] = p }, ByHand = () => app.ByHand(name), Auto = () => app.Slots.Remove(name)
             };
         }
@@ -770,7 +770,7 @@ namespace AutoCraft
         {
             POINT c;
             Spot s = Current();
-            if (running || GearOpen || !Native.GetCursorPos(out c)) return;
+            if (running || !Native.GetCursorPos(out c)) return;
             if (s == null) { Flash("Pick a position in AutoCraft first", "", Ui.Amber); return; }
             Capture(s, new Pt(c.X, c.Y));
             try { Console.Beep(1200, 80); } catch { }
@@ -991,6 +991,22 @@ namespace AutoCraft
                 Canvas.SetLeft(b, (s.X - 27 - x0) * k); Canvas.SetTop(b, (s.Y - 27 - y0) * k);
                 map.Children.Add(b);
             }
+            {
+                // the slot for the item that is crafted
+                string item = Layout.Item.Name;
+                bool on = slotAt == item;
+                var g = new Grid();
+                g.Children.Add(Ui.Text("Item", 14, Ui.Dim).Center());
+                g.Children.Add(new Border { CornerRadius = new CornerRadius(8), BorderThickness = new Thickness(2), BorderBrush = on ? Ui.Ember : Ui.None });
+                if (app.ByHand(item)) { byHand++; g.Children.Add(new System.Windows.Shapes.Ellipse { Width = 8, Height = 8, Fill = Brushes.White, HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Top, Margin = new Thickness(0, 6, 6, 0) }); }
+                Button b = Ui.Raw(g, () => { slotAt = on ? null : item; ResetStep(); Render(); }, Ui.Raised, Ui.Picked, Ui.Picked, 8, 0, 0);
+                b.Width = Layout.ItemWidth * k; b.Height = Layout.ItemHeight * k;
+                b.HorizontalContentAlignment = HorizontalAlignment.Stretch; b.VerticalContentAlignment = VerticalAlignment.Stretch;
+                b.ToolTip = "The amulet, ring or belt to roll lies here" + (app.ByHand(item) ? " (set by hand)" : "");
+                System.Windows.Automation.AutomationProperties.SetName(b, item);
+                Canvas.SetLeft(b, (Layout.Item.X - Layout.ItemWidth / 2 - x0) * k); Canvas.SetTop(b, (Layout.Item.Y - Layout.ItemHeight / 2 - y0) * k);
+                map.Children.Add(b);
+            }
             string state;
             Brush dot = Ui.Ember;
             if (answers != null)
@@ -999,10 +1015,10 @@ namespace AutoCraft
                 state = ok + " of " + answers.Count + " slots are right." + (wrong > 0 ? " " + wrong + " wrong, marked in yellow." : "") + (empty > 0 ? " " + empty + " empty, so not checked." : "");
                 if (wrong > 0) dot = Ui.Amber;
             }
-            else state = Layout.Currency.Length - byHand + " slots are pre-set for your " + screen.Width + " x " + screen.Height + " screen" + (byHand > 0 ? ", " + byHand + " set by hand." : ".");
+            else state = Layout.Currency.Length + 1 - byHand + " slots are pre-set for your " + screen.Width + " x " + screen.Height + " screen" + (byHand > 0 ? ", " + byHand + " set by hand." : ".");
             var under = Ui.Wrap(Ui.Second("Check in the game", CheckSlots).At(0, 0, 10, 8), Ui.Second("Show in the game", () =>
             {
-                ShowMarks(Layout.Currency.Select(c => new MarkOverlay.Mark { At = app.Slot(c.Name, screen).P, W = Layout.SlotSize * screen.Height / Layout.BaseHeight, H = Layout.SlotSize * screen.Height / Layout.BaseHeight, Strong = app.ByHand(c.Name) }).ToList());
+                ShowMarks(Layout.Currency.Concat(new[] { Layout.Item }).Select(c => new MarkOverlay.Mark { At = app.Slot(c.Name, screen).P, W = (c == Layout.Item ? Layout.ItemWidth : Layout.SlotSize) * screen.Height / Layout.BaseHeight, H = (c == Layout.Item ? Layout.ItemHeight : Layout.SlotSize) * screen.Height / Layout.BaseHeight, Strong = app.ByHand(c.Name) }).ToList());
             }).At(0, 0, 10, 8), byHand > 0 ? Ui.Ghost("Reset all slots", () =>
             {
                 Dictionary<string, Pt> old = app.Slots;

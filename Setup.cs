@@ -45,9 +45,13 @@ namespace AutoCraft
             S("Transmutation Shard", 232, 578), S("Regal Shard", 300, 578), S("Chance Shard", 368, 578), S("Artificer's Shard", 435, 578)
         };
 
+        // The big slot in the middle of the tab, for the item that is crafted.
+        public static readonly CurrencySlot Item = S("Item slot", 333, 446);
+        public const int ItemWidth = 82, ItemHeight = 163;
+
         static CurrencySlot S(string name, int x, int y) { return new CurrencySlot(name, x, y); }
 
-        public static CurrencySlot Find(string name) { return Currency.FirstOrDefault(c => c.Name == name); }
+        public static CurrencySlot Find(string name) { return name == Item.Name ? Item : Currency.FirstOrDefault(c => c.Name == name); }
 
         // From the 1920x1080 picture to a position on this screen.
         public static Pt Place(int x, int y, Rectangle screen, bool fromRight)

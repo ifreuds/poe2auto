@@ -9,7 +9,7 @@ if not exist "%CSC%" (
     exit /b 1
 )
 for %%F in ("%CSC%") do set WPF=%%~dpFWPF
-"%CSC%" /nologo /target:winexe /platform:anycpu /out:AutoCraft.exe /lib:"%WPF%" /r:System.Web.Extensions.dll /r:PresentationFramework.dll /r:PresentationCore.dll /r:WindowsBase.dll /r:System.Xaml.dll AutoCraft.cs Waystone.cs WaystoneForm.cs Tablet.cs TabletForm.cs Setup.cs Ui.cs Hub.cs HubRun.cs HubStart.cs
+"%CSC%" /nologo /target:winexe /platform:anycpu /out:AutoCraft.exe /lib:"%WPF%" /r:System.Web.Extensions.dll /r:PresentationFramework.dll /r:PresentationCore.dll /r:WindowsBase.dll /r:System.Xaml.dll AutoCraft.cs Waystone.cs WaystoneForm.cs Tablet.cs TabletForm.cs Jewel.cs Setup.cs Ui.cs Hub.cs HubRun.cs HubJewel.cs HubStart.cs
 if errorlevel 1 (
     echo.
     echo BUILD FAILED
