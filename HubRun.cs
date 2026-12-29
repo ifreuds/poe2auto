@@ -204,6 +204,7 @@ namespace AutoCraft
             if (way.Rules.Count == 0) way.Rules = WaystoneConfig.DefaultRules();
             TabletConfig c = Read<TabletConfig>("tablet.json", ref problem);
             if (c != null) { tab = c; old.Add(c); }
+            tab.Upgrade(tabMods);
             app = Read<AppSettings>("settings.json", ref problem);
             if (app != null)
             {
@@ -237,6 +238,10 @@ namespace AutoCraft
 
         void ApplyShared()
         {
+            // to compare prices in different currencies; a private league uses the biggest one
+            Market.Rates rates = market == null ? null : market.FirstOrDefault(x => x.League == app.League) ?? market.FirstOrDefault();
+            double chaos;
+            if (rates != null && rates.Exalted > 0 && rates.PerDivine.TryGetValue(ChaosOrbs.Normal, out chaos)) { tab.ChaosPerDivine = chaos; tab.ExaltedPerDivine = rates.Exalted; }
             Rect_ s = GameScreen();
             app.Apply(way, Orbs.All, s);
             app.Apply(tab, TabletOrbs.Passes, s);

@@ -1,4 +1,4 @@
-// Tablet crafter: item reader, filters, the "what next" decision and the run logic.
+// Tablet crafter: item reader, crafting goals, sorting filters, the "what next" decision and the run logic.
 // Nothing here touches Windows input directly, see IGame in Waystone.cs. TestTablet.cs runs
 // the whole loop against a simulated stash.
 //
@@ -28,6 +28,8 @@ namespace AutoCraft
         public List<string> Types { get; set; } // "Any" = every tablet
         public string Text { get; set; }        // also the id
         public string Group { get; set; }       // two modifiers of one group cannot be on one tablet
+        public List<long> Trade { get; set; }   // its numbers on the trade site, some have two
+        public bool Lower { get; set; }         // the trade site counts it below zero: 25% reduced is -25% increased
 
         static readonly Regex RangeRe = new Regex("\\((\\d+)-(\\d+)\\)");
 
@@ -134,14 +136,79 @@ namespace AutoCraft
         }
     }
 
-    // ---------------- filters ----------------
+    // ---------------- lists of modifiers ----------------
 
     public class WantedMod
     {
         public string Mod { get; set; }     // TabletMod.Text
         public int Min { get; set; }        // 0 = any roll
-        public bool Regal { get; set; }     // good enough to keep a magic tablet for
+        public bool Regal { get; set; }     // only read from files before version 1.5, see TabletConfig.Upgrade
     }
+
+    // How a tablet does against a list of modifiers. Goals and filters both use it.
+    public static class Fit
+    {
+        static bool Good(WantedMod w, TabletItem it, TabletMods mods)
+        {
+            TabletMod m = mods.Get(w.Mod);
+            RolledMod r = m == null ? null : it.Has(m);
+            return r != null && r.Roll >= w.Min;
+        }
+
+        public static int Have(List<WantedMod> list, TabletItem it, TabletMods mods) { return list.Count(w => Good(w, it, mods)); }
+
+        // Is one of the listed prefixes (or suffixes) on the tablet?
+        public static bool HasSide(List<WantedMod> list, TabletItem it, TabletMods mods, bool prefix) { return list.Any(w => Good(w, it, mods) && mods.Get(w.Mod).IsPrefix == prefix); }
+
+        // Has it a listed prefix and a listed suffix, or can it still get what is missing?
+        public static bool PairPossible(List<WantedMod> list, TabletItem it, TabletMods mods, int perSide)
+        {
+            List<TabletMod> open = Open(list, it, mods, perSide);
+            bool pre = HasSide(list, it, mods, true), suf = HasSide(list, it, mods, false);
+            if (pre || suf) return (pre || open.Any(m => m.IsPrefix)) && (suf || open.Any(m => !m.IsPrefix));
+            return open.Any(p => p.IsPrefix && open.Any(s => !s.IsPrefix && (p.Group.Length == 0 || p.Group != s.Group)));
+        }
+
+        // Listed modifiers that can still be added, with room for perSide prefixes and suffixes.
+        public static List<TabletMod> Open(List<WantedMod> list, TabletItem it, TabletMods mods, int perSide)
+        {
+            return list.Select(w => mods.Get(w.Mod)).Where(m => m != null && m.OnType(it.Type) && it.Has(m) == null
+                && !(m.Group.Length > 0 && it.Mods.Any(r => r.Mod != null && r.Mod.Group == m.Group))
+                && it.Mods.Count(r => r.IsPrefix == m.IsPrefix) < perSide).ToList();
+        }
+    }
+
+    // ---------------- crafting goals ----------------
+
+    // What makes a magic tablet of one type worth a regal. It has nothing to do with sorting.
+    public class TabletGoal
+    {
+        public const string Check = "Check", Alchemy = "Alchemy", Off = "Off";
+        public string Type { get; set; }          // one of TabletMods.Types
+        public string Mode { get; set; }          // Check = look at the magic tablet, Alchemy = always reroll, Off = do not craft
+        public bool Pair { get; set; }            // needs a good prefix and a good suffix, not just one of them
+        public List<WantedMod> Good { get; set; }
+
+        public TabletGoal() { Type = ""; Mode = Check; Good = new List<WantedMod>(); }
+
+        // Without a good modifier nothing tells a good tablet from a bad one, so nothing is spent on it.
+        public bool Crafts { get { return Mode == Alchemy || Mode == Check && Good.Count > 0; } }
+
+        public bool IsGood(TabletItem it, TabletMods mods)
+        {
+            return Pair ? Fit.HasSide(Good, it, mods, true) && Fit.HasSide(Good, it, mods, false) : Fit.Have(Good, it, mods) > 0;
+        }
+
+        // Can one more modifier on the magic tablet still make it good?
+        public bool CanBeGood(TabletItem it, TabletMods mods)
+        {
+            return IsGood(it, mods) || (Pair ? Fit.PairPossible(Good, it, mods, 1) : Fit.Open(Good, it, mods, 1).Count > 0);
+        }
+
+        public bool Possible(TabletMods mods) { return Mode != Check || CanBeGood(new TabletItem { Type = Type }, mods); }
+    }
+
+    // ---------------- sorting filters ----------------
 
     public class TabletFilter
     {
@@ -150,84 +217,40 @@ namespace AutoCraft
         public string Target { get; set; }
         public int Need { get; set; }       // how many of the wanted modifiers must be there
         public bool Pair { get; set; }      // among them must be a prefix and a suffix
-        public bool RegalPair { get; set; } // a magic tablet needs a wanted prefix and a wanted suffix for a regal
+        public bool RegalPair { get; set; } // only read from files before version 1.5, see TabletConfig.Upgrade
         public List<WantedMod> Wanted { get; set; }
         public List<string> Never { get; set; }
-        public double Price { get; set; }   // in Exalted Orbs, typed in by the player
+        public double Price { get; set; }   // typed in by the player
+        public string Coin { get; set; }    // the currency of the price, "" = TabletConfig.PriceIn
         public string PriceDate { get; set; }
         public string League { get; set; }
 
-        public TabletFilter() { Enabled = true; Type = "Any"; Target = ""; Need = 1; Wanted = new List<WantedMod>(); Never = new List<string>(); PriceDate = ""; League = ""; }
+        public TabletFilter() { Enabled = true; Type = "Any"; Target = ""; Need = 1; Wanted = new List<WantedMod>(); Never = new List<string>(); Coin = ""; PriceDate = ""; League = ""; }
 
         public int Needed { get { return Math.Min(Math.Max(Pair ? 2 : 1, Need), Wanted.Count); } }
 
-        bool Allows(TabletItem it) { return (Type == "Any" || Type == it.Type) && !it.Mods.Any(m => m.Mod != null && Never.Contains(m.Mod.Text)); }
-
-        static bool Good(WantedMod w, TabletItem it, TabletMods mods)
-        {
-            TabletMod m = mods.Get(w.Mod);
-            RolledMod r = m == null ? null : it.Has(m);
-            return r != null && r.Roll >= w.Min;
-        }
-
-        int Have(TabletItem it, TabletMods mods) { return Wanted.Count(w => Good(w, it, mods)); }
-
-        // Is a wanted prefix (or suffix) on the tablet?
-        bool HasSide(TabletItem it, TabletMods mods, bool prefix) { return Wanted.Any(w => Good(w, it, mods) && mods.Get(w.Mod).IsPrefix == prefix); }
+        bool Allows(TabletItem it) { return For(it.Type) && !it.Mods.Any(m => m.Mod != null && Never.Contains(m.Mod.Text)); }
 
         public bool Matches(TabletItem it, TabletMods mods)
         {
-            return Enabled && Allows(it) && Have(it, mods) >= Needed && (!Pair || HasSide(it, mods, true) && HasSide(it, mods, false));
+            return Allows(it) && Fit.Have(Wanted, it, mods) >= Needed && (!Pair || Fit.HasSide(Wanted, it, mods, true) && Fit.HasSide(Wanted, it, mods, false));
         }
 
-        // Has it a wanted prefix and a wanted suffix, or can it still get what is missing?
-        bool PairPossible(TabletItem it, TabletMods mods, int prefixes, int suffixes)
+        // Is there any tablet with 2 prefixes and 2 suffixes that fits?
+        public bool Possible(TabletMods mods)
         {
-            List<TabletMod> open = Open(it, mods, prefixes, suffixes).Select(w => mods.Get(w.Mod)).ToList();
-            bool pre = HasSide(it, mods, true), suf = HasSide(it, mods, false);
-            if (pre || suf) return (pre || open.Any(m => m.IsPrefix)) && (suf || open.Any(m => !m.IsPrefix));
-            return open.Any(p => p.IsPrefix && open.Any(s => !s.IsPrefix && (p.Group.Length == 0 || p.Group != s.Group)));
-        }
-
-        // Wanted modifiers that can still be added to this tablet.
-        IEnumerable<WantedMod> Open(TabletItem it, TabletMods mods, int prefixes, int suffixes)
-        {
-            return Wanted.Where(w =>
+            return (Type == "Any" ? TabletMods.Types : new[] { Type }).Any(t =>
             {
-                TabletMod m = mods.Get(w.Mod);
-                return m != null && m.OnType(it.Type) && it.Has(m) == null
-                    && !(m.Group.Length > 0 && it.Mods.Any(r => r.Mod != null && r.Mod.Group == m.Group))
-                    && it.Mods.Count(r => r.IsPrefix == m.IsPrefix) < (m.IsPrefix ? prefixes : suffixes);
+                var empty = new TabletItem { Type = t };
+                List<TabletMod> open = Fit.Open(Wanted, empty, mods, 2);
+                Func<bool, int> fit = prefix => Math.Min(2, open.Where(m => m.IsPrefix == prefix).GroupBy(m => m.Group.Length > 0 ? m.Group : m.Text).Count());
+                return fit(true) + fit(false) >= Needed && (!Pair || Fit.PairPossible(Wanted, empty, mods, 2));
             });
-        }
-
-        // Can the tablet still get enough wanted modifiers, if it is filled up to 2 prefixes and 2 suffixes?
-        public bool CanStillMatch(TabletItem it, TabletMods mods)
-        {
-            if (!Enabled || !Allows(it)) return false;
-            List<TabletMod> open = Open(it, mods, 2, 2).Select(w => mods.Get(w.Mod)).ToList();
-            Func<bool, int> fit = prefix => Math.Min(2 - it.Mods.Count(r => r.IsPrefix == prefix),
-                open.Where(m => m.IsPrefix == prefix).GroupBy(m => m.Group.Length > 0 ? m.Group : m.Text).Count());
-            return Have(it, mods) + fit(true) + fit(false) >= Needed && (!Pair || PairPossible(it, mods, 2, 2));
-        }
-
-        public bool KeepsMagic(TabletItem it, TabletMods mods)
-        {
-            return CanStillMatch(it, mods) && (RegalPair ? HasSide(it, mods, true) && HasSide(it, mods, false) : Wanted.Any(w => w.Regal && Good(w, it, mods)));
         }
 
         public bool For(string type) { return Enabled && (Type == "Any" || Type == type); }
 
-        // Does it look at magic tablets at all, or does everything get an alchemy?
-        public bool ChecksMagic { get { return Wanted.Count > 0 && (RegalPair || Wanted.Any(w => w.Regal)); } }
-
-        public string Title()
-        {
-            string s = Type + (Wanted.Count == 0 ? ": everything" : ": " + Needed + " of " + Wanted.Count + " wanted");
-            if (Never.Count > 0) s += ", " + Never.Count + " never";
-            if (Price > 0) s += ", " + Price.ToString("0.##", CultureInfo.InvariantCulture) + " ex";
-            return s + " -> " + (Target.Length > 0 ? Target : "(no tab)");
-        }
+        public string Title() { return Target.Length > 0 ? Target : Type; }
     }
 
     // ---------------- settings and decisions ----------------
@@ -244,42 +267,85 @@ namespace AutoCraft
     public class TabletConfig : WaystoneConfig
     {
         public const int FullMods = 4;
+        public const string Exalted = "Exalted Orb", Divine = "Divine Orb", Chaos = "Chaos Orb";
+        public const string LowTab = "Few uses left"; // the target tab for tablets below MinUses
+        public int Version { get; set; }     // 0 = written before 1.5, see Upgrade
+        public List<TabletGoal> Goals { get; set; }
         public List<TabletFilter> Filters { get; set; }
-        public int MinUses { get; set; }     // tablets with fewer uses left are never touched
+        public int MinUses { get; set; }     // tablets with fewer uses left are never crafted or sold
+        public bool MoveLow { get; set; }    // sorting moves them to LowTab, otherwise they stay
         public string League { get; set; }   // saved with new prices
+        public string PriceIn { get; set; }  // the currency of new prices
+        public double ChaosPerDivine { get; set; } // from the exchange feed, only to compare prices in different currencies
+        public double ExaltedPerDivine { get; set; }
 
         public TabletConfig()
         {
+            Goals = new List<TabletGoal>();
             Filters = new List<TabletFilter>();
             MinUses = 10;
             League = "";
             StoneLimit = 5;
+            PriceIn = Chaos;
+            ChaosPerDivine = 16; ExaltedPerDivine = 380; // the feed of 2026-12-29, until the app has read a newer one
         }
 
-        // Tablets that the run may touch at all.
-        public bool Usable(TabletItem it)
+        // Before 1.5 one list of filters decided both the crafting and the tab, and prices were in Exalted Orbs.
+        public void Upgrade(TabletMods mods)
         {
-            return it.IsTablet && it.Type.Length > 0 && it.Rarity != "Unique" && it.UsesLeft >= MinUses && Filters.Any(f => f.Enabled && (f.Type == "Any" || f.Type == it.Type));
+            if (Version >= 2) return;
+            Version = 2;
+            foreach (TabletFilter f in Filters) if (f.Price > 0 && string.IsNullOrEmpty(f.Coin)) f.Coin = Exalted;
+            foreach (string type in TabletMods.Types)
+            {
+                List<TabletFilter> mine = Filters.Where(f => f.For(type) && f.Wanted.Count > 0).ToList();
+                if (mine.Count == 0 || Goals.Any(x => x.Type == type)) continue;
+                var goal = new TabletGoal { Type = type, Pair = mine.All(f => f.RegalPair) };
+                foreach (TabletFilter f in mine)
+                    foreach (WantedMod w in f.Wanted.Where(w => f.RegalPair || w.Regal || !f.Wanted.Any(x => x.Regal)))
+                    {
+                        TabletMod m = mods.Get(w.Mod);
+                        if (m == null || !m.OnType(type)) continue;
+                        WantedMod there = goal.Good.FirstOrDefault(x => x.Mod == w.Mod);
+                        if (there != null) there.Min = Math.Min(there.Min, w.Min);
+                        else goal.Good.Add(new WantedMod { Mod = w.Mod, Min = w.Min });
+                    }
+                if (goal.Good.Count > 0) Goals.Add(goal);
+            }
         }
 
-        // The currency this tablet needs next, or null when it is done.
+        public TabletGoal Goal(string type) { return Goals.FirstOrDefault(g => g.Type == type); }
+
+        public string CoinOf(TabletFilter f) { return string.IsNullOrEmpty(f.Coin) ? PriceIn : f.Coin; }
+
+        public double InChaos(TabletFilter f)
+        {
+            string coin = CoinOf(f);
+            return f.Price * (coin == Divine ? ChaosPerDivine : coin == Exalted ? ChaosPerDivine / ExaltedPerDivine : 1);
+        }
+
+        // Tablets that crafting and the filters may touch.
+        public bool Usable(TabletItem it) { return it.IsTablet && it.Type.Length > 0 && it.Rarity != "Unique" && it.UsesLeft >= MinUses; }
+
+        bool Low(TabletItem it) { return it.IsTablet && it.Rarity != "Unique" && it.UsesLeft > 0 && it.UsesLeft < MinUses; }
+
+        // The currency this tablet needs next, or null when it is done. Only the goals count here.
         public string Next(TabletItem it, TabletMods mods)
         {
             if (!Usable(it) || it.Corrupted) return null;
-            // without a wanted modifier nothing tells a good tablet from a bad one, so nothing is spent on it
-            List<TabletFilter> mine = Filters.Where(f => f.For(it.Type) && f.Wanted.Count > 0).ToList();
-            if (mine.Count == 0) return null;
+            TabletGoal goal = Goal(it.Type);
+            if (goal == null || !goal.Crafts) return null;
             if (it.Unidentified) return Orbs.Wisdom;
-            if (it.Rarity == "Normal" || it.Rarity == "Magic")
+            bool check = goal.Mode == TabletGoal.Check;
+            if (it.Rarity == "Normal") return check ? TabletOrbs.Transmute : Orbs.Alchemy;
+            if (it.Rarity == "Magic")
             {
-                // always 2 modifiers first, then the decision: keep it with a regal, or start over with an alchemy
-                if (!mine.Any(f => f.ChecksMagic)) return Orbs.Alchemy;
-                if (it.Rarity == "Normal") return TabletOrbs.Transmute;
-                if (it.Mods.Count < 2) return TabletOrbs.Augment;
-                return mine.Any(f => f.KeepsMagic(it, mods)) ? TabletOrbs.Regal : Orbs.Alchemy;
+                // no augment when it cannot make the tablet good any more
+                if (!check || !goal.CanBeGood(it, mods)) return Orbs.Alchemy;
+                return it.Mods.Count < 2 ? TabletOrbs.Augment : TabletOrbs.Regal;
             }
-            // a rare tablet that cannot fit any more is not worth another exalt
-            return it.Rarity == "Rare" && it.Mods.Count < FullMods && mine.Any(f => f.CanStillMatch(it, mods)) ? Orbs.Exalted : null;
+            // after the regal; an alchemy gives all 4 at once
+            return it.Rarity == "Rare" && it.Mods.Count < FullMods && check && goal.IsGood(it, mods) ? Orbs.Exalted : null;
         }
 
         // The filter that decides the tab: highest price, then the one that asks for more, then list order.
@@ -287,18 +353,32 @@ namespace AutoCraft
         {
             if (!Usable(it) || it.Unidentified || it.Rarity != "Rare" || Next(it, mods) != null) return null;
             return Filters.Where(f => f.Target.Length > 0 && f.Matches(it, mods))
-                .OrderByDescending(f => f.Price).ThenByDescending(f => f.Needed).FirstOrDefault();
+                .OrderByDescending(f => InChaos(f)).ThenByDescending(f => f.Needed).FirstOrDefault();
+        }
+
+        // The tab that sorting moves this tablet to, or null when it stays.
+        public string TabFor(TabletItem it, TabletMods mods)
+        {
+            if (Low(it)) return MoveLow ? LowTab : null;
+            TabletFilter f = Best(it, mods);
+            return f == null ? null : f.Target;
         }
 
         public List<string> MissingSetup(bool craft, bool sort, TabletMods mods)
         {
             var m = new List<string>();
             List<TabletFilter> on = Filters.Where(f => f.Enabled).ToList();
-            if (on.Count == 0) m.Add("at least one filter");
-            else if (craft && on.All(f => f.Wanted.Count == 0)) m.Add("a wanted modifier in a filter");
-            foreach (TabletFilter f in on)
-                if (!(f.Type == "Any" ? TabletMods.Types : new[] { f.Type }).Any(t => f.CanStillMatch(new TabletItem { Type = t }, mods)))
+            if (craft)
+            {
+                if (!Goals.Any(g => g.Crafts)) m.Add("a good modifier");
+                foreach (TabletGoal g in Goals.Where(g => g.Crafts && !g.Possible(mods))) m.Add("a good prefix and a good suffix for " + g.Type);
+            }
+            if (sort)
+            {
+                if (on.Count == 0 && !MoveLow) m.Add("at least one filter");
+                foreach (TabletFilter f in on.Where(f => !f.Possible(mods)))
                     m.Add("a filter that is possible (\"" + f.Title() + "\" can't get what it asks for: a tablet has 2 prefixes and 2 suffixes)");
+            }
             if (!Source.Tab.Set) m.Add("source tab");
             if (!GridFirst.Set || !GridLast.Set) m.Add("first and last tablet slot");
             if (craft)
@@ -310,7 +390,7 @@ namespace AutoCraft
             {
                 if (!InvFirst.Set || !InvLast.Set) m.Add("first and last inventory slot");
                 if (on.Any(f => f.Target.Length == 0)) m.Add("a tab name for every filter");
-                foreach (string t in on.Select(f => f.Target).Where(t => t.Length > 0).Distinct())
+                foreach (string t in on.Select(f => f.Target).Concat(MoveLow ? new[] { LowTab } : new string[0]).Where(t => t.Length > 0).Distinct())
                     if (!Targets.ContainsKey(t) || !Targets[t].Tab.Set) m.Add("tab \"" + t + "\"");
             }
             return m;
@@ -321,7 +401,7 @@ namespace AutoCraft
 
     public class TabletRunner
     {
-        class Tab { public int Slot; public TabletItem Item; public TabletFilter Filter; }
+        class Tab { public int Slot; public TabletItem Item; public string Target; }
 
         readonly TabletConfig cfg;
         readonly TabletMods mods;
@@ -334,7 +414,7 @@ namespace AutoCraft
         string lastText;
         Point lastPoint;
         int lastSlot;  // last slot with a tablet
-        readonly List<int> staying = new List<int>(); // slots of the tablets that no filter will move
+        readonly List<int> staying = new List<int>(); // slots of the tablets that sorting will not move
         bool limited;
 
         public int Crafted, Sorted, Left, Used;
@@ -416,7 +496,7 @@ namespace AutoCraft
         // Gaps left by earlier sorting (up to SortUntil) are skipped.
         void ReadAll(bool craft, bool sort)
         {
-            int total = cfg.GridSize * cfg.GridSize, seen = 0, done = 0, used = 0, noFilter = 0, emptyRun = 0;
+            int total = cfg.GridSize * cfg.GridSize, seen = 0, done = 0, used = 0, notCrafted = 0, emptyRun = 0;
             for (int slot = 0; slot < total; slot++)
             {
                 if (cfg.StoneLimit > 0 && tablets.Count >= cfg.StoneLimit) { limited = true; log("Reading ends here: the limit of " + cfg.StoneLimit + " tablet(s) is reached."); break; }
@@ -437,14 +517,14 @@ namespace AutoCraft
                 string next = cfg.Next(it, mods);
                 log(Where(slot) + ": " + it.Summary());
                 foreach (RolledMod r in it.Mods.Where(r => r.Mod == null)) log("  Not in the modifier list: " + r.Line);
-                if (craft && next != null || sort && next == null && cfg.Best(it, mods) != null) { tablets.Add(new Tab { Slot = slot, Item = it }); continue; }
+                if (craft && next != null || sort && next == null && cfg.TabFor(it, mods) != null) { tablets.Add(new Tab { Slot = slot, Item = it }); continue; }
                 staying.Add(slot);
                 if (it.UsesLeft < cfg.MinUses) used++;
-                else if (!cfg.Usable(it)) noFilter++;
+                else if (!cfg.Usable(it) || craft && next == null && it.Rarity != "Rare") notCrafted++;
                 else done++;
             }
             if (seen == 0) throw new StopRun("No tablet in the first slot(s) of the source tab. Check the source tab position, and use \"Show grid\" to check the grid.", true);
-            log(seen + " tablet(s) read, " + tablets.Count + " to work on. Left alone: " + used + " partly used, " + noFilter + " without a filter for their type, " + done + " with nothing to do.");
+            log(seen + " tablet(s) read, " + tablets.Count + " to work on. Left alone: " + used + " with fewer than " + cfg.MinUses + " uses, " + notCrafted + " that you don't craft, " + done + " with nothing to do.");
         }
 
         // ---------- crafting ----------
@@ -566,11 +646,11 @@ namespace AutoCraft
         {
             foreach (Tab t in tablets)
             {
-                t.Filter = cfg.Best(t.Item, mods);
-                if (t.Filter == null) staying.Add(t.Slot);
+                t.Target = cfg.TabFor(t.Item, mods);
+                if (t.Target == null) staying.Add(t.Slot);
             }
-            Left = tablets.Count(t => t.Filter == null);
-            List<Tab> move = tablets.Where(t => t.Filter != null).ToList();
+            Left = tablets.Count(t => t.Target == null);
+            List<Tab> move = tablets.Where(t => t.Target != null).ToList();
             log(move.Count + " tablet(s) fit a filter, " + Left + " fit none and stay in the source tab.");
             if (move.Count > 0) Move(move);
             if (!cfg.CloseGaps) return;
@@ -582,8 +662,8 @@ namespace AutoCraft
         {
             // sorting leaves gaps, so tell the next run how far to look past them
             SaveSortUntil(Math.Max(cfg.SortUntil, lastSlot));
-            FindFree(move.GroupBy(t => t.Filter.Target).Max(g => g.Count()));
-            foreach (IGrouping<string, Tab> g in move.GroupBy(t => t.Filter.Target))
+            FindFree(move.GroupBy(t => t.Target).Max(g => g.Count()));
+            foreach (IGrouping<string, Tab> g in move.GroupBy(t => t.Target))
             {
                 var queue = new List<Tab>(g);
                 int stuck = 0;

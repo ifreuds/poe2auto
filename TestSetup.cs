@@ -1,5 +1,5 @@
 // Console test for the shared settings and the rule check. Not part of AutoCraft.exe.
-// Build: csc /target:exe /main:AutoCraft.SetupTest /out:SetupTest.exe /r:System.Web.Extensions.dll AutoCraft.cs Waystone.cs WaystoneForm.cs Tablet.cs TabletForm.cs Setup.cs TestSetup.cs
+// Build: csc /target:exe /main:AutoCraft.SetupTest /out:SetupTest.exe /r:System.Web.Extensions.dll AutoCraft.cs Waystone.cs WaystoneForm.cs Tablet.cs Setup.cs TestSetup.cs
 using System;
 using System.Collections.Generic;
 using System.Drawing;
