@@ -233,12 +233,12 @@ namespace AutoCraft
 
         // ---------- fields ----------
 
-        public static TextBox Input(string value, Action<string> changed, double size = 16, bool line = false)
+        public static TextBox Input(string value, Action<string> changed, double size = 16, bool line = false, Brush fill = null)
         {
             var t = new ControlTemplate(typeof(TextBox));
             var back = new FrameworkElementFactory(typeof(Border), "back");
             back.SetValue(Border.CornerRadiusProperty, new CornerRadius(12));
-            back.SetValue(Border.BackgroundProperty, line ? None : Raised);
+            back.SetValue(Border.BackgroundProperty, line ? None : fill ?? Raised);
             back.SetValue(Border.BorderThicknessProperty, new Thickness(2));
             back.SetValue(Border.BorderBrushProperty, Brushes.Transparent);
             back.SetValue(Border.PaddingProperty, new Thickness(line ? 6 : 12, 0, 12, 0));

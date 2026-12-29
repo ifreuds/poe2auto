@@ -30,7 +30,7 @@ namespace AutoCraft
         string logKind = "";
         int rolls;                              // of the run right now
         List<Market.Rates> market;
-        bool fetching, openedJewel;
+        bool fetching;
         string marketProblem = "";
         DateTime fetched = DateTime.MinValue;
 
@@ -44,7 +44,7 @@ namespace AutoCraft
         {
             jewelPick = null; result = null; resultText = "";
             Go("jewel");
-            if (!openedJewel) { openedJewel = true; FetchRates(false); }
+            FetchRates(false);
         }
 
         FrameworkElement Jewellery()
@@ -128,22 +128,21 @@ namespace AutoCraft
             };
             see();
             UIElement slide = n < 2 ? null : new Bar("Tier", 0, n - 1, 1, n - w.Lowest(m), v => { w.MaxTier = v == 0 ? 0 : n - v; see(); }).At(0, 2, 8);
-            var worth = Ui.Row(Ui.Hint("Sells for"), DivineField("Price with " + m.Text, w.Worth, v => w.Worth = v).At(10));
+            var worth = Ui.Row(Ui.Hint("Sells for"), DivineField("Price with " + m.Text, w.Worth, v => w.Worth = v, Ui.Picked).At(10));
             var card = Ui.Box(Ui.Col(Ui.Split(Ui.Text(m.Text), Ui.Icon(Ui.Cross, "Remove", () => { jewel.Now().Remove(w); Changed(); })), tier, slide, range.At(0, 0, 8, 8), worth), 0, Ui.Raised, 14);
             card.Padding = new Thickness(16, 4, 6, 12);
             return card.At(0, 0, 0, 10);
         }
 
         // A price in Divine Orbs. Empty = 0.
-        FrameworkElement DivineField(string name, double value, Action<double> set)
+        FrameworkElement DivineField(string name, double value, Action<double> set, Brush back = null)
         {
             TextBox b = Ui.Input(value > 0 ? value.ToString("0.###", CultureInfo.InvariantCulture) : "", s =>
             {
                 double v;
                 set(double.TryParse(s.Trim().Replace(',', '.'), NumberStyles.AllowDecimalPoint, CultureInfo.InvariantCulture, out v) ? v : 0);
-            });
+            }, 16, false, back);
             b.Width = 84; b.Height = 38;
-            b.Background = Ui.Hover;
             b.LostFocus += delegate { Save(); };
             System.Windows.Automation.AutomationProperties.SetName(b, name);
             return Ui.Row(b, Icons.Get(ChaosOrbs.Divine, 26).At(8));
