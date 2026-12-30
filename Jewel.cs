@@ -148,7 +148,7 @@ namespace AutoCraft
         // By its text, or else by its name if only one modifier has it.
         public JewelRoll Find(string kind, AffixBlock b)
         {
-            var r = new JewelRoll { Kind = b.Special, IsPrefix = b.Affix == "prefix", Tier = b.Tier, Text = string.Join(" / ", b.Lines.Select(l => Clean(l)).ToArray()) };
+            var r = new JewelRoll { Name = b.Name, Range = string.Join(", ", b.Lines.Select(l => CraftParser.Ranges(l)).Where(x => x.Length > 0).ToArray()), Kind = b.Special, IsPrefix = b.Affix == "prefix", Tier = b.Tier, Text = string.Join(" / ", b.Lines.Select(l => Clean(l)).ToArray()) };
             List<JewelMod> can = For(kind).Where(m => m.Affix == b.Affix).ToList();
             r.Mod = can.FirstOrDefault(m => m.Fits(b));
             if (r.Mod == null && b.Name.Length > 0)
@@ -178,7 +178,7 @@ namespace AutoCraft
         }
 
         // "+32(31-33) to Strength" -> "+32 to Strength"
-        static string Clean(string line) { return Regex.Replace(line, "(?<=\\d)\\(-?[\\d.]+\\s*[-\\u2013\\u2014]\\s*-?[\\d.]+\\)", ""); }
+        public static string Clean(string line) { return Regex.Replace(line, "(?<=\\d)\\(-?[\\d.]+\\s*[-\\u2013\\u2014]\\s*-?[\\d.]+\\)", ""); }
     }
 
     public class JewelRoll
@@ -186,6 +186,7 @@ namespace AutoCraft
         public JewelMod Mod;   // null = not in gear-data.json
         public bool IsPrefix;
         public int Tier;       // 0 = unknown
+        public string Name = "", Range = ""; // "Cruel" and "135 to 154", as the game prints them
         public string Text, Kind = ""; // Kind: "fractured", "desecrated", "crafted" or ""
         public override string ToString() { return (Tier > 0 ? "T" + Tier + " " : "") + Text + (Kind.Length > 0 ? " (" + Kind + ")" : ""); }
     }
@@ -194,7 +195,8 @@ namespace AutoCraft
 
     public class JewelItem
     {
-        public string Kind = "", Rarity = "", Base = "", Text = "", ItemClass = "";
+        public string Kind = "", Rarity = "", Base = "", Text = "", ItemClass = "", Name = "", Requires = ""; // Name only on a rare or unique item
+        public List<string> Stats = new List<string>(), Fixed = new List<string>(); // damage, armour and so on; implicits, runes and enchantments
         public int Level;
         public bool Corrupted, Unidentified, Mirrored;
         public List<JewelRoll> Mods = new List<JewelRoll>();
@@ -213,16 +215,38 @@ namespace AutoCraft
                     // a rare item has its own name first, then the base
                     string next = i + 1 < lines.Length ? lines[i + 1] : "", after = i + 2 < lines.Length ? lines[i + 2] : "";
                     it.Base = after.Length > 0 && !after.StartsWith("---") ? after : next;
+                    if (it.Base != next) it.Name = next;
                 }
                 else if (line.StartsWith("Item Level: ")) int.TryParse(line.Substring(12), out it.Level);
                 else if (line == "Corrupted" || line == "Twice Corrupted") it.Corrupted = true;
                 else if (line == "Mirrored") it.Mirrored = true;
                 else if (line == "Unidentified") it.Unidentified = true;
             }
+            it.ReadSheet(lines);
             it.Kind = mods.KindOf(it.ItemClass, it.Base, wanted);
             if (it.Kind.Length > 0) foreach (AffixBlock b in CraftParser.Parse(it.Text)) it.Mods.Add(mods.Find(it.Kind, b));
             return it;
         }
+
+        // The other lines the game shows on the item, for the picture of it in the app.
+        void ReadSheet(string[] lines)
+        {
+            bool head = true, fixedNow = false; // head: before the item level
+            int part = 0;
+            foreach (string line in lines)
+            {
+                if (line.StartsWith("---")) { part++; fixedNow = false; continue; }
+                if (line.StartsWith("Item Level: ")) head = false;
+                if (part == 0 || line.Length == 0) continue;
+                if (line.StartsWith("{")) { fixedNow = !Regex.IsMatch(line, "(Prefix|Suffix) Modifier"); continue; }
+                Match tag = Regex.Match(line, "\\s*\\((implicit|rune|enchant)\\)$");
+                if (fixedNow || tag.Success) Fixed.Add(JewelMods.Clean(tag.Success ? line.Substring(0, tag.Index) : line));
+                else if (line.StartsWith("Requires: ")) Requires = Plain(line.Substring(10));
+                else if (head && line.Contains(": ") && !line.StartsWith("Sockets: ")) Stats.Add(Plain(line));
+            }
+        }
+
+        static string Plain(string line) { return Regex.Replace(line, "\\s*\\((augmented|unmet|fire|cold|lightning|chaos|physical)\\)", ""); }
 
         // The same item in the same state, so a second run on it belongs to the first one in the log.
         public string Key() { return Base + " | " + Level + " | " + string.Join(" | ", Mods.Select(m => m.ToString()).ToArray()); }

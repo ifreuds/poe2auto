@@ -161,6 +161,8 @@ Fractured Item
             JewelItem s = JewelItem.Parse(Sword, mods);
             foreach (JewelRoll r in s.Mods) Console.WriteLine("      " + (r.IsPrefix ? "P " : "S ") + r + (r.Mod == null ? " ?" : ""));
             Check(s.Kind == "Two-hand sword" && s.Level == 80 && s.Mods.Count == 6 && s.Mods.Take(5).All(m => m.Mod != null) && string.Join(",", s.Mods.Select(m => m.Kind).ToArray()) == "fractured,,desecrated,,,crafted", "a real sword: all six modifiers, also the fractured, desecrated and crafted one");
+            Check(s.Name == "Rapture Razor" && s.Base == "Greatsword" && s.Requires == "Level 73, 274 Str, 98 Dex" && string.Join("; ", s.Stats.ToArray()) == "Physical Damage: 293-672; Fire Damage: 39-67" && string.Join("; ", s.Fixed.ToArray()) == "25% increased Melee Strike Range with this weapon", "its name, stats and implicit, as the game shows them: " + s.Requires + "; " + string.Join("; ", s.Stats.Concat(s.Fixed).ToArray()));
+            Check(s.Mods[0].Range == "34 to 51, 58 to 86" && s.Mods[1].Range == "135 to 154" && s.Mods[1].Name == "Cruel" && s.Mods[5].Range == "", "the ranges of its modifiers: " + s.Mods[0].Range);
             var e0 = lib.Find(s.Kind, s.Mods[5]);
             Check(s.Mods[5].Mod == null && e0 != null && e0.Groups.Count > 0, "the essence modifier is no normal one, the library knows it" + (e0 == null ? "" : ": " + e0.Name + ", " + string.Join(",", e0.Groups.ToArray())));
             var worn = new Game { Kind = "Ring" }; worn.Mods.Add(new Rolled { Mod = M("Ring", Cold), Tier = 4 });

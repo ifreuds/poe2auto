@@ -351,6 +351,16 @@ namespace AutoCraft
             catch { return null; }
         }
 
+        // A picture that is part of AutoCraft.exe, see /resource in build.bat.
+        public static Image Own(string name, double width)
+        {
+            var i = new Image { Width = width, Stretch = Stretch.Uniform };
+            RenderOptions.SetBitmapScalingMode(i, BitmapScalingMode.HighQuality);
+            Stream s = typeof(Icons).Assembly.GetManifestResourceStream(name);
+            if (s != null) using (s) i.Source = BitmapFrame.Create(s, BitmapCreateOptions.None, BitmapCacheOption.OnLoad);
+            return i;
+        }
+
         public static BitmapSource Picture(string name) { return Load(name); }
 
         // An empty space of the same size stands in until the picture is there.
