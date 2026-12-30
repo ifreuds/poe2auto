@@ -212,7 +212,8 @@ namespace AutoCraft
             string from = (o.Estimated ? "Estimate: weights for " + jewelMods.Name(jewel.Kind).ToLowerInvariant() + " are not published, so they come from similar items." : "From community weights on poe2db. The game itself does not publish them.")
                 + (o.Rough ? " Rough, because " + o.Unknown + " of " + o.Tiers + " tiers on that side have no weight." : "")
                 + (o.Each.Any(e => e < 0) ? " A modifier without a weight is left out." : "")
-                + (Seen() != null && Seen().Mods.Count > 0 ? " Counted for the item you read." : " Counted for an item with all modifiers filled.");
+                + (Seen() != null && Seen().Mods.Count > 0 ? " Counted for the item you read." : " Counted for an item with all modifiers filled.")
+                + (jewel.Level() == 0 ? " Type the item level for better numbers: now every tier counts." : "");
             return Ui.Col(tiles, Ui.Hint(from).At(2, 0, 8));
         }
 
