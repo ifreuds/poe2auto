@@ -145,7 +145,7 @@ namespace AutoCraft
             picking = "league"; take("22-tablets-league");
             picking = "must"; take("23-tablets-modifiers"); picking = null;
             Toast("Filter deleted: Delirium rest", "Undo", () => { }); take("24-toast"); toast.Child = null;
-            view = "craft"; take("25-tablets-craft");
+            view = "craft"; take("25-tablets-craft"); running = true; now = Step.Of("Regal Orb: 12 of 38", false); take("25-tablets-running"); running = false;
             view = "setup"; setupAt = "options"; take("26-tablets-options");
             // renaming keeps the position of the tab
             kind = "way"; view = "sort"; picked = 0;
@@ -309,7 +309,7 @@ namespace AutoCraft
             press("Clear");
             matFind = "essence abyss"; take("76-craft-search"); matFind = "";
             matGroup = "Omens"; take("77-craft-group-omens"); matGroup = "Orbs";
-            EditStep(craftAt.Steps[1]); take("78-craft-edit"); press("Cancel"); press("All materials");
+            EditStep(craftAt.Steps[1]); take("78-craft-edit"); press("Cancel"); stepAt = null; adding = true; Render();
             press("Other cost"); tray[0].Name = "Bought the base again"; press("Mirror of Kalandra"); app.InChaos = true; take("79-craft-other-cost"); tray.Clear(); adding = false; take("80-craft-in-chaos"); app.InChaos = false;
             craftAt.Worth = 20; craftAt.Status = CraftRecord.ForSale; take("80-craft-for-sale");
             craftAt.Status = CraftRecord.Sold;
