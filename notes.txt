@@ -1,1 +1,2 @@
-Fix: "Read the item in the game" no longer picks the item up. It only moves the mouse there and copies, without any click. Open the currency tab yourself first.
+Gear rolling: after reading an item, the app shows it like the game does, with its stats, implicits and every modifier with tier and range.
+"Read the item in the game" is now "Auto detect", with a picture of where the item goes.

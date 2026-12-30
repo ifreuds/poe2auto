@@ -86,8 +86,13 @@ namespace AutoCraft
 
         FrameworkElement StartPage()
         {
+            Func<string, string, FrameworkElement> step = (n, s) => Ui.Columns(new double[] { 30, 0 }, Ui.Text(n, 18, Ui.Ember, true), Ui.Text(s, 16)).At(0, 0, 0, 14);
+            var steps = Ui.Col(step("1", "Open the currency tab in the game"), step("2", "Put your item in the middle slot"), step("3", "Click here or press F8"));
+            steps.VerticalAlignment = VerticalAlignment.Center;
+            FrameworkElement how = Ui.Columns(new double[] { 256, 20, 0 }, Icons.Own("currency-tab.jpg", 256), null, steps).At(28, 28, 20);
+            how.VerticalAlignment = VerticalAlignment.Top;
             var cards = Ui.Columns(new double[] { 0, 20, 0 },
-                Card("Read the item in the game", "Open the currency tab with the item in the middle slot, then click here or press F8.", ReadItem, Icons.Get("Prismatic Ring", 84, true).At(0, 0, -4), Icons.Art(BaseNow("Two-hand sword").Art, 130, true), Icons.Art(BaseNow("Helmet Int").Art, 96, true)),
+                Card("Auto detect the item", "The mouse only moves to the item and copies it. It does not click.", ReadItem, how),
                 null,
                 Card("Choose a base", "Pick it from the list and type the item level.", () => { jewelPick = "gear"; Render(); }, Icons.Art(BaseNow("Amulet").Art, 84, true), Icons.Art(BaseNow("Body armour Str").Art, 130, true), Icons.Art(BaseNow("Boots Dex").Art, 96, true).At(-4)));
             Button on = Ui.Second("Go on with " + BaseNow(jewel.Kind).Name + (jewel.Level() > 0 ? ", item level " + jewel.Level() : ""), () => { jewelPick = null; Render(); });
@@ -107,7 +112,7 @@ namespace AutoCraft
             var words = Ui.Col(Ui.Text(now.Name, 18, null, true), Ui.Hint(jewelMods.Name(jewel.Kind)), Ui.Hint("Needs " + now.Needs().ToLowerInvariant().Replace(" str", " Str").Replace(" dex", " Dex").Replace(" int", " Int")), Ui.Row(Ui.Text("Item level", 14, Ui.Dim), LevelField(changed).At(10)).At(0, 6));
             words.VerticalAlignment = VerticalAlignment.Center;
             var top = Ui.Columns(new double[] { 104, 0 }, Icons.Art(now.Art, 92, true).At(-4, 0, 12), words);
-            Button read = Ui.Second("Read item", ReadItem), change = Ui.Second("Change base", () => { jewelPick = "gear"; find = ""; Render(); });
+            Button read = Ui.Second("Auto detect", ReadItem), change = Ui.Second("Change base", () => { jewelPick = "gear"; find = ""; Render(); });
             read.ToolTip = "Open the currency tab in the game first. This copies the item in the middle slot: base, item level and modifiers.";
             foreach (Button b in new[] { read, change }) { b.HorizontalAlignment = HorizontalAlignment.Stretch; b.Background = Ui.Raised; }
             return Ui.Box(Ui.Col(top, Ui.Columns(new double[] { 0, 8, 0 }, read, null, change).At(0, 12)), 12, Ui.Panel, 16);
@@ -236,18 +241,51 @@ namespace AutoCraft
             return r == null ? "" : "On the item now: " + r;
         }
 
-        FrameworkElement OnItem()
+        static readonly Brush Blue = Ui.Hex("#a3a3ff"), Gold = Ui.Hex("#f2dc7e"), Green = Ui.Hex("#8fd694"), Ice = Ui.Hex("#9cc9f0");
+
+        // The item that was read, laid out like the box the game shows for it.
+        FrameworkElement ItemSheet()
         {
             JewelItem it = Seen();
-            if (it == null || it.Mods.Count == 0) return null;
+            if (it == null) return null;
+            GearBase b = BaseNow(it.Kind);
+            Brush rarity = it.Rarity == "Rare" ? Gold : it.Rarity == "Magic" ? Blue : it.Rarity == "Unique" ? Ui.Amber : Ui.Ink;
+            var head = Ui.Col(Ui.Text(it.Name.Length > 0 ? it.Name : it.Base, 22, rarity, true), it.Name.Length > 0 ? Ui.Text(it.Base, 16, rarity) : null,
+                Ui.Hint(jewelMods.Name(it.Kind) + ", item level " + it.Level + (it.Requires.Length > 0 ? ". Requires " + it.Requires : "")).At(0, 4, 0, 4));
+            foreach (string s in it.Stats)
+            {
+                int at = s.IndexOf(": ");
+                var line = new TextBlock { FontSize = 14, Foreground = Ui.Dim, TextWrapping = TextWrapping.Wrap };
+                line.Inlines.Add(new Run(s.Substring(0, at + 2)));
+                line.Inlines.Add(new Run(s.Substring(at + 2)) { Foreground = Ui.Ink, FontWeight = FontWeights.SemiBold });
+                head.Children.Add(line.At(0, 1));
+            }
+            foreach (string s in it.Fixed) head.Children.Add(Ui.Text(s, 14, Blue).At(0, 3));
+            string state = it.Corrupted ? "Corrupted" : it.Mirrored ? "Mirrored" : it.Unidentified ? "Unidentified" : "";
+            if (state.Length > 0) head.Children.Add(Ui.Text(state, 14, Ui.Ember, true).At(0, 4));
             Func<bool, UIElement> side = prefix =>
             {
-                var p = new StackPanel();
-                foreach (JewelRoll r in it.Mods.Where(x => x.IsPrefix == prefix)) p.Children.Add(Ui.Text(r.ToString(), 14, r.Kind == "fractured" ? Ui.Amber : Ui.Ink).At(0, 2, 0, 2));
-                if (p.Children.Count == 0) p.Children.Add(Ui.Hint("None"));
+                List<JewelRoll> l = it.Mods.Where(x => x.IsPrefix == prefix).ToList();
+                int room = it.Rarity == "Rare" ? GearOdds.Room(b, prefix) : 0;
+                var p = Ui.Col(Ui.Hint((prefix ? "Prefix" : "Suffix") + (room > 0 ? ", " + l.Count + " of " + room : "")).At(0, 0, 0, 4));
+                foreach (JewelRoll r in l) p.Children.Add(SheetRow(r));
+                if (l.Count == 0) p.Children.Add(Ui.Text("None", 16, Ui.Quiet).At(0, 4));
                 return p;
             };
-            return Ui.Box(Ui.Col(Ui.Hint("On the item now").At(0, 0, 0, 6), Ui.Columns(new double[] { 0, 16, 0 }, side(true), null, side(false))), 16, Ui.Raised, 14).At(0, 10);
+            var line2 = new Border { Height = 1, Background = Ui.Track }.At(0, 14, 0, 14);
+            return Ui.Box(Ui.Col(Ui.Columns(new double[] { 116, 0 }, Icons.Art(b.Art, 100, true).At(-8), head), line2, Ui.Columns(new double[] { 0, 24, 0 }, side(true), null, side(false))), 20, Ui.Raised, 14).At(0, 0, 0, 24);
+        }
+
+        static FrameworkElement SheetRow(JewelRoll r)
+        {
+            var tier = Ui.Text(r.Tier > 0 ? "T" + r.Tier : "T?", 14, r.Tier == 1 ? Ui.Amber : Ui.Ink, true).Center();
+            var badge = new Border { Background = Ui.Picked, CornerRadius = new CornerRadius(6), Width = 36, Height = 24, Child = tier, HorizontalAlignment = HorizontalAlignment.Left, VerticalAlignment = VerticalAlignment.Top };
+            string kind = r.Kind.Length > 0 ? char.ToUpperInvariant(r.Kind[0]) + r.Kind.Substring(1) : "";
+            var words = new StackPanel();
+            foreach (string s in r.Text.Split(new[] { " / " }, StringSplitOptions.None)) words.Children.Add(Ui.Text(s, 16, Blue));
+            if (kind.Length > 0) words.Children.Add(Ui.Text(kind, 14, r.Kind.Contains("fractured") ? Ui.Amber : r.Kind.Contains("desecrated") ? Green : Ice, true));
+            if (r.Range.Length > 0) words.Children.Add(Ui.Hint("Can be " + r.Range));
+            return Ui.Columns(new double[] { 46, 0 }, badge, words).At(0, 5, 0, 7);
         }
 
         // The base that was picked or rolled last, or else the best normal one.
@@ -356,7 +394,7 @@ namespace AutoCraft
             var top = Ui.Col(Ui.Text("Stop when one of these lands", 24, null, true), Ui.Hint("One hit is enough. Move the slider to ask for a better tier, T1 is the best.").At(0, 4, 0, 14), odds.At(0, 0, 0, 14));
             FrameworkElement both = Ui.Columns(new double[] { 0, 16, 0 }, side("prefix"), null, side("suffix"));
             SeeOdds();
-            return Keep("targets-" + jewel.Kind, Ui.Col(top, both, OnItem()).At(0, 0, 8));
+            return Keep("targets-" + jewel.Kind, Ui.Col(ItemSheet(), top, both).At(0, 0, 8));
         }
 
         readonly HashSet<string> tiersOpen = new HashSet<string>(); // modifiers whose tiers are all shown

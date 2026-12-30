@@ -135,7 +135,7 @@ The modifier list is `tablet-mods.json`, from the game data of version 1.0.1.2.2
 Rolls one item with Chaos Orbs and stops the moment a modifier you want lands. A Chaos Orb takes one random modifier away and adds a new one.
 
 1. Put a rare item in the big slot in the middle of the **currency tab**. The app never leaves that tab.
-2. On the start page, choose **Read the item in the game** (or press F8): with the currency tab open, it moves the mouse to that slot, copies the item without clicking and knows its base, item level and modifiers. Or choose **Choose a base**: pick type and base from the list and type the item level. Armour is split into Str, Dex, Int and their mixes, and wands and staves by their element, because each has its own modifiers.
+2. On the start page, choose **Auto detect the item** (or press F8): with the currency tab open, it moves the mouse to that slot and copies the item without clicking. The app then shows the item with its stats and modifiers, much like the game does. Or choose **Choose a base**: pick type and base from the list and type the item level. Armour is split into Str, Dex, Int and their mixes, and wands and staves by their element, because each has its own modifiers.
 3. **Add prefix** or **Add suffix** opens the list of modifiers for this type. What your item can't roll is muted, with the reason next to it.
 4. Move the slider to ask for a better tier, or open **Show all tiers** and click one. T1 is the best. One hit is enough to stop.
 5. The top of the page shows the **expected cost** of a hit, in orbs and in Divine Orbs. Every modifier shows its own odds.

@@ -151,6 +151,14 @@ namespace AutoCraft
             return s.ToLowerInvariant();
         }
 
+        // "146(135-154)% increased Physical Damage" -> "135 to 154", all ranges of the line
+        public static string Ranges(string line)
+        {
+            var l = new List<string>();
+            foreach (Match m in RangeRe.Matches(line ?? "")) l.Add(Regex.Replace(m.Value.Trim('(', ')', ' '), "(?<=\\d)\\s*[-\u2013\u2014]\\s*", " to "));
+            return string.Join(", ", l.ToArray());
+        }
+
         public static List<AffixBlock> Parse(string clipboardText)
         {
             var blocks = new List<AffixBlock>();

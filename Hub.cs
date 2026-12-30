@@ -57,7 +57,7 @@ namespace AutoCraft
 
     public partial class Hub : Window
     {
-        public const string Version = "1.8.1"; // raise with every build that is handed out
+        public const string Version = "1.8.2"; // raise with every build that is handed out
 
         string page = "home", kind = "way", view = "craft"; // page: home / craft / jewel / settings
         int mode;          // 0 craft and sort, 1 craft only, 2 sort only
@@ -195,13 +195,18 @@ namespace AutoCraft
 
         static Button Card(string title, string text, Action go, params UIElement[] pictures)
         {
+            StackPanel p = Ui.Row(pictures);
+            p.HorizontalAlignment = HorizontalAlignment.Center; p.Margin = new Thickness(0, 0, 0, 70);
+            return Card(title, text, go, p);
+        }
+
+        static Button Card(string title, string text, Action go, FrameworkElement p)
+        {
             var g = new Grid();
             var glow = new RadialGradientBrush { Center = new Point(0.5, 0.35), GradientOrigin = new Point(0.5, 0.35), RadiusX = 0.55, RadiusY = 0.6 };
             glow.GradientStops.Add(new GradientStop((Color)ColorConverter.ConvertFromString("#4dc63a25"), 0));
             glow.GradientStops.Add(new GradientStop((Color)ColorConverter.ConvertFromString("#00c63a25"), 1));
             g.Children.Add(new Border { Background = glow, CornerRadius = new CornerRadius(24) });
-            StackPanel p = Ui.Row(pictures);
-            p.HorizontalAlignment = HorizontalAlignment.Center; p.Margin = new Thickness(0, 0, 0, 70);
             g.Children.Add(p);
             var words = Ui.Split(Ui.Col(Ui.Text(title, 24, null, true), Ui.Text(text, 16, Ui.Dim).At(0, 4)), Ui.Line(Ui.Next, 28, Ui.Ember));
             words.VerticalAlignment = VerticalAlignment.Bottom;
