@@ -52,7 +52,8 @@ namespace AutoCraft
             later.Prices[dextral.Id] = 0.7;
             book.Take(later, mats, day.AddHours(1));
             Check(book.Of(annul.Id) == rates.Prices[annul.Id] && book.Of(dextral.Id) == 0.7 && book.Of(exalt.Id) == 0 && book.Prices.Count < 10, "an hour without trades keeps the last price");
-            Check(book.Say(12.345) == "12.3 div" && book.Say(0.05) == "10 ex" && book.Say(0) == "0 div" && book.Say(0.0001) == "<0.1 ex" && book.Say(250.4) == "250 div", "small amounts are shown in Exalted Orbs");
+            Check(book.Say(12.345) == "12.3 div" && book.Say(0.05) == "0.05 div" && book.Say(0) == "0 div" && book.Say(0.0001) == "<0.001 div" && PriceBook.Text(250.4, 0, true) == "+250 div", "prices in divine");
+            Check(PriceBook.Text(2, 16.6) == "33.2 chaos" && PriceBook.Text(-20, 16.6, true) == "-332 chaos" && PriceBook.Text(0.0001, 16.6) == "<0.01 chaos", "the same prices in chaos, never a mix");
             book.Take(new Market.Rates { League = "Other" }, mats, day);
             Check(book.Prices.Count == 0 && book.League == "Other", "another league starts with its own prices");
 

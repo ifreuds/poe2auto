@@ -83,14 +83,17 @@ namespace AutoCraft
 
         public double Of(string id) { Price p; return Prices.TryGetValue(id ?? "", out p) ? p.Div : 0; } // 0 = unknown
 
-        // "12.4 div", or "35 ex" when it is less than a tenth of a Divine Orb
-        public string Say(double div)
+        // How many Chaos Orbs one Divine Orb is worth when prices are shown in chaos, or 0 to show them in divine. Set by the hub.
+        public static Func<double> ChaosNow = () => 0;
+
+        public string Say(double div) { return Text(div, ChaosNow()); }
+
+        // "12.4 div" or "206 chaos"
+        public static string Text(double div, double chaos, bool sign = false)
         {
-            Func<double, string> n = v => v.ToString(v >= 100 ? "0" : v >= 10 ? "0.#" : "0.##", CultureInfo.InvariantCulture);
-            if (div <= 0) return "0 div";
-            if (div >= 0.1 || Exalted <= 0) return (div < 0.005 ? "<0.01" : n(div)) + " div";
-            double ex = div * Exalted;
-            return (ex < 0.05 ? "<0.1" : ex.ToString(ex >= 10 ? "0" : "0.#", CultureInfo.InvariantCulture)) + " ex";
+            double v = chaos > 0 ? div * chaos : div, size = Math.Abs(v), least = chaos > 0 ? 0.01 : 0.001;
+            string n = size == 0 ? "0" : size < least ? "<" + least.ToString(CultureInfo.InvariantCulture) : size.ToString(size >= 100 ? "0" : size >= 10 ? "0.#" : size >= 0.1 ? "0.##" : "0.###", CultureInfo.InvariantCulture);
+            return (size < least ? "" : v < 0 ? "-" : sign ? "+" : "") + n + (chaos > 0 ? " chaos" : " div");
         }
     }
 

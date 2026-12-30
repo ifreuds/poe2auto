@@ -101,6 +101,7 @@ namespace AutoCraft
         public bool LookForUpdates { get; set; }
         public string LastRun { get; set; }
         public string League { get; set; }                 // for prices, as on the trade site
+        public bool InChaos { get; set; }                  // show prices in Chaos Orbs instead of Divine Orbs; everything is saved in Divine Orbs
         public List<string> Leagues { get; set; }          // from the currency exchange feed
 
         public AppSettings()

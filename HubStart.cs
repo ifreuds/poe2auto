@@ -194,7 +194,7 @@ namespace AutoCraft
             want("Amulet", "+# to Level of all Projectile Skills", 1); want("Amulet", "#% increased Critical Damage Bonus", 2); want("Amulet", "+# to maximum Life", 0);
             want("Amulet", "+# to Spirit", 1);
             jewel.Levels["Amulet"] = 82;
-            jewelPick = null; jewel.Bases["Amulet"] = "Solar Amulet"; take("32-jewel-roll");
+            jewelPick = null; jewel.Bases["Amulet"] = "Solar Amulet"; take("32-jewel-roll"); app.InChaos = true; take("32-jewel-roll-chaos"); app.InChaos = false;
             tiersOpen.Add("suffix: #% increased Critical Damage Bonus"); take("32-jewel-tiers"); tiersOpen.Clear();
             jewelPick = "gear"; Render();
             // these pictures are not there yet, so they come the way a player gets them
@@ -252,7 +252,7 @@ namespace AutoCraft
             result = null; resultText = "This item is level 60, too low for every modifier you picked. Nothing was used."; take("39-jewel-problem");
             LeaveResult();
             jewelView = "log"; take("40-jewel-log");
-            logAt = rolled[5]; take("41-jewel-log-item"); logAt = rolled[1]; take("41-jewel-log-unsold"); logAt = null; logMissing = true; take("41-jewel-log-missing"); logMissing = false;
+            app.InChaos = true; take("40-jewel-log-chaos"); logAt = rolled[5]; take("41-jewel-log-item-chaos"); app.InChaos = false; take("41-jewel-log-item"); logAt = rolled[1]; take("41-jewel-log-unsold"); logAt = null; logMissing = true; take("41-jewel-log-missing"); logMissing = false;
             logKind = "Armour"; logDays = 1; take("42-jewel-log-none"); logKind = ""; logDays = 0;
             jewelView = "roll"; root.Width = 1120; root.Height = 600; take("43-jewel-small"); root.Width = 1180; root.Height = 740;
             DemoCraft(take);

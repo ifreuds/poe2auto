@@ -85,6 +85,7 @@ namespace AutoCraft
         internal Hub(bool demo)
         {
             this.demo = demo;
+            PriceBook.ChaosNow = ChaosNow;
             Title = "AutoCraft";
             Background = Ui.Bg; Foreground = Ui.Ink; FontFamily = Ui.Font; FontSize = 16;
             UseLayoutRounding = true;
@@ -573,7 +574,7 @@ namespace AutoCraft
 
         // ---------- tablet filters ----------
 
-        static string Money(double v) { return v.ToString("0.##", CultureInfo.InvariantCulture); }
+        static string Num(double v) { return v.ToString("0.##", CultureInfo.InvariantCulture); }
 
         string Say(TabletFilter f)
         {
@@ -581,7 +582,7 @@ namespace AutoCraft
             string s = f.Type == "Any" ? "Any tablet" : f.Type;
             s += f.Wanted.Count == 0 ? ", any modifiers" : f.Pair ? ", prefix and suffix" : ", " + f.Needed + " of " + f.Wanted.Count + " wanted";
             if (f.Never.Count > 0) s += ", " + f.Never.Count + " never";
-            return s + (f.Price > 0 ? ", " + Money(f.Price) + " " + CoinWord(tab.CoinOf(f)) : "");
+            return s + (f.Price > 0 ? ", " + Num(f.Price) + " " + CoinWord(tab.CoinOf(f)) : "");
         }
 
         static string CoinWord(string orb) { return orb.Split(' ')[0].ToLowerInvariant(); }
@@ -798,7 +799,7 @@ namespace AutoCraft
                 age.Text = (old ? "Old price, checked " : "Checked ") + d.ToString("d MMM", CultureInfo.InvariantCulture) + (f.League.Length > 0 ? " in " + f.League : "");
                 age.Foreground = old ? Ui.Amber : Ui.Dim;
             };
-            TextBox price = Ui.Input(f.Price > 0 ? Money(f.Price) : "", s =>
+            TextBox price = Ui.Input(f.Price > 0 ? Num(f.Price) : "", s =>
             {
                 double v;
                 if (!double.TryParse(s.Trim().Replace(',', '.'), NumberStyles.AllowDecimalPoint, CultureInfo.InvariantCulture, out v)) v = 0;
@@ -813,7 +814,7 @@ namespace AutoCraft
             var coins = Ui.Seg(coin, v => { f.Coin = tab.PriceIn = v; Changed(); }, TabletConfig.Chaos, "Chaos", TabletConfig.Exalted, "Exalted", TabletConfig.Divine, "Divine");
             bool mixed = f.Price > 0 && tab.Filters.Where(x => x.Price > 0).Select(x => tab.CoinOf(x)).Distinct().Count() > 1;
             return Ui.Col(Ui.Row(price, Icons.Get(coin, 28).At(8, 0, 12), coins), age.At(0, 8),
-                mixed ? Ui.Hint("To compare prices, 1 divine counts as " + Money(tab.ChaosPerDivine) + " chaos or " + Money(tab.ExaltedPerDivine) + " exalted.").At(0, 4) : null,
+                mixed ? Ui.Hint("To compare prices, 1 divine counts as " + Num(tab.ChaosPerDivine) + " chaos or " + Num(tab.ExaltedPerDivine) + " exalted.").At(0, 4) : null,
                 Ui.Wrap(Ui.Second("Look up price", () => CheckPrice(f)).At(0, 0, 10), league).At(0, 12));
         }
 

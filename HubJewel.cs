@@ -38,6 +38,31 @@ namespace AutoCraft
         static string Signed(double v) { return (v > 0.005 ? "+" : "") + Div(v); }
         static string OrbName(string orb, int n) { return n == 1 ? orb : orb + "s"; }
 
+        // ---------- prices: saved in Divine Orbs, shown in the unit the player picked ----------
+
+        double ChaosRate() { double r; return jewel.PerDivine.TryGetValue(ChaosOrbs.Normal, out r) ? r : 0; }
+        double ChaosNow() { return app.InChaos ? ChaosRate() : 0; } // 0 = prices are in divine
+
+        // "12 div" or "+180 chaos"
+        string Money(double divine, bool sign = false) { return PriceBook.Text(divine, ChaosNow(), sign); }
+
+        // A price that can be typed in the picked unit. Empty = 0. set gets Divine Orbs.
+        FrameworkElement MoneyField(string name, double divine, Action<double> set, Brush back = null)
+        {
+            double chaos = ChaosNow(), each = chaos > 0 ? chaos : 1;
+            TextBox b = Ui.Input(divine > 0 ? (divine * each).ToString(divine * each >= 0.1 ? "0.##" : "0.####", CultureInfo.InvariantCulture) : "", s =>
+            {
+                double v;
+                set(double.TryParse(s.Trim().Replace(',', '.'), NumberStyles.AllowDecimalPoint, CultureInfo.InvariantCulture, out v) ? v / each : 0);
+            }, 16, false, back);
+            b.Width = 84; b.Height = 38;
+            b.LostFocus += delegate { Save(); };
+            System.Windows.Automation.AutomationProperties.SetName(b, name + (chaos > 0 ? " in chaos" : " in divine"));
+            return Ui.Row(b, Icons.Get(chaos > 0 ? ChaosOrbs.Normal : ChaosOrbs.Divine, 26).At(8));
+        }
+
+        FrameworkElement DivineField(string name, double value, Action<double> set, Brush back = null) { return MoneyField(name, value, set, back); }
+
         void OpenJewel()
         {
             if (jewelMods.Kinds.Count == 0) { Toast("gear-data.json is missing. Keep the .json files next to AutoCraft.exe.", null, null); return; }
@@ -58,7 +83,22 @@ namespace AutoCraft
             Button rate = Ui.Ghost(RateText(), () => { jewelView = "roll"; result = null; resultText = ""; jewelPick = jewelPick == "rate" ? null : "rate"; find = ""; FetchRates(false); Go("jewel"); });
             rate.HorizontalAlignment = HorizontalAlignment.Right;
             rate.IsEnabled = !running;
-            return Page(TopBar("Gear rolling", tabs, rate), running ? Rolling() : jewelView == "log" ? LogPage() : jewelView == "craft" ? CraftPage() : jewelPick == "start" ? StartPage() : jewelPick == "gear" ? GearPage() : jewelView == "mods" ? LibraryPage() : result != null || resultText.Length > 0 ? JewelResult() : jewelPick == "mods" ? JewelPicker() : RollPage());
+            FrameworkElement right = rate;
+            if (ChaosRate() > 0)
+            {
+                Func<bool, string, Button> coin = (chaos, orb) =>
+                {
+                    bool on = app.InChaos == chaos;
+                    Button b = Ui.Raw(Icons.Get(orb, 26), () => { app.InChaos = chaos; Changed(); }, on ? Ui.Picked : Ui.None, Ui.Hover, Ui.Picked, 9, 38, 0);
+                    b.Width = 44; b.Opacity = on ? 1 : 0.5; b.ToolTip = "Show all prices in " + (chaos ? "chaos" : "divine");
+                    System.Windows.Automation.AutomationProperties.SetName(b, "Prices in " + (chaos ? "chaos" : "divine") + (on ? ", selected" : ""));
+                    return b;
+                };
+                right = Ui.Row(rate, new Border { Background = Ui.Raised, CornerRadius = new CornerRadius(12), Padding = new Thickness(3), Child = Ui.Row(coin(false, ChaosOrbs.Divine), coin(true, ChaosOrbs.Normal)) }.At(6));
+                right.HorizontalAlignment = HorizontalAlignment.Right;
+                right.IsEnabled = !running;
+            }
+            return Page(TopBar("Gear rolling", tabs, right), running ? Rolling() : jewelView == "log" ? LogPage() : jewelView == "craft" ? CraftPage() : jewelPick == "start" ? StartPage() : jewelPick == "gear" ? GearPage() : jewelView == "mods" ? LibraryPage() : result != null || resultText.Length > 0 ? JewelResult() : jewelPick == "mods" ? JewelPicker() : RollPage());
         }
 
         // ---------- roll ----------
@@ -72,7 +112,7 @@ namespace AutoCraft
                 Ui.Seg(jewel.Orb, v => { jewel.Orb = v; Changed(); }, ChaosOrbs.Normal, "Chaos", ChaosOrbs.Greater, "Greater", ChaosOrbs.Perfect, "Perfect"),
                 Ui.Hint("Stop after").At(6, 14, 0, 6),
                 Ui.Seg(jewel.Limit, v => { jewel.Limit = v; Changed(); }, 20, "20", 100, "100", 500, "500", 0, "No limit"),
-                Ui.Hint(jewel.Limit == 0 ? "It rolls until it hits or the orbs are out." : jewel.Rate() > 0 ? jewel.Limit + " orbs cost about " + Div(jewel.Limit / jewel.Rate()) + " divine." : jewel.Limit + " orbs at most, then it asks you.").At(6, 6, 0, 16));
+                Ui.Hint(jewel.Limit == 0 ? "It rolls until it hits or the orbs are out." : jewel.Rate() > 0 ? jewel.Limit + " orbs cost about " + Money(jewel.Limit / jewel.Rate()) + "." : jewel.Limit + " orbs at most, then it asks you.").At(6, 6, 0, 16));
             List<string> missing = JewelMissing();
             Button start = missing.Count == 0 ? Ui.Primary("Start (F8)", StartJewel) : Ui.Primary(missing[0], () => JewelFix(missing[0]));
             start.HorizontalAlignment = HorizontalAlignment.Stretch;
@@ -210,7 +250,7 @@ namespace AutoCraft
             double rate = jewel.Rate();
             int n = jewel.Limit > 0 ? jewel.Limit : (int)Math.Ceiling(o.Rolls);
             FrameworkElement tiles = (FrameworkElement)Tiles(
-                Tile("Expected cost", rate > 0 ? Div(o.Rolls / rate) : "?", rate > 0 ? "divine for one hit" : "no exchange rate", Ui.Ember),
+                Tile("Expected cost", rate > 0 ? Money(o.Rolls / rate) : "?", rate > 0 ? "for one hit" : "no exchange rate", Ui.Ember),
                 Tile("Expected orbs", Math.Round(o.Rolls).ToString("0"), "for one hit"),
                 Tile("Half of all runs", "\u2264 " + Math.Max(1, Math.Ceiling(Math.Log(0.5) / Math.Log(1 - Math.Min(0.999, o.Chance)))).ToString("0"), "orbs until a hit"),
                 Tile(n + " orbs hit", Percent(o.Within(n)), "of the time"));
@@ -244,11 +284,10 @@ namespace AutoCraft
         static readonly Brush Blue = Ui.Hex("#a3a3ff"), Gold = Ui.Hex("#f2dc7e"), Green = Ui.Hex("#8fd694"), Ice = Ui.Hex("#9cc9f0");
 
         // The item that was read, laid out like the box the game shows for it.
-        FrameworkElement ItemSheet()
+        FrameworkElement ItemSheet(JewelItem it)
         {
-            JewelItem it = Seen();
             if (it == null) return null;
-            GearBase b = BaseNow(it.Kind);
+            GearBase b = jewelMods.Base(it.Base) ?? BaseNow(it.Kind);
             Brush rarity = it.Rarity == "Rare" ? Gold : it.Rarity == "Magic" ? Blue : it.Rarity == "Unique" ? Ui.Amber : Ui.Ink;
             var head = Ui.Col(Ui.Text(it.Name.Length > 0 ? it.Name : it.Base, 22, rarity, true), it.Name.Length > 0 ? Ui.Text(it.Base, 16, rarity) : null,
                 Ui.Hint(jewelMods.Name(it.Kind) + ", item level " + it.Level + (it.Requires.Length > 0 ? ". Requires " + it.Requires : "")).At(0, 4, 0, 4));
@@ -394,7 +433,7 @@ namespace AutoCraft
             var top = Ui.Col(Ui.Text("Stop when one of these lands", 24, null, true), Ui.Hint("One hit is enough. Move the slider to ask for a better tier, T1 is the best.").At(0, 4, 0, 14), odds.At(0, 0, 0, 14));
             FrameworkElement both = Ui.Columns(new double[] { 0, 16, 0 }, side("prefix"), null, side("suffix"));
             SeeOdds();
-            return Keep("targets-" + jewel.Kind, Ui.Col(ItemSheet(), top, both).At(0, 0, 8));
+            return Keep("targets-" + jewel.Kind, Ui.Col(ItemSheet(Seen()), top, both).At(0, 0, 8));
         }
 
         readonly HashSet<string> tiersOpen = new HashSet<string>(); // modifiers whose tiers are all shown
@@ -435,7 +474,7 @@ namespace AutoCraft
                 GearOdds o = Odds();
                 int i = jewel.Now().IndexOf(w);
                 double e = i >= 0 && i < o.Each.Length ? o.Each[i] : 0;
-                chance.Text = why.Length > 0 ? why : e > 0 ? OneIn(e) + " orbs" + (jewel.Rate() > 0 ? ", about " + Div(1 / e / jewel.Rate()) + " divine" : "") : e < 0 ? "Odds not available, no published weight" : "Can't roll: " + (w.Lowest(m) < best ? "T" + w.Lowest(m) + " needs item level " + m.Tiers[w.Lowest(m) - 1].Level : "no room for it");
+                chance.Text = why.Length > 0 ? why : e > 0 ? OneIn(e) + " orbs" + (jewel.Rate() > 0 ? ", about " + Money(1 / e / jewel.Rate()) : "") : e < 0 ? "Odds not available, no published weight" : "Can't roll: " + (w.Lowest(m) < best ? "T" + w.Lowest(m) + " needs item level " + m.Tiers[w.Lowest(m) - 1].Level : "no room for it");
                 chance.Foreground = e > 0 ? Ui.Ember : Ui.Amber;
             });
             // the slider only offers tiers that can come
@@ -446,20 +485,6 @@ namespace AutoCraft
             card.Padding = new Thickness(16, 4, 6, 12);
             if (why.Length > 0) { tier.Opacity = 0.5; range.Opacity = 0.5; }
             return card.At(0, 0, 0, 10);
-        }
-
-        // A price in Divine Orbs. Empty = 0.
-        FrameworkElement DivineField(string name, double value, Action<double> set, Brush back = null)
-        {
-            TextBox b = Ui.Input(value > 0 ? value.ToString("0.###", CultureInfo.InvariantCulture) : "", s =>
-            {
-                double v;
-                set(double.TryParse(s.Trim().Replace(',', '.'), NumberStyles.AllowDecimalPoint, CultureInfo.InvariantCulture, out v) ? v : 0);
-            }, 16, false, back);
-            b.Width = 84; b.Height = 38;
-            b.LostFocus += delegate { Save(); };
-            System.Windows.Automation.AutomationProperties.SetName(b, name);
-            return Ui.Row(b, Icons.Get(ChaosOrbs.Divine, 26).At(8));
         }
 
         FrameworkElement JewelPicker()
@@ -579,7 +604,7 @@ namespace AutoCraft
                     rolls = n;
                     count();
                     double cost = run.Rate() > 0 ? n / run.Rate() : 0;
-                    if (strip != null) strip.Say(n + (run.Limit > 0 ? " of " + run.Limit : "") + " orbs" + (cost > 0 ? ", " + Div(cost) + " divine" : ""), "F9 stops", run.Orb, run.Limit > 0 ? n / (double)run.Limit : 0);
+                    if (strip != null) strip.Say(n + (run.Limit > 0 ? " of " + run.Limit : "") + " orbs" + (cost > 0 ? ", " + Money(cost) : ""), "F9 stops", run.Orb, run.Limit > 0 ? n / (double)run.Limit : 0);
                     if (WindowState != WindowState.Minimized) Render();
                 });
                 x.Run();
@@ -641,7 +666,9 @@ namespace AutoCraft
 
         static FrameworkElement Tile(string name, string value, string small, Brush color = null)
         {
-            var v = Ui.Text(value, 26, color, true);
+            int unit = value.EndsWith(" chaos") || value.EndsWith(" div") ? value.LastIndexOf(' ') : -1; // the unit is smaller than the number
+            var v = Ui.Text(unit < 0 ? value : value.Substring(0, unit), 26, color, true);
+            if (unit >= 0) v.Inlines.Add(new Run(value.Substring(unit)) { FontSize = 16 });
             v.TextWrapping = TextWrapping.NoWrap;
             return Ui.Box(Ui.Col(Ui.Hint(name), v.At(0, 4, 0, 2), Ui.Hint(small)), 16, Ui.Raised, 14).At(0, 0, 10, 10);
         }
@@ -669,18 +696,18 @@ namespace AutoCraft
                 double odds = r.Expected(), each = r.Spent > 0 ? r.SpentDivine / r.Spent : 0;
                 tiles.Content = Tiles(
                     Tile("Orbs used", r.Spent.ToString(), odds > 0 ? "expected " + Math.Round(odds) : Duration(TimeSpan.FromSeconds(r.Seconds))),
-                    Tile("They cost", r.NoRate() ? "?" : Div(r.SpentDivine), r.NoRate() ? "no exchange rate" : odds > 0 ? "divine, expected " + Div(odds * each) : "divine"),
-                    craft != null ? Tile("Break-even at", Div(craft.Spent()), "divine, all steps") : Tile("Break-even at", r.NoRate() ? "?" : Div(r.Cost + r.SpentDivine), "divine"),
-                    craft != null ? Tile("Status", StatusName(craft.Status), craft.Worth > 0 ? Signed(craft.Profit()) + " divine" : "in the crafting log") :
-                    Tile(now == JewelRecord.Missing ? "Profit" : now == JewelRecord.Unsold ? "Profit if sold" : r.Profit() < -0.005 ? "Loss" : "Profit", now == JewelRecord.Missing || r.NoRate() ? "?" : Signed(r.Profit()), now == JewelRecord.Missing ? "fill in below" : "divine", now == JewelRecord.Missing ? Ui.Dim : Gain(r.Profit())));
+                    Tile("They cost", r.NoRate() ? "?" : Money(r.SpentDivine), r.NoRate() ? "no exchange rate" : odds > 0 ? "expected " + Money(odds * each) : "all orbs"),
+                    craft != null ? Tile("Break-even at", Money(craft.Spent()), "all steps") : Tile("Break-even at", r.NoRate() ? "?" : Money(r.Cost + r.SpentDivine), "base and orbs"),
+                    craft != null ? Tile("Status", StatusName(craft.Status), craft.Worth > 0 ? Money(craft.Profit(), true) : "in the crafting log") :
+                    Tile(now == JewelRecord.Missing ? "Profit" : now == JewelRecord.Unsold ? "Profit if sold" : r.Profit() < -0.005 ? "Loss" : "Profit", now == JewelRecord.Missing || r.NoRate() ? "?" : Money(r.Profit(), true), now == JewelRecord.Missing ? "fill in below" : "after all costs", now == JewelRecord.Missing ? Ui.Dim : Gain(r.Profit())));
                 status.Content = Ui.Row(Ui.Seg(now, v => { r.Status = v; see(); Save(); }, JewelRecord.Unsold, "Not sold yet", JewelRecord.Sold, "Sold", JewelRecord.Kept, "Kept or junk"), now == JewelRecord.Missing ? Ui.Row(Ui.Dot(Ui.Amber), Ui.Text("Input missing", 14, Ui.Amber).At(8)).At(14) : null);
                 label.Text = now == JewelRecord.Unsold ? "Asking price" : "Sold for";
             };
             see();
             var p = Ui.Col(tiles);
             if (craft == null) p.Children.Add(Ui.Box(Ui.Col(status, Ui.Wrap(
-                Ui.Row(Ui.Text("Base cost", 16, Ui.Dim), DivineField("Base cost", r.Cost, v => { r.Cost = v; see(); }, Ui.Picked).At(10)).At(0, 0, 32),
-                Ui.Row(label, DivineField("Sold for", r.Worth, v => { r.Worth = v; if (v > 0 && r.Now() == JewelRecord.Missing) r.Status = JewelRecord.Sold; see(); }, Ui.Picked).At(10))).At(4, 12)), 16, Ui.Raised, 14).At(0, 0, 10, 10));
+                Ui.Row(Ui.Text("Base cost", 16, Ui.Dim), MoneyField("Base cost", r.Cost, v => { r.Cost = v; see(); }, Ui.Picked).At(10)).At(0, 0, 32),
+                Ui.Row(label, MoneyField("Sold for", r.Worth, v => { r.Worth = v; if (v > 0 && r.Now() == JewelRecord.Missing) r.Status = JewelRecord.Sold; see(); }, Ui.Picked).At(10))).At(4, 12)), 16, Ui.Raised, 14).At(0, 0, 10, 10));
             var mods = new StackPanel();
             foreach (string s in r.Mods.OrderBy(m => m))
             {
@@ -725,7 +752,7 @@ namespace AutoCraft
                 JewelRecord r = x;
                 var words = Ui.Col(Ui.Limit(Ui.Text(r.Base, 16, null, true), 146), Ui.Limit(Ui.Hint(Ended(r)), 146));
                 words.VerticalAlignment = VerticalAlignment.Center;
-                var g = Ui.Split(Ui.Columns(new double[] { 46, 0 }, Icons.Art(ArtOf(r), 34).At(-8), words), CraftOf(r) != null ? Ui.Text("Crafting log", 14, Ui.Dim) : r.Now() == JewelRecord.Missing ? Ui.Text("Input missing", 14, Ui.Amber) : r.Now() == JewelRecord.Unsold ? Ui.Text("Not sold yet", 14, Ui.Dim) : Ui.Text(r.NoRate() ? "?" : Signed(r.Profit()), 16, r.NoRate() ? Ui.Dim : Gain(r.Profit()), true)).At(0, 8, 0, 8);
+                var g = Ui.Split(Ui.Columns(new double[] { 46, 0 }, Icons.Art(ArtOf(r), 34).At(-8), words), CraftOf(r) != null ? Ui.Text("Crafting log", 14, Ui.Dim) : r.Now() == JewelRecord.Missing ? Ui.Text("Input missing", 14, Ui.Amber) : r.Now() == JewelRecord.Unsold ? Ui.Text("Not sold yet", 14, Ui.Dim) : Ui.Text(r.NoRate() ? "?" : Money(r.Profit(), true), 16, r.NoRate() ? Ui.Dim : Gain(r.Profit()), true)).At(0, 8, 0, 8);
                 list.Children.Add(Ui.ListRow(g, r == logAt, () => { logAt = r; Render(); }).At(0, 0, 0, 2));
             }
             if (shown.Count > 200) list.Children.Add(Ui.Hint("Only the newest 200 are listed. The total counts all.").At(14, 8));
@@ -751,14 +778,14 @@ namespace AutoCraft
             JewelTotals t = JewelTotals.Of(l, r => CraftOf(r) != null);
             var p = Ui.Col(Ui.Text(l.Count + (l.Count == 1 ? " item" : " items"), 24, null, true).At(0, 0, 0, 18),
                 Tiles(
-                    Tile(t.Profit < -0.005 ? "Loss" : "Profit", t.Done == 0 ? "-" : Signed(t.Profit), t.Done == 0 ? "nothing sold yet" : "divine, " + t.Done + " finished", Gain(t.Profit)),
-                    Tile("Average per item", t.Done == 0 ? "-" : Signed(t.PerItem), "divine", Gain(t.PerItem)),
+                    Tile(t.Profit < -0.005 ? "Loss" : "Profit", t.Done == 0 ? "-" : Money(t.Profit, true), t.Done == 0 ? "nothing sold yet" : t.Done + " finished", Gain(t.Profit)),
+                    Tile("Average per item", t.Done == 0 ? "-" : Money(t.PerItem, true), "finished ones", Gain(t.PerItem)),
                     Tile("Hits", t.Hits + " of " + l.Count, (100 * t.Hits / l.Count) + "%"),
                     Tile("Orbs for one hit", t.Hits == 0 ? "-" : Div(Math.Round(t.Spent / (double)t.Hits, 1)), t.Expected > 0 ? "expected " + Math.Round(t.Expected) : t.Hits == 0 ? "no hit yet" : "on average"),
                     Tile("Orbs used", t.Spent.ToString(), t.OddsHits > 0 ? "should bring " + Div(Math.Round(t.OddsHits, 1)) + (Math.Round(t.OddsHits, 1) == 1 ? " hit" : " hits") : "all kinds"),
-                    Tile("They cost", Div(t.SpentDivine), t.Expected > 0 && t.Spent > 0 ? "divine, " + Div(t.Expected * t.SpentDivine / t.Spent) + " expected per hit" : "divine"),
-                    Tile("Bases cost", Div(t.Cost), "divine"),
-                    Tile("Sold for", Div(t.Worth), t.Unsold > 0 ? "divine, " + Div(t.Asked) + " still for sale" : "divine")));
+                    Tile("They cost", Money(t.SpentDivine), t.Expected > 0 && t.Spent > 0 ? "expected per hit " + Money(t.Expected * t.SpentDivine / t.Spent) : "all orbs"),
+                    Tile("Bases cost", Money(t.Cost), "before rolling"),
+                    Tile("Sold for", Money(t.Worth), t.Unsold > 0 ? "still for sale: " + Money(t.Asked) : "all sold items")));
             if (t.Missing > 0) p.Children.Add(Ui.Row(Ui.Dot(Ui.Amber).At(4, 0, 12), Ui.Text(t.Missing + (t.Missing == 1 ? " item waits" : " items wait") + " for prices and " + (t.Missing == 1 ? "is" : "are") + " not in the profit yet.", 14), logMissing ? null : Ui.Ghost("Show", () => { logMissing = true; Render(); }).At(6)).At(0, 6));
             if (t.Moved > 0) p.Children.Add(Ui.Row(Ui.Dot(Ui.Dim).At(4, 0, 12), Ui.Text(t.Moved + (t.Moved == 1 ? " item goes" : " items go") + " on in the crafting log. The profit is counted there.", 14)).At(0, 6));
             if (t.NoRate > 0) p.Children.Add(Ui.Row(Ui.Dot(Ui.Amber).At(4, 0, 12), Ui.Text(t.NoRate + (t.NoRate == 1 ? " item was" : " items were") + " rolled without an exchange rate, so the orbs count as free.", 14)).At(0, 10));
