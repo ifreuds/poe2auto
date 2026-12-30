@@ -18,7 +18,7 @@ namespace AutoCraft
 {
     public partial class Hub : Window
     {
-        const string RollFile = "tablet-tabRolls.jsonl", OddsFile = "tablet-tabOdds.json";
+        const string RollFile = "tablet-rolls.json", OddsFile = "tablet-odds.json";
         TabletRolls tabRolls = new TabletRolls();
         TabletOdds tabOdds;         // null = not downloaded
         string oddsState = "";      // "" = not asked yet, "loading", "failed" or "done"
@@ -29,6 +29,9 @@ namespace AutoCraft
         // The first start with this version also takes over what tablet.log knows about earlier runs. Only then may that log be cut.
         void LoadRolls(ref string problem)
         {
+            // version 1.10 wrote these two under other names
+            foreach (string[] n in new[] { new[] { "tablet-tabRolls.jsonl", RollFile }, new[] { "tablet-tabOdds.json", OddsFile } })
+                try { if (File.Exists(FilePath(n[0])) && !File.Exists(FilePath(n[1]))) File.Move(FilePath(n[0]), FilePath(n[1])); } catch { }
             tabRolls = Read<TabletRolls>(RollFile, ref problem) ?? tabRolls;
             string old = FilePath("tablet.log");
             try

@@ -127,7 +127,7 @@ namespace AutoCraft
             var low = new StackPanel();
             FrameworkElement pins = Pinned(folded);
             if (pins != null) low.Children.Add(pins);
-            if (HasUpdate) low.Children.Add(MenuRow(UpdateIcon, updating ? "Updating" : "Update to " + newest.Version, false, folded, () => { settingsAt = "update"; Go("settings"); }, Ui.Ember));
+            if (HasUpdate) low.Children.Add(MenuRow(UpdateIcon, updating ? "Updating" : "Update to " + newest.Version, false, folded, () => { if (updating) { settingsAt = "update"; Go("settings"); } else UpdateNow(); }, Ui.Ember));
             low.Children.Add(MenuRow(Ui.Sliders, "Settings", at == "settings", folded, () => { slotAt = null; Go("settings"); }));
             if (!TooSmall())
             {
@@ -167,7 +167,7 @@ namespace AutoCraft
         {
             var g = new Grid { Margin = new Thickness(36, 20, 36, 16), MaxWidth = 1560 };
             foreach (GridLength h in new[] { GridLength.Auto, GridLength.Auto, new GridLength(1, GridUnitType.Star), GridLength.Auto }) g.RowDefinitions.Add(new RowDefinition { Height = h });
-            var top = Ui.Split(Ui.Text("Home", 30, null, true), Ui.Row(UpdateButton(), LastSession()));
+            var top = Ui.Split(Ui.Text("Home", 30, null, true), LastSession());
             FrameworkElement numbers = app.Currency.Tab.Set ? Numbers() : FirstStep();
             List<Place> all = Places();
             var shelves = new Grid();
