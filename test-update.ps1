@@ -24,6 +24,7 @@ Build '1.0.1'
 New-Item $run, $feed -ItemType Directory | Out-Null
 Copy-Item AutoCraft.exe, *.json $run; Copy-Item fonts $run -Recurse
 Set-Content "$run\jewel-log.json" '[{"Kind":"Ring","Base":"my ring","Spent":21}]'
+Set-Content "$run\craft-log.json" '[{"Start":"2026-12-31T01:00:00","Name":"my craft","Cost":3}]'
 Set-Content "$run\settings.json" '{"League":"My League (PL1)","TabWaitMs":720}'
 Set-Content "$run\tablet.log" 'my log'
 $oldExe = Hash "$run\AutoCraft.exe"
@@ -69,6 +70,7 @@ try {
   $s = Get-Content "$run\settings.json" -Raw | ConvertFrom-Json
   if ($s.League -ne 'My League (PL1)' -or $s.TabWaitMs -ne 720) { throw 'settings were lost' }
   if ((Get-Content "$run\jewel-log.json" -Raw) -notmatch 'my ring') { throw 'the profit log was lost' }
+  if ((Get-Content "$run\craft-log.json" -Raw) -notmatch 'my craft') { throw 'the crafting log was lost' }
   if ((Get-Content "$run\tablet.log" -Raw) -notmatch 'my log') { throw 'a log was lost' }
   if ((Hash "$run\previous\AutoCraft.exe") -ne $oldExe) { throw 'the version before was not kept' }
   if (Get-ChildItem $run -Recurse -Include *.replaced, *.incoming) { throw 'files were left behind' }

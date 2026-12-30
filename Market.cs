@@ -22,9 +22,10 @@ namespace AutoCraft
 
     public static class Market
     {
-        public class Rates { public string League; public double Traded, Exalted; /* Exalted Orbs per Divine Orb, 0 = not traded */ public Dictionary<string, double> PerDivine = new Dictionary<string, double>(); }
+        public class Rates { public string League; public double Traded, Exalted; /* Exalted Orbs per Divine Orb, 0 = not traded */ public Dictionary<string, double> PerDivine = new Dictionary<string, double>();
+            public Dictionary<string, double> Prices = new Dictionary<string, double>(); /* everything traded, in Divine Orbs, by id without "Metadata/Items/" */ }
 
-        const string Path = "Metadata/Items/Currency/";
+        const string Items = "Metadata/Items/", Path = Items + "Currency/";
         static readonly string[] Ids = { "CurrencyRerollRare", "CurrencyRerollRare2", "CurrencyRerollRare3" }; // as ChaosOrbs.All
         const string DivineId = "CurrencyModValues", ExaltedId = "CurrencyAddModToRare";
 
@@ -35,11 +36,13 @@ namespace AutoCraft
         public static List<Rates> Read(string json)
         {
             var root = (Dictionary<string, object>)new JavaScriptSerializer { MaxJsonLength = int.MaxValue }.DeserializeObject(json);
+            var trades = new Dictionary<string, List<Trade>>();
             var volume = new Dictionary<string, Dictionary<string, double[]>>(); // league, "a|b", traded a and b
             foreach (Dictionary<string, object> m in ((IEnumerable)root["markets"]).OfType<Dictionary<string, object>>())
             {
                 var v = m["volume_traded"] as Dictionary<string, object>;
                 if (v == null || v.Count != 2) continue;
+                Note(trades, (string)m["league"], v);
                 string[] ids = v.Keys.Where(k => k.StartsWith(Path)).Select(k => k.Substring(Path.Length)).ToArray();
                 if (ids.Length != 2 || !ids.All(i => i == DivineId || i == ExaltedId || Ids.Contains(i))) continue;
                 double a = Convert.ToDouble(v[Path + ids[0]], CultureInfo.InvariantCulture), b = Convert.ToDouble(v[Path + ids[1]], CultureInfo.InvariantCulture);
@@ -64,9 +67,41 @@ namespace AutoCraft
                 r.Exalted = Math.Round(per(ExaltedId, DivineId), 1);
                 double[] t;
                 if (l.Value.TryGetValue(DivineId + "|" + Ids[0], out t)) r.Traded = t[0];
+                if (trades.ContainsKey(l.Key)) Fill(r.Prices, trades[l.Key], per(ExaltedId, DivineId), chaos);
                 if (r.PerDivine.Count > 0) all.Add(r);
             }
             return all.OrderByDescending(r => r.Traded).ToList();
+        }
+
+        // ---------- the price of everything ----------
+
+        struct Trade { public string What, For; public double Units, Paid; }
+
+        static void Note(Dictionary<string, List<Trade>> trades, string league, Dictionary<string, object> v)
+        {
+            string[] ids = v.Keys.ToArray();
+            double[] n = ids.Select(k => Convert.ToDouble(v[k], CultureInfo.InvariantCulture)).ToArray();
+            if (n[0] <= 0 || n[1] <= 0 || !ids.All(i => i.StartsWith(Items))) return;
+            List<Trade> l;
+            if (!trades.TryGetValue(league, out l)) trades[league] = l = new List<Trade>();
+            for (int i = 0; i < 2; i++)
+                if (ids[1 - i] == Path + DivineId || ids[1 - i] == Path + ExaltedId || ids[1 - i] == Path + Ids[0])
+                    l.Add(new Trade { What = ids[i].Substring(Items.Length), For = ids[1 - i].Substring(Path.Length), Units = n[i], Paid = n[1 - i] });
+        }
+
+        // Most things are traded for Exalted, Chaos and Divine Orbs. The kind of trade with the most pieces counts,
+        // because one odd trade must not decide the price.
+        static void Fill(Dictionary<string, double> prices, List<Trade> trades, double exalted, double chaos)
+        {
+            var worth = new Dictionary<string, double> { { DivineId, 1 } };
+            if (exalted > 0) worth[ExaltedId] = 1 / exalted;
+            if (chaos > 0) worth[Ids[0]] = 1 / chaos;
+            foreach (IGrouping<string, Trade> g in trades.Where(t => worth.ContainsKey(t.For)).GroupBy(t => t.What))
+            {
+                Trade best = g.OrderByDescending(t => t.Units).First();
+                prices[g.Key] = best.Paid / best.Units * worth[best.For];
+            }
+            foreach (KeyValuePair<string, double> w in worth) prices["Currency/" + w.Key] = w.Value;
         }
     }
 

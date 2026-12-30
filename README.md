@@ -151,11 +151,22 @@ Rolls one item with Chaos Orbs and stops the moment a modifier you want lands. A
 - If nothing changes, it counts the orbs. That tells a lost click from a roll that gave exactly the same modifier and value. It goes on after the first and the second time, and stops at the third in a row.
 - It uses nothing if the item is of another type, not rare, corrupted, too low in item level for all your picks, or already has what you want.
 
-**The log** keeps every item: base, orbs used, time, how it ended, the exchange rate at that moment, and how many orbs the odds expected. After a run, type the base cost and the price and choose **Not sold yet**, **Sold** or **Kept or junk**. Until then the entry says "Input missing" and is left out of the profit. Going on with the same item continues its entry.
+**The log** keeps every item: base, orbs used, time, how it ended, the exchange rate at that moment, and how many orbs the odds expected. After a run, type the base cost and the price and choose **Not sold yet**, **Sold** or **Kept or junk**. Until then the entry says "Input missing" and is left out of the profit. An item that goes on in the crafting log has its prices there, so it is not asked for or counted twice. Going on with the same item continues its entry.
 
 The rate comes from the public data of the in-game currency exchange, once per hour. Click the rate at the top right to choose your league or type your own rate. The league is shared with the other crafters. A private league has no public rate, so type it.
 
 Settings are in `jewel.json`, the log in `jewel-log.json`. Both stay on this PC. Types, bases and modifiers are in `gear-data.json`, from the game data of version 1.0.1.2.2. After a game update, make it again with `tools/make-gear-data.py`. Weights and the other modifiers are in `gear-library.json`, made with `tools/make-gear-library.py` from poe2db. That file is under CC BY-NC-SA 3.0, like its source. Pictures of bases are downloaded when a page shows them and kept in `icons`.
+
+### Crafting log
+
+Gear rolling > Crafting log keeps what happens to an item after rolling. Start a new item, or press "Keep crafting, log the steps" on a rolled one, which brings its base cost and orbs along.
+
+- Click the materials you use, then "Log this step". Omens that fit the orb are offered, and the last combinations can be logged again with one click.
+- F7 copies the item under the mouse in the game, once per press. With picked materials it logs the step too. The step then shows which modifiers came and went. This is optional.
+- Prices come from the in-game currency exchange when a step is logged, and can be typed over. "Other cost" is for everything else.
+- "Spent so far" is the item, the rolling and all steps together. Set the price and the status (for sale, sold, kept, failed) to see the profit.
+
+The log is in `craft-log.json`, the last known prices in `prices.json`, both only on this PC. The list of materials, `materials.json`, comes from the game data; make it again with `tools/make-materials.py`.
 
 The older window for amulets still opens with `AutoCraft.exe /gear`.
 

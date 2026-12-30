@@ -380,7 +380,9 @@ Fractured Item
             JewelLog.Add(log, o.X, cfg, mods, new DateTime(2026, 12, 29), 10, o.End);
             JewelTotals t2 = JewelTotals.Of(log);
             Check(log.Count == 2 && t2.Hits == 2 && t2.Missing == 1 && t2.Done == 1 && t2.Items == 2 && t2.Spent == 46 && Math.Abs(t2.Profit - 1) < 1e-9, "log: an entry without prices is not counted as a loss");
-            log[1].Status = JewelRecord.Unsold; log[1].Worth = 3; t2 = JewelTotals.Of(log);
+            log[1].Status = JewelRecord.Unsold; log[1].Worth = 3; t2 = JewelTotals.Of(log, r => true);
+            Check(t2.Moved == log.Count && t2.Done == 0 && t2.Missing == 0 && t2.Unsold == 0 && t2.Profit == 0, "log: items in the crafting log are not counted twice");
+            t2 = JewelTotals.Of(log);
             Check(t2.Unsold == 1 && t2.Asked == 3 && t2.Missing == 0 && Math.Abs(t2.Profit - 1) < 1e-9, "log: an item that is not sold yet is no profit yet");
             Check(new JewelRecord { Worth = 2 }.Now() == JewelRecord.Unsold && new JewelRecord().Now() == JewelRecord.Missing && ser.Deserialize<List<JewelRecord>>("[{\"Base\":\"x\",\"Worth\":2,\"Cost\":1}]")[0].Now() == JewelRecord.Unsold, "log: entries of older versions get a status");
             var back = ser.Deserialize<List<JewelRecord>>(ser.Serialize(log));

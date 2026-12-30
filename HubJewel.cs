@@ -53,12 +53,12 @@ namespace AutoCraft
 
         FrameworkElement Gear()
         {
-            var tabs = Ui.Seg(jewelView, v => { jewelView = v; jewelPick = null; find = ""; result = null; resultText = ""; Go("jewel"); }, "roll", "Roll", "mods", "Modifiers", "log", "Log").Center();
+            var tabs = Ui.Seg(jewelView, v => { jewelView = v; jewelPick = null; find = ""; result = null; resultText = ""; Go("jewel"); }, "roll", "Roll", "mods", "Modifiers", "log", "Rolling log", "craft", "Crafting log").Center();
             tabs.IsEnabled = !running;
             Button rate = Ui.Ghost(RateText(), () => { jewelView = "roll"; result = null; resultText = ""; jewelPick = jewelPick == "rate" ? null : "rate"; find = ""; FetchRates(false); Go("jewel"); });
             rate.HorizontalAlignment = HorizontalAlignment.Right;
             rate.IsEnabled = !running;
-            return Page(TopBar("Gear rolling", tabs, rate), running ? Rolling() : jewelView == "log" ? LogPage() : jewelPick == "start" ? StartPage() : jewelPick == "gear" ? GearPage() : jewelView == "mods" ? LibraryPage() : result != null || resultText.Length > 0 ? JewelResult() : jewelPick == "mods" ? JewelPicker() : RollPage());
+            return Page(TopBar("Gear rolling", tabs, rate), running ? Rolling() : jewelView == "log" ? LogPage() : jewelView == "craft" ? CraftPage() : jewelPick == "start" ? StartPage() : jewelPick == "gear" ? GearPage() : jewelView == "mods" ? LibraryPage() : result != null || resultText.Length > 0 ? JewelResult() : jewelPick == "mods" ? JewelPicker() : RollPage());
         }
 
         // ---------- roll ----------
@@ -510,6 +510,8 @@ namespace AutoCraft
         void StartJewel()
         {
             if (running || demo) return;
+            // never put chaos orbs on an item that is being crafted by hand
+            if (jewelView == "craft") { Flash("Open the Roll tab first, then press F8 to roll.", "", Ui.Amber); return; }
             if (jewelView != "log" && jewelPick == "start" || jewelView == "mods") { ReadItem(); return; }
             Save();
             List<string> missing = JewelMissing();
@@ -621,6 +623,7 @@ namespace AutoCraft
             var tiles = new ContentControl { Focusable = false };
             var status = new ContentControl { Focusable = false };
             var label = Ui.Text("", 16, Ui.Dim);
+            CraftRecord craft = CraftOf(r);
             Action see = null;
             see = () =>
             {
@@ -629,14 +632,15 @@ namespace AutoCraft
                 tiles.Content = Tiles(
                     Tile("Orbs used", r.Spent.ToString(), odds > 0 ? "expected " + Math.Round(odds) : Duration(TimeSpan.FromSeconds(r.Seconds))),
                     Tile("They cost", r.NoRate() ? "?" : Div(r.SpentDivine), r.NoRate() ? "no exchange rate" : odds > 0 ? "divine, expected " + Div(odds * each) : "divine"),
-                    Tile("Break-even at", r.NoRate() ? "?" : Div(r.Cost + r.SpentDivine), "divine"),
+                    craft != null ? Tile("Break-even at", Div(craft.Spent()), "divine, all steps") : Tile("Break-even at", r.NoRate() ? "?" : Div(r.Cost + r.SpentDivine), "divine"),
+                    craft != null ? Tile("Status", StatusName(craft.Status), craft.Worth > 0 ? Signed(craft.Profit()) + " divine" : "in the crafting log") :
                     Tile(now == JewelRecord.Missing ? "Profit" : now == JewelRecord.Unsold ? "Profit if sold" : r.Profit() < -0.005 ? "Loss" : "Profit", now == JewelRecord.Missing || r.NoRate() ? "?" : Signed(r.Profit()), now == JewelRecord.Missing ? "fill in below" : "divine", now == JewelRecord.Missing ? Ui.Dim : Gain(r.Profit())));
                 status.Content = Ui.Row(Ui.Seg(now, v => { r.Status = v; see(); Save(); }, JewelRecord.Unsold, "Not sold yet", JewelRecord.Sold, "Sold", JewelRecord.Kept, "Kept or junk"), now == JewelRecord.Missing ? Ui.Row(Ui.Dot(Ui.Amber), Ui.Text("Input missing", 14, Ui.Amber).At(8)).At(14) : null);
                 label.Text = now == JewelRecord.Unsold ? "Asking price" : "Sold for";
             };
             see();
             var p = Ui.Col(tiles);
-            p.Children.Add(Ui.Box(Ui.Col(status, Ui.Wrap(
+            if (craft == null) p.Children.Add(Ui.Box(Ui.Col(status, Ui.Wrap(
                 Ui.Row(Ui.Text("Base cost", 16, Ui.Dim), DivineField("Base cost", r.Cost, v => { r.Cost = v; see(); }, Ui.Picked).At(10)).At(0, 0, 32),
                 Ui.Row(label, DivineField("Sold for", r.Worth, v => { r.Worth = v; if (v > 0 && r.Now() == JewelRecord.Missing) r.Status = JewelRecord.Sold; see(); }, Ui.Picked).At(10))).At(4, 12)), 16, Ui.Raised, 14).At(0, 0, 10, 10));
             var mods = new StackPanel();
@@ -647,6 +651,8 @@ namespace AutoCraft
                 mods.Children.Add(Ui.Columns(new double[] { 70, 0 }, Ui.Hint(s.StartsWith("P") ? "Prefix" : "Suffix"), Ui.Text(text, 16, good ? Ui.Ember : Ui.Ink, good)).At(0, 3));
             }
             p.Children.Add(Ui.Box(mods, 18, Ui.Raised, 14).At(0, 0, 10, 10));
+            Button go = Ui.Second(craft != null ? "Open in the crafting log" : "Keep crafting, log the steps", () => CraftFrom(r));
+            p.Children.Add(go.At(0, 4, 0, 14));
             if (!inLog) return p;
             TextBox note = Ui.Input(r.Note, s => r.Note = s);
             note.LostFocus += delegate { Save(); };
@@ -657,6 +663,10 @@ namespace AutoCraft
             return p;
         }
 
+        // An item that went on in the crafting log keeps its prices and status there, so they are asked for only once.
+        CraftRecord CraftOf(JewelRecord r) { return crafts.FirstOrDefault(c => c.Of(r)); }
+        bool Waits(JewelRecord r) { return r.Now() == JewelRecord.Missing && CraftOf(r) == null; }
+
         string ArtOf(JewelRecord r) { return (jewelMods.Base(r.Base) ?? BaseNow(r.Kind)).Art; }
         string GroupOf(JewelRecord r) { GearKind k = jewelMods.Kind(r.Kind); return k == null ? "Other" : k.Group; }
 
@@ -664,7 +674,7 @@ namespace AutoCraft
 
         FrameworkElement LogPage()
         {
-            List<JewelRecord> shown = rolled.Where(r => (!logMissing || r.Now() == JewelRecord.Missing) && (logKind.Length == 0 || GroupOf(r) == logKind) && (logDays == 0 || r.Time() >= DateTime.Now.Date.AddDays(1 - logDays))).Reverse().ToList();
+            List<JewelRecord> shown = rolled.Where(r => (!logMissing || Waits(r)) && (logKind.Length == 0 || GroupOf(r) == logKind) && (logDays == 0 || r.Time() >= DateTime.Now.Date.AddDays(1 - logDays))).Reverse().ToList();
             if (logAt != null && !shown.Contains(logAt)) logAt = null;
             List<string> groups = rolled.Select(GroupOf).Distinct().OrderBy(g => jewelMods.Kinds.FindIndex(k => k.Group == g)).ToList();
             var list = Ui.Col(
@@ -677,7 +687,7 @@ namespace AutoCraft
                 JewelRecord r = x;
                 var words = Ui.Col(Ui.Limit(Ui.Text(r.Base, 16, null, true), 146), Ui.Limit(Ui.Hint(Ended(r)), 146));
                 words.VerticalAlignment = VerticalAlignment.Center;
-                var g = Ui.Split(Ui.Columns(new double[] { 46, 0 }, Icons.Art(ArtOf(r), 34).At(-8), words), r.Now() == JewelRecord.Missing ? Ui.Text("Input missing", 14, Ui.Amber) : r.Now() == JewelRecord.Unsold ? Ui.Text("Not sold yet", 14, Ui.Dim) : Ui.Text(r.NoRate() ? "?" : Signed(r.Profit()), 16, r.NoRate() ? Ui.Dim : Gain(r.Profit()), true)).At(0, 8, 0, 8);
+                var g = Ui.Split(Ui.Columns(new double[] { 46, 0 }, Icons.Art(ArtOf(r), 34).At(-8), words), CraftOf(r) != null ? Ui.Text("Crafting log", 14, Ui.Dim) : r.Now() == JewelRecord.Missing ? Ui.Text("Input missing", 14, Ui.Amber) : r.Now() == JewelRecord.Unsold ? Ui.Text("Not sold yet", 14, Ui.Dim) : Ui.Text(r.NoRate() ? "?" : Signed(r.Profit()), 16, r.NoRate() ? Ui.Dim : Gain(r.Profit()), true)).At(0, 8, 0, 8);
                 list.Children.Add(Ui.ListRow(g, r == logAt, () => { logAt = r; Render(); }).At(0, 0, 0, 2));
             }
             if (shown.Count > 200) list.Children.Add(Ui.Hint("Only the newest 200 are listed. The total counts all.").At(14, 8));
@@ -700,7 +710,7 @@ namespace AutoCraft
         FrameworkElement TotalPage(List<JewelRecord> l)
         {
             if (l.Count == 0) return Ui.Text(rolled.Count == 0 ? "Nothing here yet. Every item you roll is added by itself." : "Nothing in this selection.", 16, Ui.Dim).Center();
-            JewelTotals t = JewelTotals.Of(l);
+            JewelTotals t = JewelTotals.Of(l, r => CraftOf(r) != null);
             var p = Ui.Col(Ui.Text(l.Count + (l.Count == 1 ? " item" : " items"), 24, null, true).At(0, 0, 0, 18),
                 Tiles(
                     Tile(t.Profit < -0.005 ? "Loss" : "Profit", t.Done == 0 ? "-" : Signed(t.Profit), t.Done == 0 ? "nothing sold yet" : "divine, " + t.Done + " finished", Gain(t.Profit)),
@@ -712,6 +722,7 @@ namespace AutoCraft
                     Tile("Bases cost", Div(t.Cost), "divine"),
                     Tile("Sold for", Div(t.Worth), t.Unsold > 0 ? "divine, " + Div(t.Asked) + " still for sale" : "divine")));
             if (t.Missing > 0) p.Children.Add(Ui.Row(Ui.Dot(Ui.Amber).At(4, 0, 12), Ui.Text(t.Missing + (t.Missing == 1 ? " item waits" : " items wait") + " for prices and " + (t.Missing == 1 ? "is" : "are") + " not in the profit yet.", 14), logMissing ? null : Ui.Ghost("Show", () => { logMissing = true; Render(); }).At(6)).At(0, 6));
+            if (t.Moved > 0) p.Children.Add(Ui.Row(Ui.Dot(Ui.Dim).At(4, 0, 12), Ui.Text(t.Moved + (t.Moved == 1 ? " item goes" : " items go") + " on in the crafting log. The profit is counted there.", 14)).At(0, 6));
             if (t.NoRate > 0) p.Children.Add(Ui.Row(Ui.Dot(Ui.Amber).At(4, 0, 12), Ui.Text(t.NoRate + (t.NoRate == 1 ? " item was" : " items were") + " rolled without an exchange rate, so the orbs count as free.", 14)).At(0, 10));
             p.Children.Add(Ui.Hint("The log is only on this PC, in jewel-log.json next to AutoCraft.exe.").At(4, 14));
             return Keep("jewel-total", p);

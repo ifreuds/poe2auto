@@ -26,9 +26,9 @@ jobs:
         shell: cmd
         run: |
           set FW=%WINDIR%\Microsoft.NET\Framework64\v4.0.30319
-          set SRC=AutoCraft.cs Waystone.cs WaystoneForm.cs Tablet.cs Jewel.cs Odds.cs Setup.cs Market.cs Ui.cs Hub.cs HubRun.cs HubPick.cs HubJewel.cs HubMods.cs HubStart.cs Update.cs HubUpdate.cs
+          set SRC=AutoCraft.cs Waystone.cs WaystoneForm.cs Tablet.cs Jewel.cs Odds.cs Setup.cs Market.cs Ui.cs Hub.cs HubRun.cs HubPick.cs HubJewel.cs HubMods.cs Craft.cs HubCraft.cs HubStart.cs Update.cs HubUpdate.cs
           set REF=/lib:"%FW%\WPF" /r:System.Web.Extensions.dll /r:System.IO.Compression.dll /r:PresentationFramework.dll /r:PresentationCore.dll /r:WindowsBase.dll /r:System.Xaml.dll
-          for %%T in (Waystone Tablet Jewel Setup Update) do (
+          for %%T in (Waystone Tablet Jewel Craft Setup Update) do (
             %FW%\csc.exe /nologo /target:exe /main:AutoCraft.%%TTest /out:%%TTest.exe %REF% %SRC% Test%%T.cs || exit /b 1
             %%TTest.exe || exit /b 1
           )
@@ -76,6 +76,7 @@ jobs:
             waystone-mods.json
             tablet-mods.json
             gear-data.json
+            materials.json
             gear-library.json
             icons.json
             fonts
