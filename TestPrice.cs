@@ -96,14 +96,14 @@ namespace AutoCraft
             Check(Json(s).Contains("\"type\":\"and\",\"filters\":[{\"id\":\"fractured.stat_" + Cold) && Fits(s, Has("F" + Cold, 21)), "a single exact one is a plain filter, easy to change on the site");
 
             // added damage: same tier, other numbers
-            JewelMod f = mods.For("Two-hand sword").First(m => m.Text == "Adds # to # Fire Damage"), p = mods.For("Two-hand sword").First(m => m.Text == "Adds # to # Physical Damage"), l = mods.For("Two-hand sword").First(m => m.Text == "Adds # to # Lightning Damage"), c = mods.For("Two-hand sword").First(m => m.Text == "Adds # to # Cold Damage");
-            string idF = stats.Find(f.Text).Ids[0], idP = stats.Find(p.Text).Ids[0], idL = stats.Find(l.Text).Ids[0], idC = stats.Find(c.Text).Ids[0];
+            JewelMod hot = mods.For("Two-hand sword").First(m => m.Text == "Adds # to # Fire Damage"), phys = mods.For("Two-hand sword").First(m => m.Text == "Adds # to # Physical Damage"), bolt = mods.For("Two-hand sword").First(m => m.Text == "Adds # to # Lightning Damage"), ice = mods.For("Two-hand sword").First(m => m.Text == "Adds # to # Cold Damage");
+            string idF = stats.Find(hot.Text).Ids[0], idP = stats.Find(phys.Text).Ids[0], idL = stats.Find(bolt.Text).Ids[0], idC = stats.Find(ice.Text).Ids[0];
             s = Read("Two Hand Swords", "Greatsword", Block("Fractured Prefix", 1, "Adds 38(34-51) to 83(58-86) Physical Damage"), Block("Prefix", 5, "Adds 39(36-49) to 67(54-74) Fire Damage"));
             Check(s.Rows.All(r => r.Similar && r.ByTier && r.Family.Count == 4 && r.Any == "Any damage type") && s.Rows[0].Tier == 1 && s.Rows[1].Tier == 5, "added damage goes by tier: " + string.Join(", ", s.Rows[1].Family.Select(m => m.Text + " " + PriceSearch.FloorOf(m, 5)).ToArray()));
-            Check(PriceSearch.FloorOf(p, 1) == 46 && PriceSearch.FloorOf(f, 1) == 155, "T1 is 46 physical and 155 fire");
-            Check(Fits(s, Has("F" + idL, PriceSearch.FloorOf(l, 1), "E" + idC, PriceSearch.FloorOf(c, 5))) && !Fits(s, Has("F" + idL, PriceSearch.FloorOf(l, 2), "E" + idC, PriceSearch.FloorOf(c, 5))), "T1 fractured lightning and T5 cold fit, T2 fractured does not");
+            Check(PriceSearch.FloorOf(phys, 1) == 46 && PriceSearch.FloorOf(hot, 1) == 155, "T1 is 46 physical and 155 fire");
+            Check(Fits(s, Has("F" + idL, PriceSearch.FloorOf(bolt, 1), "E" + idC, PriceSearch.FloorOf(ice, 5))) && !Fits(s, Has("F" + idL, PriceSearch.FloorOf(bolt, 2), "E" + idC, PriceSearch.FloorOf(ice, 5))), "T1 fractured lightning and T5 cold fit, T2 fractured does not");
             s.Rows[0].OnlyFractured = false;
-            Check(Fits(s, Has("E" + idC, PriceSearch.FloorOf(c, 1), "E" + idP, PriceSearch.FloorOf(p, 5))) && !Fits(s, Has("E" + idC, 9999)) && !Fits(s, Has("E" + idC, PriceSearch.FloorOf(c, 5), "E" + idP, PriceSearch.FloorOf(p, 5))), "T1 and T5 of any two types, never one for two, never two T5");
+            Check(Fits(s, Has("E" + idC, PriceSearch.FloorOf(ice, 1), "E" + idP, PriceSearch.FloorOf(phys, 5))) && !Fits(s, Has("E" + idC, 9999)) && !Fits(s, Has("E" + idC, PriceSearch.FloorOf(ice, 5), "E" + idP, PriceSearch.FloorOf(phys, 5))), "T1 and T5 of any two types, never one for two, never two T5");
             s.Rows[1].Tier = 1;
             Check(((object[])((Dictionary<string, object>)ser.DeserializeObject(Json(s)))["stats"]).Length == 1, "two of the same tier are one group on the site");
 
