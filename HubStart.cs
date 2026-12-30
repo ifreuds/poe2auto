@@ -333,7 +333,7 @@ namespace AutoCraft
             press("Tablets"); if (mktKind != MarketList.Uniques && mktKind != MarketList.Tablets) throw new Exception("the wrong list opened");
             mktKind = "Uniques"; mktSub = ""; press("Chaos"); mktFind = "exalted"; take("98-market-search"); mktFind = "no such thing"; take("98-market-nothing"); mktFind = "";
             press("Pinned"); take("98-market-pinned");
-            Inside<PriceLine>(this).Last().Show(10); asIs("99-market-line");
+            Inside<PriceLine>(this).Last().Show(3); asIs("99-market-line");
             foreach (bool thin in new[] { false, true })
             {
                 var side = Ui.Box(MarketPins(thin), 12, null, 0); side.Width = thin ? 72 : 232; side.HorizontalAlignment = HorizontalAlignment.Left;

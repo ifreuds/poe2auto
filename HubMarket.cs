@@ -237,9 +237,9 @@ namespace AutoCraft
                     table.Content = Ui.Box(Ui.Text(listProblem.Length > 0 ? "The prices could not be loaded. " + listProblem : "Loading the prices.", 16, listProblem.Length > 0 ? Ui.Amber : Ui.Dim).Center());
                     return;
                 }
-                if (l.Get(mktAt) == null) mktAt = app.Pins.FirstOrDefault(p => l.Get(p) != null) ?? l.Items.OrderByDescending(i => i.Traded).First().Id;
                 int found;
                 List<Quote> rows = Shown(l, out found);
+                if (l.Get(mktAt) == null) mktAt = rows.Count > 0 ? rows[0].Item.Id : l.Items[0].Id;
                 table.Content = PriceTable(rows, found, narrow == true, fill);
                 detail.Content = PriceDetail(new Quote(l, l.Get(mktAt), Unit), l);
                 foot.Content = Ui.Hint("Exchange prices: public trade history of the game. Uniques and tablets: poe.ninja, asking prices.");
@@ -251,13 +251,17 @@ namespace AutoCraft
             var hint = Ui.Text("Search all prices", 16, Ui.Dim).At(16); hint.IsHitTestVisible = false;
             Action see = () => hint.Visibility = find.Text.Length == 0 ? Visibility.Visible : Visibility.Hidden;
             find.TextChanged += delegate { see(); }; see();
-            var search = new Grid { MaxWidth = 420, HorizontalAlignment = HorizontalAlignment.Stretch };
+            var search = new Grid();
             search.Children.Add(find); search.Children.Add(hint);
             clearFind = () => { if (find.Text.Length > 0) find.Text = ""; };
 
-            var head = new DockPanel();
-            DockPanel.SetDock(units, Dock.Right); DockPanel.SetDock(state, Dock.Right); DockPanel.SetDock(search, Dock.Left);
-            head.Children.Add(units); head.Children.Add(state.At(14, 0, 14)); head.Children.Add(search);
+            // the search box takes the free space, but not more than 420
+            var head = new Grid();
+            head.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1000, GridUnitType.Star), MaxWidth = 420 });
+            head.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+            for (int i = 0; i < 2; i++) head.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+            Grid.SetColumn(state, 2); Grid.SetColumn(units, 3);
+            head.Children.Add(search); head.Children.Add(state.At(14, 0, 14)); head.Children.Add(units);
             var parts = Ui.Columns(new double[] { 0, 16, 340 }, table, null, detail);
             Grid.SetRow(kinds, 1); Grid.SetRow(parts, 2); Grid.SetRow(foot, 3);
             g.Children.Add(head); g.Children.Add(kinds.At(0, 12, 0, 4)); g.Children.Add(parts); g.Children.Add(foot.At(4, 10));
@@ -284,7 +288,7 @@ namespace AutoCraft
             var all = Ui.Wrap();
             Action<Panel, string, FrameworkElement, bool, Action> add = (to, name, icon, on, pick) =>
             {
-                Button b = Ui.Raw(Ui.Row(icon.At(0, 0, 8), NoWrap(Ui.Text(name, 15, on ? Brushes.White : Ui.Ink))), () => { pick(); mktShow = 40; scrolled.Remove("market"); if (mktFind.Length > 0) clearFind(); else fill(); }, on ? Ui.Picked : Ui.Panel, on ? Ui.Picked : Ui.Raised, Ui.Hover, 12, 42, 10);
+                Button b = Ui.Raw(Ui.Row(icon.At(0, 0, 8), NoWrap(Ui.Text(name, 15, on ? Brushes.White : Ui.Ink))), () => { pick(); mktAt = ""; mktShow = 40; scrolled.Remove("market"); if (mktFind.Length > 0) clearFind(); else fill(); }, on ? Ui.Picked : Ui.Panel, on ? Ui.Picked : Ui.Raised, Ui.Hover, 12, 42, 10);
                 AutomationProperties.SetName(b, name + (on ? ", selected" : ""));
                 to.Children.Add(b.At(0, 0, 6, 6));
             };
@@ -322,7 +326,7 @@ namespace AutoCraft
                 bool on = mktSort == sort;
                 Button b = Ui.Raw(NoWrap(Ui.Text(name + (on ? mktUp ? " \u2191" : " \u2193" : ""), 14, on ? Ui.Ink : Ui.Dim)), () => { mktUp = on && !mktUp; mktSort = sort; scrolled.Remove("market"); fill(); }, Ui.None, Ui.Raised, Ui.Hover, 8, 34, 4);
                 AutomationProperties.SetName(b, "Sort by " + name.ToLowerInvariant());
-                if (right) { b.HorizontalAlignment = HorizontalAlignment.Right; b.Margin = new Thickness(0, 0, -6, 0); }
+                if (right) { b.HorizontalAlignment = HorizontalAlignment.Right; b.Margin = new Thickness(0, 0, -4, 0); }
                 return b;
             };
             bool ninja = mktKind == MarketList.Uniques || mktKind == MarketList.Tablets;
@@ -363,7 +367,10 @@ namespace AutoCraft
             }
             var all = new DockPanel();
             DockPanel.SetDock(top, Dock.Top);
-            all.Children.Add(top); all.Children.Add(Keep("market", p.At(0, 0, 8)));
+            ScrollViewer rolls = Keep("market", p.At(0, 0, 8));
+            // the titles stay above their columns, with and without a scroll bar
+            rolls.ScrollChanged += delegate { top.Margin = new Thickness(2, 0, 18 + Math.Max(0, rolls.ActualWidth - rolls.ViewportWidth), 6); };
+            all.Children.Add(top); all.Children.Add(rolls);
             return Ui.Box(all, 12);
         }
 
@@ -375,7 +382,7 @@ namespace AutoCraft
             var words = Ui.Col(name, Ui.Hint((i.Base.Length > 0 ? i.Base + ", " : "") + (i.Kind == MarketList.Uniques ? "unique" : i.Kind.ToLowerInvariant())));
             words.VerticalAlignment = VerticalAlignment.Center;
             var slot = new Border { Width = 60, Height = 60, CornerRadius = new CornerRadius(10), Background = Ui.Bg, BorderBrush = Ui.Picked, BorderThickness = new Thickness(1), Child = Icons.Art(i.Art, 46), VerticalAlignment = VerticalAlignment.Top };
-            var p = Ui.Col(Ui.Columns(new double[] { 74, 0 }, slot.TopLeft_(), words), Ui.Text(q.Price, 34, null, true).At(0, 12, 0, 0));
+            var p = Ui.Col(Ui.Columns(new double[] { 74, 0 }, slot.TopLeft_(), words), Ui.Text(q.Price, 30, null, true).At(0, 8, 0, 0));
             if (q.Moved.Length > 0) p.Children.Add(Ui.Row(ChangeText(q, 16), Ui.Text(" in 24 hours", 16, Ui.Dim)));
 
             string rest = "Last 7 days";
@@ -386,30 +393,30 @@ namespace AutoCraft
                 int hours = at < 0 ? 0 : (points - 1 - at) * q.Hours;
                 when.Text = at < 0 ? rest : hours == 0 ? "Now" : hours < 24 ? hours + " hours ago" : hours / 24 + (hours < 48 ? " day" : " days") + (hours % 24 > 0 ? " " + hours % 24 + " h" : "") + " ago";
                 then.Text = at < 0 || !q.Days[at].HasValue ? "" : MarketList.Number(q.Days[at].Value) + " " + MarketList.Short(q.Unit);
-            }) { Height = 116 };
+            }) { Height = 88 };
             AutomationProperties.SetName(line, "Price of the last 7 days");
-            p.Children.Add(Ui.Split(when, then).At(0, 14, 0, 6));
+            p.Children.Add(Ui.Split(when, then).At(0, 8, 0, 6));
             p.Children.Add(line);
             List<double> known = q.Days.Where(d => d.HasValue).Select(d => d.Value).ToList();
-            if (known.Count > 0) p.Children.Add(Ui.Split(Ui.Hint("Low " + MarketList.Number(known.Min())), Ui.Hint("High " + MarketList.Number(known.Max()))).At(0, 6, 0, 10));
+            if (known.Count > 0) p.Children.Add(Ui.Split(Ui.Hint("Low " + MarketList.Number(known.Min())), Ui.Hint("High " + MarketList.Number(known.Max()))).At(0, 4, 0, 6));
 
-            foreach (string u in MarketList.Units.Where(u => u != q.Unit)) p.Children.Add(Ui.Split(Ui.Text("In " + u, 16, Ui.Dim), Ui.Text(new Quote(l, i, u).Price, 16, null, true)).At(0, 3, 0, 3));
-            p.Children.Add(Ui.Split(Ui.Text(i.Exchange ? "Traded in 24 hours" : "On sale", 16, Ui.Dim), Ui.Text(i.Exchange ? MarketList.Volume(i) : i.Listed.ToString("#,0", CultureInfo.InvariantCulture), 16, null, true)).At(0, 3, 0, 3));
+            foreach (string u in MarketList.Units.Where(u => u != q.Unit)) p.Children.Add(Ui.Split(Ui.Text("In " + u, 16, Ui.Dim), Ui.Text(new Quote(l, i, u).Price, 16, null, true)).At(0, 2, 0, 2));
+            p.Children.Add(Ui.Split(Ui.Text(i.Exchange ? "Traded in 24 hours" : "On sale", 16, Ui.Dim), Ui.Text(i.Exchange ? MarketList.Volume(i) : i.Listed.ToString("#,0", CultureInfo.InvariantCulture), 16, null, true)).At(0, 2, 0, 2));
             if (i.Unsure) p.Children.Add(Ui.Text(i.Exchange ? "Few trades, so the price can be off." : "Few on sale, so the price can be off.", 14, Ui.Amber).At(0, 6));
 
-            Button pin = Ui.Raw(Ui.Row(StarIcon(pinned, 20).At(0, 0, 10), NoWrap(Ui.Text(pinned ? "Unpin" : "Pin to the menu", 16, Brushes.White, true))), () => Pin(i.Id), pinned ? Ui.Picked : Ui.Main, pinned ? Ui.Track : Ui.MainHover, Ui.MainDown, 12, 46, 16);
+            Button pin = Ui.Raw(Ui.Row(StarIcon(pinned, 20).At(0, 0, 10), NoWrap(Ui.Text(pinned ? "Unpin" : i.Kind == MarketList.Uniques ? "Pin" : "Pin to the menu", 16, Brushes.White, true))), () => Pin(i.Id), pinned ? Ui.Picked : Ui.Main, pinned ? Ui.Track : Ui.MainHover, Ui.MainDown, 12, 46, 16);
             pin.HorizontalAlignment = HorizontalAlignment.Stretch;
-            var foot = Ui.Col(pin);
+            FrameworkElement foot = pin;
             if (i.Kind == MarketList.Uniques)
             {
-                Button open = Ui.Second("Open on the trade site", () => { if (!demo) try { Process.Start(new ProcessStartInfo(TradeSite.Link(app.League.Length > 0 ? app.League : l.Name, TradeSite.Unique(i.Name, i.Base))) { UseShellExecute = true }); } catch { } });
-                open.HorizontalAlignment = HorizontalAlignment.Stretch;
-                foot.Children.Insert(0, open.At(0, 0, 0, 8));
+                Button open = Ui.Second("Trade site", () => { if (!demo) try { Process.Start(new ProcessStartInfo(TradeSite.Link(app.League.Length > 0 ? app.League : l.Name, TradeSite.Unique(i.Name, i.Base))) { UseShellExecute = true }); } catch { } });
+                open.HorizontalAlignment = HorizontalAlignment.Stretch; open.ToolTip = "Search for this unique in the browser"; open.Padding = new Thickness(6, 0, 6, 0);
+                foot = Ui.Columns(new double[] { 0, 8, 0 }, open, null, pin);
             }
             var all = new DockPanel();
             DockPanel.SetDock(foot, Dock.Bottom);
             all.Children.Add(foot.At(0, 12)); all.Children.Add(Ui.Scroll(p.At(0, 0, 4)));
-            return Ui.Box(all, 22);
+            return Ui.Box(all, 20);
         }
     }
 
