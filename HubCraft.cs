@@ -44,7 +44,7 @@ namespace AutoCraft
             TakePrices(false); // the league may have been changed
             if (craftAt != null && !crafts.Contains(craftAt)) craftAt = null;
             foreach (CraftRecord c in crafts.Where(c => c.RolledStart.Length > 0)) { JewelRecord r = rolled.FirstOrDefault(c.Of); if (r != null) c.Sync(r); }
-            return craftAt == null ? CraftList() : Ui.Columns(new double[] { 400, 20, 0 }, Keep("craft-" + craftAt.Start, CraftSide(craftAt)), null, Ui.Box(UsePanel(craftAt), 20)).At(24, 4, 24, 24);
+            return craftAt == null ? CraftList() : Ui.Columns(new double[] { 414, 16, 0 }, Keep("craft-" + craftAt.Start, CraftSide(craftAt)), null, Ui.Box(UsePanel(craftAt), 20)).At(24, 4, 24, 24);
         }
 
         string CraftArt(string name, string kind) { GearBase b = jewelMods.Base(name) ?? (jewelMods.Kind(kind) != null ? BaseNow(kind) : null); return b == null ? "" : b.Art; }
