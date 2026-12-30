@@ -463,7 +463,7 @@ namespace AutoCraft
             old.Filters.Add(new TabletFilter { Type = "Ritual", Target = "c", Need = 2, Price = 9, PriceFrom = TabletFilter.Sum, Wanted = { W(Omens, 0), W(Again, 0) } });
             old.Starts.Add(new TabletStart { Type = "Ritual", Coin = TabletConfig.Divine, Mods = { new StartMod { Mod = Again, Min = 2, Price = 10, PriceDate = "2026-12-30", League = "L" }, new StartMod { Mod = Tribute } } });
             old.Upgrade(mods); old.Upgrade(mods);
-            Check(old.Lists.Count == 2 && old.Lists.First(l => l.Type == "Abyss").Prices.Count == 3 && old.Lists.First(l => l.Type == "Ritual").Prices.Count == 1 && old.StoneLimit == 0, "old prices become lists, guessed ones don't, and only once");
+            Check(old.Lists.Count == 2 && old.Lists.First(l => l.Type == "Abyss").Prices.Count == 3 && old.Lists.First(l => l.Type == "Ritual").Prices.Count == 1 && old.StoneLimit == 3, "old prices become lists, guessed ones don't, and only once");
             Check(old.Lists.First(l => l.Type == "Ritual").Prices[0].Magic && old.Lists.First(l => l.Type == "Ritual").Prices[0].Coin == TabletConfig.Divine && old.Filters.Count == 3, "with their currency, and the old lists stay in the file");
             string text = ser.Serialize(old); TabletConfig back = ser.Deserialize<TabletConfig>(text); back.Upgrade(mods);
             Check(ser.Serialize(back) == text, "saving and loading changes nothing");

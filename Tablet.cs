@@ -262,7 +262,7 @@ namespace AutoCraft
             if (Version >= 3) return;
             bool veryOld = Version < 2; // before 1.5 prices were in Exalted Orbs
             Version = 3;
-            if (StoneLimit == 5) StoneLimit = 0;
+            StoneLimit = 3; // the first run in this version is a small one, the player changes it to the whole tab
             foreach (string type in TabletMods.Types)
             {
                 var l = new TabletList { Type = type, Name = type };
