@@ -165,6 +165,15 @@ Fractured Item
             Check(s.Mods[0].Range == "34 to 51, 58 to 86" && s.Mods[1].Range == "135 to 154" && s.Mods[1].Name == "Cruel" && s.Mods[5].Range == "", "the ranges of its modifiers: " + s.Mods[0].Range);
             var e0 = lib.Find(s.Kind, s.Mods[5]);
             Check(s.Mods[5].Mod == null && e0 != null && e0.Groups.Count > 0, "the essence modifier is no normal one, the library knows it" + (e0 == null ? "" : ": " + e0.Name + ", " + string.Join(",", e0.Groups.ToArray())));
+            // "+(20-29) to maximum Life" in the library is "+25 to maximum Life" on the item
+            int found = 0, tried = 0;
+            foreach (string kind in mods.Kinds.Select(k => k.Id))
+                foreach (LibraryMod e in lib.For(kind).Where(x => x.Affix.Length > 0))
+                {
+                    tried++;
+                    if (lib.Find(kind, new JewelRoll { IsPrefix = e.Affix == "prefix", Text = Regex.Replace(e.Text, "\\((-?[\\d.]+)-([\\d.]+)\\)", "$2") }) != null) found++;
+                }
+            Check(found == tried, "every essence, alloy and desecrated modifier is found again with a rolled number: " + found + " of " + tried);
             var worn = new Game { Kind = "Ring" }; worn.Mods.Add(new Rolled { Mod = M("Ring", Cold), Tier = 4 });
             Check(JewelItem.Parse(Regex.Replace(worn.Text(), "Suffix Modifier \"[^\"]+\" \\(Tier: 4\\)", "Crafted Suffix Modifier \"of the Essence\" (Tier: 1)"), mods).Mods[0].Tier == 4, "a crafted modifier gets the tier of its value, not the printed one");
 

@@ -56,7 +56,7 @@ namespace AutoCraft
         // The modifier of another way that an item has: an essence, a desecrated one, ...
         public LibraryMod Find(string kind, JewelRoll r)
         {
-            Func<string, string> key = s => string.Join("/", s.Split(new[] { " / " }, StringSplitOptions.None).Select(l => CraftParser.Normalize(l)).OrderBy(l => l, StringComparer.Ordinal).ToArray());
+            Func<string, string> key = s => string.Join("/", s.Split(new[] { " / " }, StringSplitOptions.None).Select(l => CraftParser.Normalize(Regex.Replace(l, "\\((-?[\\d.]+)-[\\d.]+\\)", "$1"))).OrderBy(l => l, StringComparer.Ordinal).ToArray());
             string mine = key(r.Text);
             return For(kind).FirstOrDefault(e => e.Affix == (r.IsPrefix ? "prefix" : "suffix") && key(e.Text) == mine);
         }
