@@ -320,7 +320,7 @@ namespace AutoCraft
 
         FrameworkElement PriceTable(List<Quote> rows, int found, bool narrow, Action fill)
         {
-            double[] cols = narrow ? new double[] { 44, 0, 100, 84 } : new double[] { 44, 0, 110, 90, 128, 112 };
+            double[] cols = narrow ? new double[] { 44, 0, 100, 84 } : new double[] { 44, 0, 102, 84, 118, 100 };
             Func<string, string, bool, FrameworkElement> title = (name, sort, right) =>
             {
                 bool on = mktSort == sort;
@@ -329,7 +329,7 @@ namespace AutoCraft
                 if (right) { b.HorizontalAlignment = HorizontalAlignment.Right; b.Margin = new Thickness(0, 0, -4, 0); }
                 return b;
             };
-            bool ninja = mktKind == MarketList.Uniques || mktKind == MarketList.Tablets;
+            bool ninja = mktFind.Length == 0 && (mktKind == MarketList.Uniques || mktKind == MarketList.Tablets);
             var heads = new List<UIElement> { Ui.Hint("Pin").At(8), title("Item", "name", false), title("Price", "price", true), title("24 hours", "change", true) };
             if (!narrow) { TextBlock t = Ui.Hint("7 days"); t.HorizontalAlignment = HorizontalAlignment.Right; heads.Add(t); heads.Add(title(ninja ? "On sale" : "Traded", "traded", true)); }
             FrameworkElement top = Ui.Columns(cols, heads.ToArray()).At(4, 0, 18, 6);
@@ -344,11 +344,11 @@ namespace AutoCraft
                 var star = Ui.Raw(StarIcon(pinned, 20), () => Pin(i.Id), Ui.None, Ui.Hover, Ui.Picked, 10, 40, 0);
                 star.Width = 40;
                 AutomationProperties.SetName(star, (pinned ? "Unpin " : "Pin ") + FullName(i));
-                TextBlock name = NoWrap(Ui.Text(i.Name)); name.TextTrimming = TextTrimming.CharacterEllipsis;
+                TextBlock name = NoWrap(Ui.Text(i.Name)); name.TextTrimming = TextTrimming.CharacterEllipsis; name.ToolTip = i.Name;
                 UIElement words = name;
                 if (i.Base.Length > 0) { TextBlock b = NoWrap(Ui.Text(i.Base, 13, Ui.Dim)); b.TextTrimming = TextTrimming.CharacterEllipsis; StackPanel two = Ui.Col(name, b); two.VerticalAlignment = VerticalAlignment.Center; words = two; }
                 var cells = new List<UIElement> { null, Ui.Columns(new double[] { 46, 0 }, Icons.Art(i.Art, 32).At(-8), words), right_(Ui.Text(q.Price, 16, null, true)), right_(ChangeText(q, 15)) };
-                if (!narrow) { cells.Add(new PriceLine(q.Days) { Width = 108, Height = 32, HorizontalAlignment = HorizontalAlignment.Right }); cells.Add(right_(Ui.Text(MarketList.Volume(i), 14, i.Unsure ? Ui.Amber : Ui.Dim))); }
+                if (!narrow) { cells.Add(new PriceLine(q.Days) { Width = 98, Height = 32, HorizontalAlignment = HorizontalAlignment.Right }); cells.Add(right_(Ui.Text(MarketList.Volume(i), 14, i.Unsure ? Ui.Amber : Ui.Dim))); }
                 Button row = Ui.ListRow(Ui.Columns(cols, cells.ToArray()), i.Id == mktAt, () => { mktAt = i.Id; fill(); }, 48);
                 row.Padding = new Thickness(2, 0, 10, 0);
                 AutomationProperties.SetName(row, FullName(i) + ", " + q.Price);
