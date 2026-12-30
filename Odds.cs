@@ -56,7 +56,7 @@ namespace AutoCraft
         // The modifier of another way that an item has: an essence, a desecrated one, ...
         public LibraryMod Find(string kind, JewelRoll r)
         {
-            Func<string, string> key = s => string.Join("/", s.Split(new[] { " / " }, StringSplitOptions.None).Select(l => CraftParser.Normalize(l)).OrderBy(l => l, StringComparer.Ordinal).ToArray());
+            Func<string, string> key = s => string.Join("/", s.Split(new[] { " / " }, StringSplitOptions.None).Select(l => CraftParser.Normalize(Regex.Replace(l, "\\((-?[\\d.]+)-[\\d.]+\\)", "$1"))).OrderBy(l => l, StringComparer.Ordinal).ToArray());
             string mine = key(r.Text);
             return For(kind).FirstOrDefault(e => e.Affix == (r.IsPrefix ? "prefix" : "suffix") && key(e.Text) == mine);
         }
@@ -83,6 +83,12 @@ namespace AutoCraft
         public double[] Each = new double[0];     // the same for every wanted modifier, 0 = can't come, below zero = no weight
         public int Unknown, Tiers;                // tiers that can come on the sides that matter, and how many have no weight
         public bool Estimated;                    // the numbers are mostly from similar item types
+
+        // All weights of one side, or of both together.
+        public double Sum(bool prefix) { return Lines.Where(l => l.Mod.IsPrefix() == prefix).Sum(l => l.All); }
+        public double Sum() { return Lines.Sum(l => l.All); }
+        public bool Rounded(bool prefix) { return Lines.Any(l => l.Mod.IsPrefix() == prefix && (l.Missing || l.Borrowed)); } // the sum is not exact
+        public Line Of(JewelMod m) { return Lines.FirstOrDefault(l => l.Mod == m); }
 
         public bool Known { get { return Chance > 0; } }
         public double Rolls { get { return Chance > 0 ? 1 / Chance : 0; } }

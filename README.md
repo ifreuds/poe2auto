@@ -141,6 +141,10 @@ Rolls one item with Chaos Orbs and stops the moment a modifier you want lands. A
 5. The top of the page shows the **expected cost** of a hit, in orbs and in Divine Orbs. Every modifier shows its own odds.
 6. Choose the orb and how many it may use, then press **F8**.
 
+**Prices** are all shown in one unit. The two coins at the top right switch between divine and chaos.
+
+**Weights** are shown for every modifier and every tier: the weight itself, the total on that side, and the chance among prefixes or suffixes only and among all modifiers. `~` marks an estimate from a similar item type. Click a modifier, or the arrow next to it when you pick one, to see its tiers.
+
 **The odds** come from community weights on poe2db, because the game does not publish any. For swords, axes, claws, flails, shields, traps and Str/Dex/Int armour nobody has, so the app takes them from similar items and says that it is an estimate. A modifier without any weight shows "not available". The calculation follows the rules of a Chaos Orb: it takes away one random modifier that is not fractured, then adds one that fits the free side, the item level and the groups already on the item. Greater and Perfect orbs leave out tiers below modifier level 35 and 50, but never the best tier an item can have.
 
 **Modifiers** is the library: the normal modifiers of the type with all tiers, item levels and weights, and what comes from essences, alloys, bones (desecrated), bloodmarks, runes, corruption and more. Only the normal ones can be picked for rolling.
@@ -161,10 +165,13 @@ Settings are in `jewel.json`, the log in `jewel-log.json`. Both stay on this PC.
 
 Gear rolling > Crafting log keeps what happens to an item after rolling. Start a new item, or press "Keep crafting, log the steps" on a rolled one, which brings its base cost and orbs along.
 
-- Click the materials you use, then "Log this step". Omens that fit the orb are offered, and the last combinations can be logged again with one click.
-- F7 copies the item under the mouse in the game, once per press. With picked materials it logs the step too. The step then shows which modifiers came and went. This is optional.
-- Prices come from the in-game currency exchange when a step is logged, and can be typed over. "Other cost" is for everything else.
-- "Spent so far" is the item, the rolling and all steps together. Set the price and the status (for sale, sold, kept, failed) to see the profit.
+- **F7 is the main way.** Use a currency in the game, hover the item and press F7. The app copies the item once per press, compares it with the step before and shows what came, went or changed. Each step keeps its own copy of the item; click a step to see it.
+- The app then lists only what can make that change. A magic item that goes from one to two modifiers gets the augmentation orbs, never a Regal Orb. If only one material fits, it is filled in. You can also choose later.
+- A step can hold many orbs, for example 150 Chaos Orbs. Omens that fit the change are one click away.
+- Everything also works by hand: the last combinations with one click, or "All materials" with a search. "Other cost" is for everything else.
+- Prices come from the in-game currency exchange when a step is logged, and can be typed over. The bar at the bottom adds up the item, the rolling and all steps. Set the price and the status (for sale, sold, kept, failed) to see the profit.
+
+The rules for what fits are in `Fit.cs`. The ? next to a page's title opens a short guide.
 
 The log is in `craft-log.json`, the last known prices in `prices.json`, both only on this PC. The list of materials, `materials.json`, comes from the game data; make it again with `tools/make-materials.py`.
 

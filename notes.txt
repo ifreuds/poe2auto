@@ -1,2 +1,9 @@
-Gear rolling: after reading an item, the app shows it like the game does, with its stats, implicits and every modifier with tier and range.
-"Read the item in the game" is now "Auto detect", with a picture of where the item goes.
+Crafting log: press F7 on the item after each currency. The app keeps the item of every step and shows what came, went or changed.
+It then lists only the currencies that can make that change, with the omens that fit. Choose now, later, or not at all.
+One step can hold many orbs, for example 150 Chaos Orbs. The item is now in the middle, cost and profit are a small bar below.
+Short guides for every page. They open the first time, and with the ? next to the title.
+Prices: two coins at the top right of Gear rolling switch every price between divine and chaos. Exalted is gone.
+Modifiers: weights are shown for every modifier and tier, with the total, the chance among prefixes or suffixes, and the chance among all.
+Modifiers: an icon for every modifier and every way to get one.
+Roll: a bigger item window with icons and more colour.
+Fix: essences, alloys and desecrated modifiers on your item now count correctly in the odds.

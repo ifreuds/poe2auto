@@ -53,6 +53,8 @@ namespace AutoCraft
 
         public static T At<T>(this T e, double left = 0, double top = 0, double right = 0, double bottom = 0) where T : FrameworkElement { e.Margin = new Thickness(left, top, right, bottom); return e; }
 
+        public static T Top<T>(this T e) where T : FrameworkElement { e.VerticalAlignment = VerticalAlignment.Top; return e; }
+
         public static T Center<T>(this T e) where T : FrameworkElement
         {
             e.HorizontalAlignment = HorizontalAlignment.Center;
@@ -75,8 +77,7 @@ namespace AutoCraft
         public static DockPanel Split(UIElement left, UIElement right)
         {
             var d = new DockPanel();
-            DockPanel.SetDock(right, Dock.Right);
-            d.Children.Add(right);
+            if (right != null) { DockPanel.SetDock(right, Dock.Right); d.Children.Add(right); }
             d.Children.Add(left);
             return d;
         }

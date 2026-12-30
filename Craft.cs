@@ -83,14 +83,17 @@ namespace AutoCraft
 
         public double Of(string id) { Price p; return Prices.TryGetValue(id ?? "", out p) ? p.Div : 0; } // 0 = unknown
 
-        // "12.4 div", or "35 ex" when it is less than a tenth of a Divine Orb
-        public string Say(double div)
+        // How many Chaos Orbs one Divine Orb is worth when prices are shown in chaos, or 0 to show them in divine. Set by the hub.
+        public static Func<double> ChaosNow = () => 0;
+
+        public string Say(double div) { return Text(div, ChaosNow()); }
+
+        // "12.4 div" or "206 chaos"
+        public static string Text(double div, double chaos, bool sign = false)
         {
-            Func<double, string> n = v => v.ToString(v >= 100 ? "0" : v >= 10 ? "0.#" : "0.##", CultureInfo.InvariantCulture);
-            if (div <= 0) return "0 div";
-            if (div >= 0.1 || Exalted <= 0) return (div < 0.005 ? "<0.01" : n(div)) + " div";
-            double ex = div * Exalted;
-            return (ex < 0.05 ? "<0.1" : ex.ToString(ex >= 10 ? "0" : "0.#", CultureInfo.InvariantCulture)) + " ex";
+            double v = chaos > 0 ? div * chaos : div, size = Math.Abs(v), least = chaos > 0 ? 0.01 : 0.001;
+            string n = size == 0 ? "0" : size < least ? "<" + least.ToString(CultureInfo.InvariantCulture) : size.ToString(size >= 100 ? "0" : size >= 10 ? "0.#" : size >= 0.1 ? "0.##" : "0.###", CultureInfo.InvariantCulture);
+            return (size < least ? "" : v < 0 ? "-" : sign ? "+" : "") + n + (chaos > 0 ? " chaos" : " div");
         }
     }
 
@@ -173,10 +176,11 @@ namespace AutoCraft
         public int Count { get; set; }
         public double Each { get; set; }   // Divine Orbs at that time, 0 = unknown
         public bool Typed { get; set; }    // the price was typed by hand
+        public bool Free { get; set; }     // costs nothing, for example a reveal
 
         public CraftUse() { Id = ""; Name = ""; Count = 1; }
         public double Total() { return Count * Each; }
-        public CraftUse Copy() { return new CraftUse { Id = Id, Name = Name, Count = Count, Each = Each, Typed = Typed }; }
+        public CraftUse Copy() { return new CraftUse { Id = Id, Name = Name, Count = Count, Each = Each, Typed = Typed, Free = Free }; }
     }
 
     public class CraftStep
@@ -184,6 +188,7 @@ namespace AutoCraft
         public string Time { get; set; }
         public List<CraftUse> Uses { get; set; }
         public CraftShot After { get; set; }   // null = no snapshot
+        public bool Auto { get; set; }         // the app filled in the only material that fits
 
         public CraftStep() { Time = ""; Uses = new List<CraftUse>(); }
         public double Cost() { return Uses.Sum(u => u.Total()); }
@@ -214,7 +219,7 @@ namespace AutoCraft
         public double Spent() { return Cost + RollCost + Steps.Sum(s => s.Cost()); }
         public double Profit() { return Status == Failed ? -Spent() : Worth - Spent(); }
         public bool Done() { return Status == Failed || Status == Sold && Worth > 0; } // counts for the profit
-        public int NoPrice() { return Steps.Sum(s => s.Uses.Count(u => u.Each <= 0)); }
+        public int NoPrice() { return Steps.Sum(s => s.Uses.Count(u => u.Each <= 0 && !u.Free)); }
         public DateTime Time() { DateTime t; return DateTime.TryParse(Start, CultureInfo.InvariantCulture, DateTimeStyles.None, out t) ? t : DateTime.MinValue; }
 
         public CraftShot Before(CraftStep s)
@@ -224,6 +229,9 @@ namespace AutoCraft
         }
 
         public CraftShot Now() { return Before(null); }
+
+        // What the rolling log brought counts as step 1.
+        public int Number(CraftStep s) { return Steps.IndexOf(s) + (RollCount > 0 ? 2 : 1); }
 
         // "2 Orbs of Annulment"-style plurals are too irregular in this game, so the number stands in front with an x.
         public static string Say(IEnumerable<CraftUse> uses) { return string.Join(" + ", uses.Select(u => (u.Count > 1 ? u.Count + " x " : "") + (u.Name.Length > 0 ? u.Name : "Other cost")).ToArray()); }
