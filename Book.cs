@@ -105,10 +105,15 @@ namespace AutoCraft
 
         // ---------- pictures ----------
 
-        // Common bases that everybody knows at a glance. Other types show their best normal base.
+        // Common bases that everybody knows at a glance. Other types show their best normal one.
         static readonly Dictionary<string, string> Faces = new Dictionary<string, string>
         {
             { "Ring", "Gold Ring" }, { "Amulet", "Gold Amulet" }, { "Belt", "Ornate Belt" }, { "Quiver", "Broadhead Quiver" }, { "Focus", "Crystal Focus" }, { "Claw", "Plated Claw" }, { "Talisman", "Primal Talisman" }, { "Trap", "Clamping Trap" },
+            { "Helmet Str", "Goliath Greathelm" }, { "Helmet Dex", "Hunter Hood" }, { "Helmet Int", "Twilight Tiara" }, { "Helmet Str Dex", "Gallant Helm" }, { "Helmet Str Int", "Archon Crown" }, { "Helmet Dex Int", "Death Mask" }, { "Helmet Str Dex Int", "Grand Visage" },
+            { "Body armour Str", "Glorious Plate" }, { "Body armour Dex", "Serpentscale Coat" }, { "Body armour Int", "Havoc Raiment" }, { "Body armour Str Dex", "Rogue Armour" }, { "Body armour Str Int", "Pelt Mantle" }, { "Body armour Dex Int", "Waxed Jacket" }, { "Body armour Str Dex Int", "Sacrificial Regalia" }, { "Body armour Grasping", "Grasping Mail" },
+            { "Gloves Str", "Destroyer Mitts" }, { "Gloves Dex", "Spined Bracers" }, { "Gloves Int", "Intricate Gloves" }, { "Gloves Str Dex", "Ringmail Gauntlets" }, { "Gloves Str Int", "Rope Cuffs" }, { "Gloves Dex Int", "Fists of Stone" }, { "Gloves Str Dex Int", "Grand Manchettes" },
+            { "Boots Str", "Totemic Greaves" }, { "Boots Dex", "Featherweight Boots" }, { "Boots Int", "Feathered Sandals" }, { "Boots Str Dex", "Mail Sabatons" }, { "Boots Str Int", "Padded Leggings" }, { "Boots Dex Int", "Frayed Shoes" }, { "Boots Str Dex Int", "Grand Cuisses" },
+            { "Tower shield", "Blacksteel Tower Shield" }, { "Targe", "Grand Targe" }, { "Crest shield", "Deified Crest Shield" }, { "Buckler", "Ringed Buckler" },
             { "One-hand mace", "Morning Star" }, { "One-hand sword", "Cutlass" }, { "One-hand axe", "Battle Axe" }, { "Spear", "Striking Spear" }, { "Dagger", "Parrying Dagger" }, { "Flail", "Great Flail" }, { "Sceptre", "Clasped Sceptre" }, { "Wand Any", "Dueling Wand" },
             { "Two-hand mace", "Giant Maul" }, { "Two-hand sword", "Ritual Sword" }, { "Two-hand axe", "Monument Greataxe" }, { "Quarterstaff", "Anima Quarterstaff" }, { "Bow", "Recurve Bow" }, { "Crossbow Normal", "Sturdy Crossbow" }, { "Staff Any", "Perching Staff" }
         };
