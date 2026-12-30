@@ -145,7 +145,7 @@ namespace AutoCraft
             picking = "league"; take("22-tablets-league");
             picking = "must"; take("23-tablets-modifiers"); picking = null;
             Toast("Filter deleted: Delirium rest", "Undo", () => { }); take("24-toast"); toast.Child = null;
-            view = "craft"; take("25-tablets-craft"); running = true; now = Step.Of("Regal Orb: 12 of 38", false); take("25-tablets-running"); running = false;
+            view = "craft"; take("25-tablets-craft"); running = true; now = Step.Of("Regal Orb: 12 of 38", true); take("25-tablets-running"); running = false;
             view = "setup"; setupAt = "options"; take("26-tablets-options");
             // renaming keeps the position of the tab
             kind = "way"; view = "sort"; picked = 0;
