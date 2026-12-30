@@ -117,12 +117,12 @@ namespace AutoCraft
                 if (!double.TryParse(v.Trim().Replace(',', '.'), NumberStyles.AllowDecimalPoint, CultureInfo.InvariantCulture, out n)) n = 0;
                 now.Price = n; now.PriceDate = n > 0 ? DateTime.Now.ToString("yyyy-MM-dd") : ""; now.League = n > 0 ? tab.League : "";
                 see(); count();
-            });
+            }, fill: Ui.Bg);
             System.Windows.Automation.AutomationProperties.SetName(price, "Price of a magic tablet with " + m.Text);
             age.VerticalAlignment = VerticalAlignment.Center;
             Button look = Ui.Ghost("Look up", () => CheckPrice(new TabletFilter { Type = s.Type, Wanted = { new WantedMod { Mod = now.Mod, Min = now.Min } } }, true));
             look.ToolTip = "Opens the trade site: magic " + s.Type + " tablets with this suffix";
-            var g = Ui.Columns(new double[] { 0, 10, 210, 14, 80, 10, 76, 86 }, name, null, roll, null, price, null, age, look);
+            var g = Ui.Columns(new double[] { 0, 10, 210, 14, 80, 10, 72, 100 }, name, null, roll, null, price, null, age, look);
             return new Border { Background = Ui.Raised, CornerRadius = new CornerRadius(14), Child = g, Padding = new Thickness(0, 3, 6, 3) };
         }
 

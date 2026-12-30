@@ -57,7 +57,7 @@ namespace AutoCraft
 
     public partial class Hub : Window
     {
-        public const string Version = "1.9"; // raise with every build that is handed out
+        public const string Version = "1.10"; // raise with every build that is handed out
 
         string page = "home", kind = "way", view = "craft"; // page: home / craft / jewel / settings
         int mode;          // 0 craft and sort, 1 craft only, 2 sort only
@@ -776,7 +776,7 @@ namespace AutoCraft
 
         FrameworkElement GoalEditor(TabletGoal g)
         {
-            var p = Ui.Col(Ui.Text(g.Type + " tablets", 24, null, true).At(0, 0, 0, 18),
+            var p = Ui.Col(Ui.Split(Ui.Text(g.Type + " tablets", 24, null, true), StartButton()).At(0, -6, 0, 12),
                 Ui.Row(Ui.Seg(g.Mode, v => { g.Mode = v; Changed(); }, TabletGoal.Check, "Keep the good ones", TabletGoal.Alchemy, "Alchemy on every one", TabletGoal.Off, "Don't craft")).At(0, 0, 0, 24));
             if (g.Mode == TabletGoal.Off) { p.Children.Add(Ui.Text(g.Type + " tablets get no currency. Finished ones are still sorted.", 16, Ui.Dim)); return p; }
             Action<string, string, string> step = (icon, title, text) => p.Children.Add(Ui.Columns(new double[] { 52, 0 }, TopLeft(Icons.Get(icon, 34)), Ui.Col(Ui.Text(title, 16, null, true), Ui.Hint(text).At(0, 4))).At(0, 0, 0, 18));
@@ -787,7 +787,6 @@ namespace AutoCraft
                 p.Children.Add(Ui.Text("Good modifiers", 18, null, true).At(0, 0, 0, 4));
                 p.Children.Add(Ui.Hint((g.Pair ? "A magic tablet with a good prefix and a good suffix is kept." : "A magic tablet with one of these is kept.") + " All others are rerolled.").At(0, 0, 0, 12));
                 p.Children.Add(Halves(ModSide(g.Good, true, "good"), ModSide(g.Good, false, "good")).At(0, 0, 0, 14));
-                p.Children.Add(StartButton().At(-2, 0, 0, 10));
                 if (g.Good.Count == 0) return p;
                 if (pre && suf || g.Pair)
                     p.Children.Add(Ui.Field("Good with", Ui.Col(Ui.Row(Ui.Seg(g.Pair, v => { g.Pair = v; Changed(); }, false, "One of them", true, "A prefix and a suffix")),

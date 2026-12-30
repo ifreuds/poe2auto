@@ -30,6 +30,7 @@ namespace AutoCraft
                 new Slide("way-sort.jpg", "Say where each waystone goes", "The first rule that fits wins. Drag the rules to change their order."),
                 new Slide("way-run.jpg", "Start with F8, stop with F9", "The app crafts and sorts the whole tab. F9 stops it at once.") } },
             { "tab", new[] {
+                new Slide("tab-start.jpg", "New here? Use the quick setup", "Tick what is worth something and type the price of a magic tablet. The app fills in the other two pages for you."),
                 new Slide("tab-goals.jpg", "Pick the modifiers you like", "The app keeps crafting a tablet only while it can still become good."),
                 new Slide("tab-sort.jpg", "Sort by what a tablet is worth", "Each filter sends its tablets to one tab. You can look up a price and save it with the filter."),
                 new Slide("tab-run.jpg", "Start with F8, stop with F9", "Put the tablets in their tab, open the stash and press F8.") } },
