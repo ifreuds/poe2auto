@@ -177,7 +177,7 @@ namespace AutoCraft
         {
             var m = new JewelMods(DemoGear());
             var all = new JavaScriptSerializer { MaxJsonLength = int.MaxValue }.Deserialize<List<Material>>(File.ReadAllText(Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "materials.json")));
-            return all.Where(x => x.Group == "Orbs" || x.Group == "Omens" || x.Name.Contains("Collarbone") || x.Name.Contains("the Abyss")).Select(x => x.Art).Concat(m.Kinds.Select(k => m.Bases(k.Id)[0]).Concat(m.Bases("Gloves Str Dex")).Concat(m.Bases("Bow")).Concat(new[] { "Heavy Belt", "Prismatic Ring", "Stellar Amulet", "Solar Amulet" }.Select(n => m.Base(n))).Select(b => b.Art)).ToList();
+            return all.Where(x => x.Group == "Orbs" || x.Group == "Omens" || x.Name.Contains("Collarbone") || x.Name.Contains("the Abyss")).Select(x => x.Art).Concat(m.Kinds.Select(k => m.Bases(k.Id)[0]).Concat(m.Bases("Gloves Str Dex")).Concat(m.Bases("Bow")).Concat(new[] { "Greatsword", "Heavy Belt", "Prismatic Ring", "Stellar Amulet", "Solar Amulet" }.Select(n => m.Base(n))).Select(b => b.Art)).ToList();
         }
 
         void DemoJewel(Action<string> take, Action<string> shotAsIs)
@@ -186,14 +186,14 @@ namespace AutoCraft
             app.League = "Conquerors of Wraeclast";
             jewel = new JewelConfig { Kind = "Ring", League = app.League, RateTime = "29 Dec 18:14" };
             jewel.PerDivine[ChaosOrbs.Normal] = 16.6; jewel.PerDivine[ChaosOrbs.Greater] = 5.54; jewel.PerDivine[ChaosOrbs.Perfect] = 0.24;
-            OpenJewel(); take("30-jewel-empty");
+            OpenJewel(); take("30-gear-start"); jewelPick = null; take("30-jewel-empty");
             JewelFix(JewelMissing()[0]); take("31-jewel-modifiers");
             Func<string, string, JewelMod> mod = (kind, text) => jewelMods.For(kind).First(m => m.Text == text);
-            Action<string, string, int, double> want = (kind, text, tier, worth) => { jewel.Kind = kind; jewel.Now().Add(new JewelWanted { Mod = mod(kind, text).Id(), MaxTier = tier, Worth = worth }); };
-            want("Ring", "#% increased Rarity of Items found", 1, 0);
-            want("Amulet", "+# to Level of all Projectile Skills", 1, 12.5); want("Amulet", "#% increased Critical Damage Bonus", 2, 3); want("Amulet", "+# to maximum Life", 0, 0);
-            want("Amulet", "+# to Spirit", 1, 4);
-            jewel.Cost["Amulet"] = 0.5;
+            Action<string, string, int> want = (kind, text, tier) => { jewel.Kind = kind; jewel.Now().Add(new JewelWanted { Mod = mod(kind, text).Id(), MaxTier = tier }); };
+            want("Ring", "#% increased Rarity of Items found", 1);
+            want("Amulet", "+# to Level of all Projectile Skills", 1); want("Amulet", "#% increased Critical Damage Bonus", 2); want("Amulet", "+# to maximum Life", 0);
+            want("Amulet", "+# to Spirit", 1);
+            jewel.Levels["Amulet"] = 82;
             jewelPick = null; jewel.Bases["Amulet"] = "Solar Amulet"; take("32-jewel-roll");
             tiersOpen.Add("suffix: #% increased Critical Damage Bonus"); take("32-jewel-tiers"); tiersOpen.Clear();
             jewelPick = "gear"; Render();
@@ -202,12 +202,25 @@ namespace AutoCraft
             shotAsIs("50-gear-amulet");
             UseKind("Gloves Str Dex"); jewel.Bases["Gloves Str Dex"] = "Ringmail Gauntlets"; take("51-gear-gloves");
             jewelPick = "mods"; take("52-gear-gloves-modifiers");
-            want("Gloves Str Dex", "#% increased Attack Speed", 2, 5); want("Gloves Str Dex", "+# to maximum Life", 0, 0);
+            want("Gloves Str Dex", "#% increased Attack Speed", 2); want("Gloves Str Dex", "+# to maximum Life", 0);
             jewelPick = null; take("53-gear-gloves-roll");
             jewelPick = "gear"; UseKind("Body armour Str Dex Int"); take("54-gear-body");
             UseKind("Bow"); take("55-gear-bow"); find = "chain"; take("56-gear-search"); find = "";
             UseKind("Staff Fire"); jewelPick = null; take("57-gear-staff");
-            jewel.Kind = "Amulet";
+            // an item from the game, one modifier of it fractured
+            const string sword = "Item Class: Two Hand Swords\r\nRarity: Rare\r\nRapture Razor\r\nGreatsword\r\n--------\r\nItem Level: 70\r\n--------\r\n{ Fractured Prefix Modifier \"Flaring\" (Tier: 1) }\r\nAdds 38(34-51) to 83(58-86) Physical Damage\r\n{ Prefix Modifier \"Cruel\" (Tier: 3) }\r\n146(135-154)% increased Physical Damage\r\n{ Desecrated Prefix Modifier \"Scorching\" (Tier: 5) }\r\nAdds 39(36-49) to 67(54-74) Fire Damage\r\n{ Suffix Modifier \"of Devouring\" (Tier: 2) }\r\nGain 28(28-35) Mana per enemy killed\r\n{ Crafted Suffix Modifier \"of the Essence\" (Tier: 1) }\r\n+3 to Level of all Attack Skills\r\n";
+            jewelView = "roll";
+            if (!UseItem(JewelItem.Parse(sword, jewelMods)) || jewel.Kind != "Two-hand sword" || jewel.Level() != 70 || BaseNow(jewel.Kind).Name != "Greatsword") throw new Exception("the item that was read is not on the page");
+            want("Two-hand sword", "#% increased Attack Speed", 2); want("Two-hand sword", "Adds # to # Physical Damage", 1); want("Two-hand sword", "#% increased Physical Damage", 2);
+            take("60-sword-roll");
+            tiersOpen.Add("suffix: #% increased Attack Speed"); take("60-sword-tiers"); tiersOpen.Clear();
+            jewelPick = "mods"; take("61-sword-picker"); jewelPick = null;
+            jewelView = "mods"; modsOpen.Add("prefix: #% increased Physical Damage"); take("62-library");
+            for (int i = 0; i < library.Sections.Count; i++) if (library.For(jewel.Kind).Any(e => e.Section == i)) { modSection = i; take("63-library-" + i); }
+            modSection = -1; find = "attack speed"; take("64-library-search"); find = "";
+            UseKind("Wand Fire"); jewel.Now().Add(new JewelWanted { Mod = jewelMods.For("Wand Fire").First(m => library.Weight("Wand Fire", m, 1) == 0).Id() }); modSection = 0; take("65-library-wand"); modSection = -1;
+            jewelView = "roll"; take("66-no-weight");
+            jewel.Kind = "Amulet"; seen = null;
             JewelPicking(); find = "skills"; take("32-jewel-search"); find = "";
             // a private league is not in the feed: the old rate stays and says where it is from
             var feed = new List<Market.Rates> { new Market.Rates { League = "Standard" }, new Market.Rates { League = app.League } };
@@ -229,16 +242,17 @@ namespace AutoCraft
             Func<string, string, string, int, double, int, JewelRecord> rec = (kind, name, end, spent, worth, ago) => new JewelRecord
             {
                 Start = DateTime.Now.AddHours(-ago).ToString("yyyy-MM-ddTHH:mm:ss"), Kind = kind, Base = name, Level = 82, Orb = ChaosOrbs.Normal, Spent = spent, SpentDivine = spent / 16.6, PerDivine = 16.6, League = app.League, Seconds = spent / 3,
-                Result = end, Hit = end == "hit" ? "T1 +3 to Level of all Projectile Skills" : "", Mods = mods, Worth = worth, Cost = 0.5, Wanted = new List<string> { "+# to Level of all Projectile Skills, T1", "+# to Spirit, T1" }
+                Result = end, Hit = end == "hit" ? "T1 +3 to Level of all Projectile Skills" : "", Mods = mods, Worth = worth, Cost = worth > 0 ? 0.5 : 0, Status = JewelRecord.Missing, OddsSpent = spent, OddsHits = spent / 118.0, OddsFrom = "published", Wanted = new List<string> { "+# to Level of all Projectile Skills, T1", "+# to Spirit, T1" }
             };
             rolled = new List<JewelRecord> { rec("Gloves Str Dex", "Ringmail Gauntlets", "stopped", 40, 0, 70), rec("Bow", "Warden Bow", "limit", 100, 0, 65), rec("Belt", "Heavy Belt", "limit", 100, 0.5, 60), rec("Ring", "Prismatic Ring", "hit", 21, 0, 50), rec("Amulet", "Stellar Amulet", "out", 212, 0, 3), rec("Amulet", "Solar Amulet", "hit", 74, 12.5, 1) };
+            rolled[5].Status = JewelRecord.Sold; rolled[2].Status = JewelRecord.Kept; rolled[1].Status = JewelRecord.Unsold; rolled[1].Worth = 4;
             result = rolled[5]; take("36-jewel-hit");
             result = rolled[3]; take("37-jewel-hit-no-price");
             result = rolled[4]; resultText = "Out of currency: Chaos Orb."; take("38-jewel-out");
             result = null; resultText = "This item is level 60, too low for every modifier you picked. Nothing was used."; take("39-jewel-problem");
             LeaveResult();
             jewelView = "log"; take("40-jewel-log");
-            logAt = rolled[5]; take("41-jewel-log-item"); logAt = null;
+            logAt = rolled[5]; take("41-jewel-log-item"); logAt = rolled[1]; take("41-jewel-log-unsold"); logAt = null; logMissing = true; take("41-jewel-log-missing"); logMissing = false;
             logKind = "Armour"; logDays = 1; take("42-jewel-log-none"); logKind = ""; logDays = 0;
             jewelView = "roll"; root.Width = 1120; root.Height = 600; take("43-jewel-small"); root.Width = 1180; root.Height = 740;
             DemoCraft(take);

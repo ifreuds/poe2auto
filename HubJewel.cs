@@ -21,13 +21,17 @@ namespace AutoCraft
     {
         JewelConfig jewel = new JewelConfig();
         JewelMods jewelMods = new JewelMods(new GearData());
+        GearLibrary library = new GearLibrary();
+        JewelItem seen;                         // the item that was read or rolled last, null when a base was chosen by hand
         List<JewelRecord> rolled = new List<JewelRecord>(); // the log, oldest first
-        string jewelView = "roll", jewelPick;   // roll / log; "gear", "mods", "rate" or "league" while that panel is open
+        string jewelView = "roll", jewelPick;   // roll / mods / log; "start", "gear", "mods", "rate" or "league" while that panel is open
         JewelRecord result;                     // of the last run, until the player goes on
         string resultText = "";
         JewelRecord logAt;                      // picked in the log, null = totals
         int logDays;                            // 0 = all
         string logKind = "";
+        bool logMissing;                        // only entries whose prices are missing
+        GearOdds runOdds;                       // of the run right now
         int rolls;                              // of the run right now
 
         static string Div(double v) { return Math.Abs(v) < 0.005 ? "0" : v.ToString(Math.Abs(v) >= 100 ? "0" : "0.##", CultureInfo.InvariantCulture); }
@@ -37,7 +41,7 @@ namespace AutoCraft
         void OpenJewel()
         {
             if (jewelMods.Kinds.Count == 0) { Toast("gear-data.json is missing. Keep the .json files next to AutoCraft.exe.", null, null); return; }
-            jewelPick = null; result = null; resultText = "";
+            jewelPick = "start"; jewelView = "roll"; result = null; resultText = "";
             UseRates(); // the league may have been changed on another page
             FetchRates(false);
             Go("jewel");
@@ -49,39 +53,200 @@ namespace AutoCraft
 
         FrameworkElement Gear()
         {
-            var tabs = Ui.Seg(jewelView, v => { jewelView = v; jewelPick = null; find = ""; result = null; resultText = ""; Go("jewel"); }, "roll", "Roll", "log", "Rolling log", "craft", "Crafting log").Center();
+            var tabs = Ui.Seg(jewelView, v => { jewelView = v; jewelPick = null; find = ""; result = null; resultText = ""; Go("jewel"); }, "roll", "Roll", "mods", "Modifiers", "log", "Rolling log", "craft", "Crafting log").Center();
             tabs.IsEnabled = !running;
             Button rate = Ui.Ghost(RateText(), () => { jewelView = "roll"; result = null; resultText = ""; jewelPick = jewelPick == "rate" ? null : "rate"; find = ""; FetchRates(false); Go("jewel"); });
             rate.HorizontalAlignment = HorizontalAlignment.Right;
             rate.IsEnabled = !running;
-            return Page(TopBar("Gear rolling", tabs, rate), running ? Rolling() : jewelView == "log" ? LogPage() : jewelView == "craft" ? CraftPage() : result != null || resultText.Length > 0 ? JewelResult() : jewelPick == "mods" ? JewelPicker() : jewelPick == "gear" ? GearPage() : RollPage());
+            return Page(TopBar("Gear rolling", tabs, rate), running ? Rolling() : jewelView == "log" ? LogPage() : jewelView == "craft" ? CraftPage() : jewelPick == "start" ? StartPage() : jewelPick == "gear" ? GearPage() : jewelView == "mods" ? LibraryPage() : result != null || resultText.Length > 0 ? JewelResult() : jewelPick == "mods" ? JewelPicker() : RollPage());
         }
 
         // ---------- roll ----------
 
         FrameworkElement RollPage()
         {
-            string kind = jewel.Kind;
-            double rate = jewel.Rate();
-            GearBase now = BaseNow(kind);
-            var words = Ui.Col(Ui.Text(jewelMods.Name(kind), 18, null, true), Ui.Hint(now.Name), Ui.Hint(now.Needs()), Ui.Text("Change", 14, Ui.Ember).At(0, 6));
-            words.VerticalAlignment = VerticalAlignment.Center;
-            Button what = Ui.Raw(Ui.Columns(new double[] { 112, 0 }, Icons.Art(now.Art, 100, true).At(0, 0, 12), words), () => { jewelPick = "gear"; find = ""; Render(); }, Ui.Panel, Ui.Raised, Ui.Hover, 14, 128, 12);
-            what.HorizontalAlignment = HorizontalAlignment.Stretch; what.HorizontalContentAlignment = HorizontalAlignment.Stretch;
-            System.Windows.Automation.AutomationProperties.SetName(what, "Change the gear type, now " + jewelMods.Name(kind));
-            var left = Ui.Col(what.At(0, 4, 0, 18),
+            var right = new ContentControl { Focusable = false };
+            Action fill = () => right.Content = Ui.Box(jewelPick == "rate" ? Keep("rate", RatePanel()) : jewelPick == "league" ? Keep("jewel-league", LeaguePanel(() => { jewelPick = "rate"; UseRates(); Changed(); })) : Targets(), 28);
+            var left = Ui.Col(ItemCard(fill).At(0, 4, 0, 18),
                 Ui.Hint("Roll with").At(6, 0, 0, 6),
                 Ui.Seg(jewel.Orb, v => { jewel.Orb = v; Changed(); }, ChaosOrbs.Normal, "Chaos", ChaosOrbs.Greater, "Greater", ChaosOrbs.Perfect, "Perfect"),
                 Ui.Hint("Stop after").At(6, 14, 0, 6),
                 Ui.Seg(jewel.Limit, v => { jewel.Limit = v; Changed(); }, 20, "20", 100, "100", 500, "500", 0, "No limit"),
-                Ui.Hint(jewel.Limit == 0 ? "It rolls until it hits or the orbs are out." : rate > 0 ? jewel.Limit + " orbs cost about " + Div(jewel.Limit / rate) + " divine." : jewel.Limit + " orbs at most, then it asks you.").At(6, 6),
-                Ui.Row(Ui.Hint("One item costs"), DivineField("Cost of one item", jewel.CostNow(), v => jewel.Cost[kind] = v).At(10)).At(6, 12, 0, 16));
+                Ui.Hint(jewel.Limit == 0 ? "It rolls until it hits or the orbs are out." : jewel.Rate() > 0 ? jewel.Limit + " orbs cost about " + Div(jewel.Limit / jewel.Rate()) + " divine." : jewel.Limit + " orbs at most, then it asks you.").At(6, 6, 0, 16));
             List<string> missing = JewelMissing();
             Button start = missing.Count == 0 ? Ui.Primary("Start (F8)", StartJewel) : Ui.Primary(missing[0], () => JewelFix(missing[0]));
             start.HorizontalAlignment = HorizontalAlignment.Stretch;
             left.Children.Add(start);
-            left.Children.Add(Ui.Hint("Put " + jewelMods.Kind(kind).Phrase() + " in the middle slot of the currency tab first. It must be rare.").At(6, 10));
-            return TwoParts(Keep("jewel-left", left), Ui.Box(jewelPick == "rate" ? Keep("rate", RatePanel()) : jewelPick == "league" ? Keep("jewel-league", LeaguePanel(() => { jewelPick = "rate"; UseRates(); Changed(); })) : Targets(), 28));
+            left.Children.Add(Ui.Hint("Put " + jewelMods.Kind(jewel.Kind).Phrase() + " in the middle slot of the currency tab first. It must be rare.").At(6, 10));
+            fill();
+            return TwoParts(Keep("jewel-left", left), right);
+        }
+
+        // ---------- the item ----------
+
+        FrameworkElement StartPage()
+        {
+            var cards = Ui.Columns(new double[] { 0, 20, 0 },
+                Card("Read the item in the game", "Put it in the middle slot of the currency tab, then click here or press F8.", ReadItem, Icons.Get("Prismatic Ring", 84, true).At(0, 0, -4), Icons.Art(BaseNow("Two-hand sword").Art, 130, true), Icons.Art(BaseNow("Helmet Int").Art, 96, true)),
+                null,
+                Card("Choose a base", "Pick it from the list and type the item level.", () => { jewelPick = "gear"; Render(); }, Icons.Art(BaseNow("Amulet").Art, 84, true), Icons.Art(BaseNow("Body armour Str").Art, 130, true), Icons.Art(BaseNow("Boots Dex").Art, 96, true).At(-4)));
+            Button on = Ui.Second("Go on with " + BaseNow(jewel.Kind).Name + (jewel.Level() > 0 ? ", item level " + jewel.Level() : ""), () => { jewelPick = null; Render(); });
+            var g = new Grid { Margin = new Thickness(56, 8, 56, 40) };
+            g.RowDefinitions.Add(new RowDefinition()); g.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+            cards.VerticalAlignment = VerticalAlignment.Center;
+            on.HorizontalAlignment = HorizontalAlignment.Center;
+            Grid.SetRow(on, 1);
+            g.Children.Add(cards); g.Children.Add(on);
+            return g;
+        }
+
+        // The item that is being worked on. Used on the pages Roll and Modifiers. changed: what to build again for another item level.
+        FrameworkElement ItemCard(Action changed)
+        {
+            GearBase now = BaseNow(jewel.Kind);
+            var words = Ui.Col(Ui.Text(now.Name, 18, null, true), Ui.Hint(jewelMods.Name(jewel.Kind)), Ui.Hint("Needs " + now.Needs().ToLowerInvariant().Replace(" str", " Str").Replace(" dex", " Dex").Replace(" int", " Int")), Ui.Row(Ui.Text("Item level", 14, Ui.Dim), LevelField(changed).At(10)).At(0, 6));
+            words.VerticalAlignment = VerticalAlignment.Center;
+            var top = Ui.Columns(new double[] { 104, 0 }, Icons.Art(now.Art, 92, true).At(-4, 0, 12), words);
+            Button read = Ui.Second("Read item", ReadItem), change = Ui.Second("Change base", () => { jewelPick = "gear"; find = ""; Render(); });
+            read.ToolTip = "Copies the item in the middle slot of the currency tab: base, item level and modifiers.";
+            foreach (Button b in new[] { read, change }) { b.HorizontalAlignment = HorizontalAlignment.Stretch; b.Background = Ui.Raised; }
+            return Ui.Box(Ui.Col(top, Ui.Columns(new double[] { 0, 8, 0 }, read, null, change).At(0, 12)), 12, Ui.Panel, 16);
+        }
+
+        FrameworkElement LevelField(Action changed)
+        {
+            TextBox b = Ui.Input(jewel.Level() > 0 ? jewel.Level().ToString() : "", s =>
+            {
+                int v;
+                int.TryParse(s.Trim(), out v);
+                v = Math.Max(0, Math.Min(100, v));
+                if (v == jewel.Level()) return;
+                jewel.Levels[jewel.Kind] = v;
+                if (changed != null) changed();
+            });
+            b.Width = 64; b.Height = 36; b.MaxLength = 3;
+            b.LostFocus += delegate { Save(); };
+            b.ToolTip = "Decides which modifiers and tiers can come. Empty = all of them.";
+            System.Windows.Automation.AutomationProperties.SetName(b, "Item level");
+            return b;
+        }
+
+        // One click: opens the currency tab, copies the item in the middle slot and shows what it can roll.
+        void ReadItem()
+        {
+            if (running || demo) return;
+            Save();
+            if (!app.Currency.Tab.Set) { Toast("Set the currency tab first.", null, null); JewelFix(NoTab); return; }
+            Rect_ screen = GameScreen();
+            var c = new WaystoneConfig();
+            app.Apply(c, ChaosOrbs.All, screen);
+            TabRef tabAt = ser.Deserialize<TabRef>(ser.Serialize(app.Currency));
+            System.Drawing.Point itemAt = app.Slot(Layout.Item.Name, screen).P;
+            logFile = "jewel.log";
+            JewelItem got = null;
+            Go(c, tabAt.Tab.P, game => { got = new JewelRunner(new JewelConfig { Orb = "" }, jewelMods, game, Log, tabAt, itemAt, itemAt, c.TabWaitMs).ReadOnly(); }, (end, error, time) =>
+            {
+                if (got == null) { Toast(end ?? "Could not read the item.", "Try again", ReadItem); return; }
+                Log("Read: " + got.Summary());
+                if (!UseItem(got)) Toast((got.Base.Length > 0 ? got.Base : "This item") + " is not a type that gear rolling knows.", null, null);
+            }, 1);
+        }
+
+        bool UseItem(JewelItem it)
+        {
+            if (it.Kind.Length == 0) return false;
+            Remember(it);
+            jewelPick = null; result = null; resultText = ""; find = "";
+            if (jewelView == "log") jewelView = "roll";
+            Save();
+            return true;
+        }
+
+        void Remember(JewelItem it)
+        {
+            seen = it;
+            jewel.Kind = it.Kind;
+            if (it.Level > 0) jewel.Levels[it.Kind] = it.Level;
+            GearBase b = jewelMods.Base(it.Base);
+            if (b != null) jewel.Bases[it.Kind] = b.Name;
+        }
+
+        // The item as it was read, as long as its type is still the one on the page.
+        JewelItem Seen() { return seen != null && seen.Kind == jewel.Kind ? seen : null; }
+
+        // ---------- odds ----------
+
+        readonly List<Action> oddsSee = new List<Action>(); // parts of the page that show odds
+        GearOdds odds = new GearOdds();
+        string oddsKey = "";
+
+        void SeeOdds() { foreach (Action a in oddsSee) a(); }
+
+        GearOdds Odds()
+        {
+            JewelItem it = Seen();
+            if (it != null && (it.Rarity != "Rare" || it.Mods.Count == 0)) it = null;
+            string key = string.Join("|", new[] { jewel.Kind, BaseNow(jewel.Kind).Name, jewel.Level().ToString(), jewel.Orb, it == null ? "" : it.Text }.Concat(jewel.Now().Select(w => w.Mod + w.MaxTier)).ToArray());
+            if (key == oddsKey) return odds;
+            oddsKey = key;
+            return odds = GearOdds.For(jewelMods, library, jewel.Kind, BaseNow(jewel.Kind), jewel.Level(), jewel.Orb, jewel.Now(), it);
+        }
+
+        static string OneIn(double chance) { double n = 1 / chance; return "1 in " + (n < 9.95 ? n.ToString("0.#", CultureInfo.InvariantCulture) : Math.Round(n).ToString("0")); }
+        static string Percent(double part) { double p = part * 100; return p > 0 && p < 0.1 ? "under 0.1%" : p.ToString(p < 10 ? "0.#" : "0", CultureInfo.InvariantCulture) + "%"; }
+
+        FrameworkElement OddsView()
+        {
+            if (jewel.Now().Count == 0) return null;
+            GearOdds o = Odds();
+            if (!o.Known)
+                return Ui.Box(Ui.Col(Ui.Text(o.Each.Any(e => e < 0) ? "Expected cost: not available" : "These can't land on this item", 16, Ui.Amber, true),
+                    Ui.Hint(o.Each.Any(e => e < 0) ? "Nobody has published a weight for what you picked." : "The reason is on each modifier below.")), 16, Ui.Raised, 14);
+            double rate = jewel.Rate();
+            int n = jewel.Limit > 0 ? jewel.Limit : (int)Math.Ceiling(o.Rolls);
+            FrameworkElement tiles = (FrameworkElement)Tiles(
+                Tile("Expected cost", rate > 0 ? Div(o.Rolls / rate) : "?", rate > 0 ? "divine for one hit" : "no exchange rate", Ui.Ember),
+                Tile("Expected orbs", Math.Round(o.Rolls).ToString("0"), "for one hit"),
+                Tile("Half of all runs", "\u2264 " + Math.Max(1, Math.Ceiling(Math.Log(0.5) / Math.Log(1 - Math.Min(0.999, o.Chance)))).ToString("0"), "orbs until a hit"),
+                Tile(n + " orbs hit", Percent(o.Within(n)), "of the time"));
+            string from = (o.Estimated ? "Estimate: weights for " + jewelMods.Name(jewel.Kind).ToLowerInvariant() + " are not published, so they come from similar items." : "From community weights on poe2db. The game itself does not publish them.")
+                + (o.Rough ? " Rough, because " + o.Unknown + " of " + o.Tiers + " tiers on that side have no weight." : "")
+                + (o.Each.Any(e => e < 0) ? " A modifier without a weight is left out." : "")
+                + (Seen() != null && Seen().Mods.Count > 0 ? " Counted for the item you read." : " Counted for an item with all modifiers filled.");
+            return Ui.Col(tiles, Ui.Hint(from).At(2, 0, 8));
+        }
+
+        // Why this item can't roll a modifier, or "". Nothing is hidden for it, only muted.
+        string WhyNot(JewelMod m)
+        {
+            int level = jewel.Level(), need = m.Tiers[m.Tiers.Count - 1].Level;
+            if (level > 0 && need > level) return "Can't roll: needs item level " + need + ", this item has " + level;
+            if (GearOdds.Room(BaseNow(jewel.Kind), m.IsPrefix()) == 0) return "Can't roll: this base takes no " + m.Affix;
+            JewelItem it = Seen();
+            JewelRoll fixed_ = it == null ? null : it.Mods.FirstOrDefault(r => r.Kind == "fractured" && r.Mod != null && r.Mod.Groups.Any(g => m.Groups.Contains(g)));
+            if (fixed_ != null) return "Can't roll: the fractured " + fixed_.Text + " blocks it";
+            if (it != null && it.Corrupted) return "Can't roll: the item is corrupted";
+            return "";
+        }
+
+        string OnNow(JewelMod m)
+        {
+            JewelRoll r = Seen() == null ? null : Seen().Mods.FirstOrDefault(x => x.Mod == m);
+            return r == null ? "" : "On the item now: " + r;
+        }
+
+        FrameworkElement OnItem()
+        {
+            JewelItem it = Seen();
+            if (it == null || it.Mods.Count == 0) return null;
+            Func<bool, UIElement> side = prefix =>
+            {
+                var p = new StackPanel();
+                foreach (JewelRoll r in it.Mods.Where(x => x.IsPrefix == prefix)) p.Children.Add(Ui.Text(r.ToString(), 14, r.Kind == "fractured" ? Ui.Amber : Ui.Ink).At(0, 2, 0, 2));
+                if (p.Children.Count == 0) p.Children.Add(Ui.Hint("None"));
+                return p;
+            };
+            return Ui.Box(Ui.Col(Ui.Hint("On the item now").At(0, 0, 0, 6), Ui.Columns(new double[] { 0, 16, 0 }, side(true), null, side(false))), 16, Ui.Raised, 14).At(0, 10);
         }
 
         // The base that was picked or rolled last, or else the best normal one.
@@ -92,7 +257,7 @@ namespace AutoCraft
             return b != null && b.Kind == kind ? b : jewelMods.Bases(kind).FirstOrDefault() ?? new GearBase();
         }
 
-        void UseKind(string kind) { jewel.Kind = kind; Changed(); }
+        void UseKind(string kind) { jewel.Kind = kind; seen = null; Changed(); }
 
         // ---------- gear type and base ----------
 
@@ -133,7 +298,7 @@ namespace AutoCraft
                         bool on = b.Name == mine;
                         var text = Ui.Col(Ui.Text(b.Name, 16, null, true), Ui.Hint(b.Needs() + (b.Stats.Length > 0 ? ". " + b.Stats : "")), b.Implicit.Length > 0 ? Ui.Text(b.Implicit, 14, Ui.Ink) : null);
                         text.VerticalAlignment = VerticalAlignment.Center;
-                        Button row = Ui.ListRow(Ui.Columns(new double[] { 76, 0, 28 }, Icons.Art(b.Art, 60).At(-8), text, on ? Ui.Line(Ui.Check, 20, Ui.Ember) : null).At(0, 6, 0, 6), on, () => { jewel.Bases[now.Id] = b.Name; jewelPick = null; find = ""; Changed(); }, 72);
+                        Button row = Ui.ListRow(Ui.Columns(new double[] { 76, 0, 28 }, Icons.Art(b.Art, 60).At(-8), text, on ? Ui.Line(Ui.Check, 20, Ui.Ember) : null).At(0, 6, 0, 6), on, () => { if (!on) seen = null; jewel.Bases[now.Id] = b.Name; jewelPick = null; find = ""; Changed(); }, 72);
                         System.Windows.Automation.AutomationProperties.SetName(row, b.Name + (on ? ", picked" : ""));
                         rows.Children.Add(row.At(0, 0, 8, 2));
                     }
@@ -150,7 +315,7 @@ namespace AutoCraft
             search.Children.Add(box); search.Children.Add(hint);
             top.Children.Add(search.At(20));
             var head = Ui.Col(top, variants.Count < 2 ? null : Ui.Seg(now.Id, v => { find = ""; UseKind(v); }, variants.SelectMany(k => new object[] { k.Id, k.Part() }).ToArray()).At(0, 16),
-                Ui.Hint("The modifiers depend on the type" + (variants.Count > 1 ? " chosen here" : "") + ", not on the base. Any of these bases works.").At(2, 12, 0, 12));
+                Ui.Row(Ui.Text("Item level", 16, Ui.Dim), LevelField(null).At(12), Ui.Hint("Decides which modifiers and tiers can come. Leave it empty to see them all.").At(14)).At(2, 14, 0, 14));
             return TwoParts(Keep("gear-types", types), Ui.Box(Page(head, Keep("bases-" + now.Id, rows)), 24));
         }
 
@@ -173,6 +338,7 @@ namespace AutoCraft
 
         FrameworkElement Targets()
         {
+            oddsSee.Clear();
             Func<string, FrameworkElement> side = affix =>
             {
                 var p = Ui.Col(Ui.Text(affix == "prefix" ? "Prefix" : "Suffix", 18, null, true).At(2, 0, 0, 10));
@@ -184,8 +350,12 @@ namespace AutoCraft
                 p.Children.Add(Ui.Add("Add " + affix, () => { JewelPicking(); Render(); }));
                 return p;
             };
-            var top = Ui.Col(Ui.Text("Stop when one of these lands", 24, null, true), Ui.Hint("One hit is enough. Move the slider to ask for a better tier, T1 is the best.").At(0, 4, 0, 20));
-            return Keep("targets-" + jewel.Kind, Ui.Col(top, Ui.Columns(new double[] { 0, 16, 0 }, side("prefix"), null, side("suffix"))).At(0, 0, 8));
+            var odds = new ContentControl { Focusable = false };
+            oddsSee.Add(() => odds.Content = OddsView());
+            var top = Ui.Col(Ui.Text("Stop when one of these lands", 24, null, true), Ui.Hint("One hit is enough. Move the slider to ask for a better tier, T1 is the best.").At(0, 4, 0, 14), odds.At(0, 0, 0, 14));
+            FrameworkElement both = Ui.Columns(new double[] { 0, 16, 0 }, side("prefix"), null, side("suffix"));
+            SeeOdds();
+            return Keep("targets-" + jewel.Kind, Ui.Col(top, both, OnItem()).At(0, 0, 8));
         }
 
         readonly HashSet<string> tiersOpen = new HashSet<string>(); // modifiers whose tiers are all shown
@@ -193,9 +363,13 @@ namespace AutoCraft
         FrameworkElement TargetCard(JewelWanted w, JewelMod m)
         {
             int n = m.Tiers.Count;
+            string why = WhyNot(m);
+            List<int> can = GearOdds.TiersAt(m, jewel.Level(), jewel.Orb);
+            int best = can.Count > 0 ? can[0] : 1; // better ones need a higher item level
             var tier = Ui.Text("", 14, null, true);
             var table = new StackPanel();
             var range = Ui.Hint("");
+            var chance = Ui.Text("", 14, Ui.Ember, true);
             Action see = () =>
             {
                 int low = w.Lowest(m);
@@ -208,20 +382,30 @@ namespace AutoCraft
                 {
                     int at = i + 1;
                     JewelTier x = m.Tiers[i];
-                    Brush color = at <= low ? Ui.Ink : Ui.Quiet;
-                    Button row = Ui.ListRow(Ui.Columns(new double[] { 36, 0, 62 }, Ui.Text("T" + at, 14, color, true), Ui.Text(x.Text, 14, color), Ui.Text("level " + x.Level, 14, color)), at == low, () => { w.MaxTier = at == n ? 0 : at; Changed(); }, 32);
+                    bool comes = can.Contains(at);
+                    Brush color = comes && at <= low ? Ui.Ink : Ui.Quiet;
+                    Button row = Ui.ListRow(Ui.Columns(new double[] { 36, 0, 62 }, Ui.Text("T" + at, 14, color, true), Ui.Text(x.Text, 14, color), Ui.Text("level " + x.Level, 14, comes ? color : Ui.Amber)), at == low, () => { w.MaxTier = at == n ? 0 : at; Changed(); }, 32);
                     row.Padding = new Thickness(8, 0, 4, 0);
-                    row.ToolTip = "\"" + x.Name + "\", item level " + x.Level + ". Click to stop on T" + at + (at > 1 ? " or better." : ".");
+                    row.ToolTip = "\"" + x.Name + "\", item level " + x.Level + ". " + (comes ? "Click to stop on T" + at + (at > 1 ? " or better." : ".") : jewel.Level() > 0 && x.Level > jewel.Level() ? "Your item has level " + jewel.Level() + ", so it can't roll this tier." : "A " + jewel.Orb + " does not roll this tier.");
                     table.Children.Add(row);
                 }
             };
             see();
-            UIElement slide = n < 2 ? null : new Bar("Tier", 0, n - 1, 1, n - w.Lowest(m), v => { w.MaxTier = v == 0 ? 0 : n - v; see(); }).At(0, 2, 8);
+            oddsSee.Add(() =>
+            {
+                GearOdds o = Odds();
+                int i = jewel.Now().IndexOf(w);
+                double e = i >= 0 && i < o.Each.Length ? o.Each[i] : 0;
+                chance.Text = why.Length > 0 ? why : e > 0 ? OneIn(e) + " orbs" + (jewel.Rate() > 0 ? ", about " + Div(1 / e / jewel.Rate()) + " divine" : "") : e < 0 ? "Odds not available, no published weight" : "Can't roll: " + (w.Lowest(m) < best ? "T" + w.Lowest(m) + " needs item level " + m.Tiers[w.Lowest(m) - 1].Level : "no room for it");
+                chance.Foreground = e > 0 ? Ui.Ember : Ui.Amber;
+            });
+            // the slider only offers tiers that can come
+            UIElement slide = n < 2 || n - best < 1 ? null : new Bar("Tier", 0, n - best, 1, n - Math.Max(best, w.Lowest(m)), v => { w.MaxTier = v == 0 ? 0 : n - v; see(); SeeOdds(); }).At(0, 2, 8);
             bool open = tiersOpen.Contains(m.Id());
             Button tiers = Ui.Ghost(open ? "Hide tiers" : "Show all " + n + " tiers", () => { if (!tiersOpen.Remove(m.Id())) tiersOpen.Add(m.Id()); Render(); });
-            var worth = Ui.Row(Ui.Hint("Sells for"), DivineField("Price with " + m.Text, w.Worth, v => w.Worth = v, Ui.Picked).At(10));
-            var card = Ui.Box(Ui.Col(Ui.Split(Ui.Text(m.Text), Ui.Icon(Ui.Cross, "Remove", () => { jewel.Now().Remove(w); Changed(); })), tier, slide, range.At(0, 0, 8, 4), n < 2 ? null : tiers.At(-12), table.At(-8, 0, 0, 8), worth), 0, Ui.Raised, 14);
+            var card = Ui.Box(Ui.Col(Ui.Split(Ui.Text(m.Text), Ui.Icon(Ui.Cross, "Remove", () => { jewel.Now().Remove(w); Changed(); })), tier, slide, range.At(0, 0, 8, 4), chance.At(0, 0, 8, 2), n < 2 ? null : tiers.At(-12), table.At(-8, 0, 0, 8)), 0, Ui.Raised, 14);
             card.Padding = new Thickness(16, 4, 6, 12);
+            if (why.Length > 0) { tier.Opacity = 0.5; range.Opacity = 0.5; }
             return card.At(0, 0, 0, 10);
         }
 
@@ -242,9 +426,18 @@ namespace AutoCraft
         FrameworkElement JewelPicker()
         {
             List<JewelWanted> now = jewel.Now();
+            GearOdds pool = GearOdds.Pool(jewelMods, library, jewel.Kind, jewel.Level(), jewel.Orb, now);
+            Func<JewelMod, string> small = m =>
+            {
+                List<int> can = GearOdds.TiersAt(m, jewel.Level(), jewel.Orb);
+                JewelTier top = m.Tiers[can.Count > 0 ? can[0] - 1 : 0];
+                string s = (can.Count > 0 && can[0] > 1 ? "best now T" + can[0] + " " : "best ") + top.Text + " from item level " + top.Level + ", " + (m.Tiers.Count == 1 ? "1 tier" : m.Tiers.Count + " tiers"), share = ShareText(pool, m);
+                return char.ToUpperInvariant(s[0]) + s.Substring(1) + (share.Length > 0 ? ", " + share + " of all " + m.Affix + "es" : "");
+            };
             List<ModChoice> all = jewelMods.For(jewel.Kind).Select(m => new ModChoice
             {
-                Id = m.Id(), Text = m.Text, Prefix = m.Affix == "prefix", Small = (m.Tiers.Count == 1 ? "1 tier" : m.Tiers.Count + " tiers") + ", best " + m.Tiers[0].Text + " from item level " + m.Tiers[0].Level,
+                Off = WhyNot(m), Mark = OnNow(m),
+                Id = m.Id(), Text = m.Text, Prefix = m.Affix == "prefix", Small = small(m),
                 Tip = string.Join("\n", m.Tiers.Select((t, i) => "T" + (i + 1) + "  " + t.Text + ", item level " + t.Level).ToArray())
             }).ToList();
             return PickPage(ModPicker(Ui.Text(jewelMods.Name(jewel.Kind) + " modifiers", 24, null, true), all, id => now.Any(w => w.Mod == id), id => "",
@@ -316,6 +509,7 @@ namespace AutoCraft
         void StartJewel()
         {
             if (running || demo) return;
+            if (jewelView != "log" && jewelPick == "start" || jewelView == "mods") { ReadItem(); return; }
             Save();
             List<string> missing = JewelMissing();
             if (missing.Count > 0) { Flash(missing[0], "", Ui.Amber); JewelFix(missing[0]); return; }
@@ -331,8 +525,9 @@ namespace AutoCraft
             lock (log) log.Clear();
             Log("=== START: " + jewelMods.Name(run.Kind) + ", " + run.Orb + ", limit " + run.Limit + " (AutoCraft " + Version + ") ===");
             foreach (JewelWanted w in run.Now()) { JewelMod m = jewelMods.Get(run.Kind, w.Mod); if (m != null) Log("Stops on " + m.Affix + " " + w.Title(m)); }
-            result = null; resultText = ""; rolls = 0; jewelPick = null; jewelView = "roll";
+            result = null; resultText = ""; rolls = 0; jewelPick = null; jewelView = "roll"; runOdds = null;
             JewelRunner x = null;
+            Action count = () => { if (runOdds == null && x != null && x.Before != null) runOdds = GearOdds.For(jewelMods, library, run.Kind, jewelMods.Base(x.Before.Base), x.Before.Level, run.Orb, run.Now(), x.Before); };
             DateTime start = DateTime.Now;
             Go(c, tabAt.Tab.P, game =>
             {
@@ -341,6 +536,7 @@ namespace AutoCraft
                 {
                     if (!running) return;
                     rolls = n;
+                    count();
                     double cost = run.Rate() > 0 ? n / run.Rate() : 0;
                     if (strip != null) strip.Say(n + (run.Limit > 0 ? " of " + run.Limit : "") + " orbs" + (cost > 0 ? ", " + Div(cost) + " divine" : ""), "F9 stops", run.Orb, run.Limit > 0 ? n / (double)run.Limit : 0);
                     if (WindowState != WindowState.Minimized) Render();
@@ -352,8 +548,8 @@ namespace AutoCraft
                 {
                     if (error && x.Result == "stopped") x.Result = "error";
                     if (!jewel.RateByHand) { run.PerDivine = jewel.PerDivine; run.League = jewel.League; } // it may have been refreshed during the run
-                    if (x.Item != null && jewelMods.Base(x.Item.Base) != null) jewel.Bases[run.Kind] = jewelMods.Base(x.Item.Base).Name;
-                    result = JewelLog.Add(rolled, x, run, jewelMods, start, (int)time.TotalSeconds, end);
+                    if (x.Item != null && x.Item.Kind == run.Kind) { Remember(x.Item); count(); }
+                    result = JewelLog.Add(rolled, x, run, jewelMods, start, (int)time.TotalSeconds, end, runOdds);
                 }
                 bool hit = x != null && x.Result == "hit";
                 resultText = hit ? "" : end ?? "Stopped";
@@ -366,7 +562,7 @@ namespace AutoCraft
         FrameworkElement Rolling()
         {
             var p = Ui.Col(Icons.Art(BaseNow(jewel.Kind).Art, 96, true), Ui.Text("Rolling", 18, Ui.Ember, true).Center().At(0, 14), Ui.Text(rolls.ToString(), 72, null, true).Center(),
-                Ui.Text(jewel.Limit > 0 ? "of " + jewel.Limit + " orbs" : "orbs", 16, Ui.Dim).Center(), Ui.Second("Stop (F9)", () => stopFlag = true).Center().At(0, 30));
+                Ui.Text(jewel.Limit > 0 ? "of " + jewel.Limit + " orbs" : "orbs", 16, Ui.Dim).Center(), runOdds != null && runOdds.Known ? Ui.Hint("Expected: about " + Math.Round(runOdds.Rolls)).Center().At(0, 4) : null, Ui.Second("Stop (F9)", () => stopFlag = true).Center().At(0, 30));
             p.VerticalAlignment = VerticalAlignment.Center;
             return p;
         }
@@ -422,16 +618,26 @@ namespace AutoCraft
         FrameworkElement RecordView(JewelRecord r, bool inLog)
         {
             var tiles = new ContentControl { Focusable = false };
-            Action see = () => tiles.Content = Tiles(
-                Tile("Orbs used", r.Spent.ToString(), Duration(TimeSpan.FromSeconds(r.Seconds))),
-                Tile("They cost", r.NoRate() ? "?" : Div(r.SpentDivine), r.NoRate() ? "no exchange rate" : "divine"),
-                Tile(r.IsHit() ? "Sells for" : "Worth now", r.NoPrice() ? "?" : Div(r.Worth), r.NoPrice() ? "add a price below" : "divine"),
-                Tile(r.NoPrice() ? "Break-even at" : r.Profit() < -0.005 ? "Loss" : "Profit", r.NoPrice() ? Div(r.Cost + r.SpentDivine) : Signed(r.Profit()), "divine", r.NoPrice() ? null : Gain(r.Profit())));
+            var status = new ContentControl { Focusable = false };
+            var label = Ui.Text("", 16, Ui.Dim);
+            Action see = null;
+            see = () =>
+            {
+                string now = r.Now();
+                double odds = r.Expected(), each = r.Spent > 0 ? r.SpentDivine / r.Spent : 0;
+                tiles.Content = Tiles(
+                    Tile("Orbs used", r.Spent.ToString(), odds > 0 ? "expected " + Math.Round(odds) : Duration(TimeSpan.FromSeconds(r.Seconds))),
+                    Tile("They cost", r.NoRate() ? "?" : Div(r.SpentDivine), r.NoRate() ? "no exchange rate" : odds > 0 ? "divine, expected " + Div(odds * each) : "divine"),
+                    Tile("Break-even at", r.NoRate() ? "?" : Div(r.Cost + r.SpentDivine), "divine"),
+                    Tile(now == JewelRecord.Missing ? "Profit" : now == JewelRecord.Unsold ? "Profit if sold" : r.Profit() < -0.005 ? "Loss" : "Profit", now == JewelRecord.Missing || r.NoRate() ? "?" : Signed(r.Profit()), now == JewelRecord.Missing ? "fill in below" : "divine", now == JewelRecord.Missing ? Ui.Dim : Gain(r.Profit())));
+                status.Content = Ui.Row(Ui.Seg(now, v => { r.Status = v; see(); Save(); }, JewelRecord.Unsold, "Not sold yet", JewelRecord.Sold, "Sold", JewelRecord.Kept, "Kept or junk"), now == JewelRecord.Missing ? Ui.Row(Ui.Dot(Ui.Amber), Ui.Text("Input missing", 14, Ui.Amber).At(8)).At(14) : null);
+                label.Text = now == JewelRecord.Unsold ? "Asking price" : "Sold for";
+            };
             see();
             var p = Ui.Col(tiles);
-            p.Children.Add(Ui.Wrap(
-                Ui.Row(Ui.Text("Item cost", 16, Ui.Dim), DivineField("Item cost", r.Cost, v => { r.Cost = v; see(); }).At(10)).At(0, 0, 32, 8),
-                Ui.Row(Ui.Text("Sells for", 16, Ui.Dim), DivineField("Sells for", r.Worth, v => { r.Worth = v; see(); }).At(10)).At(0, 0, 0, 8)).At(2, 8, 0, 10));
+            p.Children.Add(Ui.Box(Ui.Col(status, Ui.Wrap(
+                Ui.Row(Ui.Text("Base cost", 16, Ui.Dim), DivineField("Base cost", r.Cost, v => { r.Cost = v; see(); }, Ui.Picked).At(10)).At(0, 0, 32),
+                Ui.Row(label, DivineField("Sold for", r.Worth, v => { r.Worth = v; if (v > 0 && r.Now() == JewelRecord.Missing) r.Status = JewelRecord.Sold; see(); }, Ui.Picked).At(10))).At(4, 12)), 16, Ui.Raised, 14).At(0, 0, 10, 10));
             var mods = new StackPanel();
             foreach (string s in r.Mods.OrderBy(m => m))
             {
@@ -459,19 +665,20 @@ namespace AutoCraft
 
         FrameworkElement LogPage()
         {
-            List<JewelRecord> shown = rolled.Where(r => (logKind.Length == 0 || GroupOf(r) == logKind) && (logDays == 0 || r.Time() >= DateTime.Now.Date.AddDays(1 - logDays))).Reverse().ToList();
+            List<JewelRecord> shown = rolled.Where(r => (!logMissing || r.Now() == JewelRecord.Missing) && (logKind.Length == 0 || GroupOf(r) == logKind) && (logDays == 0 || r.Time() >= DateTime.Now.Date.AddDays(1 - logDays))).Reverse().ToList();
             if (logAt != null && !shown.Contains(logAt)) logAt = null;
             List<string> groups = rolled.Select(GroupOf).Distinct().OrderBy(g => jewelMods.Kinds.FindIndex(k => k.Group == g)).ToList();
             var list = Ui.Col(
                 Ui.Seg(logDays, v => { logDays = v; Render(); }, 1, "Today", 7, "7 days", 0, "All time").At(0, 4, 0, 8),
                 groups.Count < 2 ? null : Ui.Seg(logKind, v => { logKind = v; Render(); }, new object[] { "", "All" }.Concat(groups.SelectMany(g => new object[] { g, g })).ToArray()).At(0, 0, 0, 14),
+                logMissing ? Ui.Chip("Input missing", () => { logMissing = false; Render(); }).At(0, 0, 0, 10) : null,
                 Ui.ListRow(Ui.Text("Total", 16, null, true), logAt == null, () => { logAt = null; Render(); }, 44).At(0, 0, 0, 6));
             foreach (JewelRecord x in shown.Take(200)) // more would make the page slow
             {
                 JewelRecord r = x;
-                var words = Ui.Col(Ui.Limit(Ui.Text(r.Base, 16, null, true), 176), Ui.Limit(Ui.Hint(Ended(r)), 176));
+                var words = Ui.Col(Ui.Limit(Ui.Text(r.Base, 16, null, true), 146), Ui.Limit(Ui.Hint(Ended(r)), 146));
                 words.VerticalAlignment = VerticalAlignment.Center;
-                var g = Ui.Split(Ui.Columns(new double[] { 46, 0 }, Icons.Art(ArtOf(r), 34).At(-8), words), Ui.Text(r.NoPrice() || r.NoRate() ? "?" : Signed(r.Profit()), 16, r.NoPrice() || r.NoRate() ? Ui.Dim : Gain(r.Profit()), true)).At(0, 8, 0, 8);
+                var g = Ui.Split(Ui.Columns(new double[] { 46, 0 }, Icons.Art(ArtOf(r), 34).At(-8), words), r.Now() == JewelRecord.Missing ? Ui.Text("Input missing", 14, Ui.Amber) : r.Now() == JewelRecord.Unsold ? Ui.Text("Not sold yet", 14, Ui.Dim) : Ui.Text(r.NoRate() ? "?" : Signed(r.Profit()), 16, r.NoRate() ? Ui.Dim : Gain(r.Profit()), true)).At(0, 8, 0, 8);
                 list.Children.Add(Ui.ListRow(g, r == logAt, () => { logAt = r; Render(); }).At(0, 0, 0, 2));
             }
             if (shown.Count > 200) list.Children.Add(Ui.Hint("Only the newest 200 are listed. The total counts all.").At(14, 8));
@@ -497,15 +704,15 @@ namespace AutoCraft
             JewelTotals t = JewelTotals.Of(l);
             var p = Ui.Col(Ui.Text(l.Count + (l.Count == 1 ? " item" : " items"), 24, null, true).At(0, 0, 0, 18),
                 Tiles(
-                    Tile(t.Profit < -0.005 ? "Loss" : "Profit", Signed(t.Profit), "divine", Gain(t.Profit)),
-                    Tile("Average per item", Signed(t.PerItem), "divine", Gain(t.PerItem)),
+                    Tile(t.Profit < -0.005 ? "Loss" : "Profit", t.Done == 0 ? "-" : Signed(t.Profit), t.Done == 0 ? "nothing sold yet" : "divine, " + t.Done + " finished", Gain(t.Profit)),
+                    Tile("Average per item", t.Done == 0 ? "-" : Signed(t.PerItem), "divine", Gain(t.PerItem)),
                     Tile("Hits", t.Hits + " of " + l.Count, (100 * t.Hits / l.Count) + "%"),
-                    Tile("Orbs for one hit", t.Hits == 0 ? "-" : Div(Math.Round(t.Spent / (double)t.Hits, 1)), t.Hits == 0 ? "no hit yet" : "on average"),
-                    Tile("Orbs used", t.Spent.ToString(), "all kinds"),
-                    Tile("They cost", Div(t.SpentDivine), "divine"),
-                    Tile("Items cost", Div(t.Cost), "divine"),
-                    Tile("Sells for", Div(t.Worth), "divine")));
-            if (t.NoPrice > 0) p.Children.Add(Ui.Row(Ui.Dot(Ui.Amber).At(4, 0, 12), Ui.Text(t.NoPrice + (t.NoPrice == 1 ? " hit has" : " hits have") + " no price yet, so " + (t.NoPrice == 1 ? "it is" : "they are") + " left out of the divine numbers.", 14)).At(0, 10));
+                    Tile("Orbs for one hit", t.Hits == 0 ? "-" : Div(Math.Round(t.Spent / (double)t.Hits, 1)), t.Expected > 0 ? "expected " + Math.Round(t.Expected) : t.Hits == 0 ? "no hit yet" : "on average"),
+                    Tile("Orbs used", t.Spent.ToString(), t.OddsHits > 0 ? "should bring " + Div(Math.Round(t.OddsHits, 1)) + (Math.Round(t.OddsHits, 1) == 1 ? " hit" : " hits") : "all kinds"),
+                    Tile("They cost", Div(t.SpentDivine), t.Expected > 0 && t.Spent > 0 ? "divine, " + Div(t.Expected * t.SpentDivine / t.Spent) + " expected per hit" : "divine"),
+                    Tile("Bases cost", Div(t.Cost), "divine"),
+                    Tile("Sold for", Div(t.Worth), t.Unsold > 0 ? "divine, " + Div(t.Asked) + " still for sale" : "divine")));
+            if (t.Missing > 0) p.Children.Add(Ui.Row(Ui.Dot(Ui.Amber).At(4, 0, 12), Ui.Text(t.Missing + (t.Missing == 1 ? " item waits" : " items wait") + " for prices and " + (t.Missing == 1 ? "is" : "are") + " not in the profit yet.", 14), logMissing ? null : Ui.Ghost("Show", () => { logMissing = true; Render(); }).At(6)).At(0, 6));
             if (t.NoRate > 0) p.Children.Add(Ui.Row(Ui.Dot(Ui.Amber).At(4, 0, 12), Ui.Text(t.NoRate + (t.NoRate == 1 ? " item was" : " items were") + " rolled without an exchange rate, so the orbs count as free.", 14)).At(0, 10));
             p.Children.Add(Ui.Hint("The log is only on this PC, in jewel-log.json next to AutoCraft.exe.").At(4, 14));
             return Keep("jewel-total", p);
