@@ -1,6 +1,7 @@
-Tablets: a quick setup. Tick the suffixes that are worth something, type the price of a magic tablet, and the app fills in your good modifiers and filters, also for two suffixes together.
-Tablets: Look up opens the trade site for each suffix. The price of two together is a guess, marked with "about", until you type a real one.
-Tablets: the filters are listed by price, and show their modifiers.
-Tablets: a new page, Chances. The app counts what every orb gives your tablets, also for the runs you did before this version. Next to it are the estimates of POE2_HTC by Dboire9.
-The text logs stay under 5 MB each, the oldest lines go first. Your saved results and counts are kept.
-Crafting log: an unrevealed desecrated modifier and forgemarks are read correctly, so F7 lists the right bones and irons.
+New home page and a menu on the left of every page. "Hide menu" folds it to small pictures.
+Tablets are new from the ground up: one list for each kind of tablet, prices for 1 to 4 modifiers, and the app works out whether regal and exalt or alchemy pays more.
+Tablets are crafted and sorted inside one tab now, the best price first with space between the groups. Afterwards you see if it was better than selling them as normal. Your old prices are taken over.
+New mod book: pick any item as a picture and see all its modifiers with chances, tiers and item levels.
+New price check: hover an item, press F10, and open a filled-in search on the trade site.
+New market prices: everything on the currency exchange, uniques and tablets. Pin your favourites and their prices stay in the menu.
+Gear rolling and the crafting log have their own pages. "Your bag" in Settings is called Inventory and shows a picture.

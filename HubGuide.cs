@@ -31,10 +31,10 @@ namespace AutoCraft
                 new Slide("way-sort.jpg", "Say where each waystone goes", "The first rule that fits wins. Drag the rules to change their order."),
                 new Slide("way-run.jpg", "Start with F8, stop with F9", "The app crafts and sorts the whole tab. F9 stops it at once.") } },
             { "tab", new[] {
-                new Slide("tab-start.jpg", "New here? Use the quick setup", "Tick what is worth something and type the price of a magic tablet. The app fills in the other two pages for you."),
-                new Slide("tab-goals.jpg", "Pick the modifiers you like", "The app keeps crafting a tablet only while it can still become good."),
-                new Slide("tab-sort.jpg", "Sort by what a tablet is worth", "Each filter sends its tablets to one tab. You can look up a price and save it with the filter."),
-                new Slide("tab-run.jpg", "Start with F8, stop with F9", "Put the tablets in their tab, open the stash and press F8.") } },
+                new Slide("tab-start.jpg", "One list for each kind of tablet", "Click the tablet you craft. The app remembers the prices and the last run of every list."),
+                new Slide("tab-goals.jpg", "Tick, look, type the price", "Tick 1 to 4 modifiers, open the trade search, type what such a tablet costs and add it. The best price is always first."),
+                new Slide("tab-sort.jpg", "The app finds the best way", "It compares regal and exalt with alchemy for every kind of tablet. Click another choice to decide yourself."),
+                new Slide("tab-run.jpg", "Craft and sort in one tab", "Open the stash in the game and press F8. The finished tablets lie in groups, the most valuable ones first.") } },
             { "roll", new[] {
                 new Slide("roll-start.jpg", "Put the item in the middle slot", "Open the currency tab in the game and put a rare item in the middle slot. Auto detect reads it without a click."),
                 new Slide("roll-mods.jpg", "Pick what you want", "One hit is enough to stop. The slider asks for a better tier, and the app shows what it costs on average."),

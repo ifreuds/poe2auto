@@ -130,6 +130,8 @@ namespace AutoCraft
         public bool MenuHidden { get; set; }
         public string League { get; set; }                 // for prices, as on the trade site
         public bool InChaos { get; set; }                  // show prices in Chaos Orbs instead of Divine Orbs; everything is saved in Divine Orbs
+        public string PriceUnit { get; set; }              // of the market page: chaos, divine or exalted
+        public List<string> Pins { get; set; }             // items of the market page whose prices stay in the menu
         public List<string> Leagues { get; set; }          // from the currency exchange feed
         public string BookView { get; set; }              // the mod book: list, tiers or levels
         public bool BookSide { get; set; }                // the mod book: tiers on the side instead of in the list
@@ -147,7 +149,9 @@ namespace AutoCraft
             BagFirst = new Pt(); BagLast = new Pt();
             DepositClick = d.DepositClick; CopyHotkey = d.CopyHotkey;
             ActionDelayMs = d.ActionDelayMs; TabWaitMs = d.TabWaitMs;
-            LookForUpdates = true; LastRun = ""; LastAt = ""; Runs = new List<RunNote>(); League = ""; Leagues = new List<string>(); BookView = "list"; BookLevel = 82; PriceExact = new List<string>(); PriceTotal = true; PriceImplicit = true; Seen = new List<string>();
+            LookForUpdates = true; LastRun = ""; LastAt = ""; Runs = new List<RunNote>(); League = ""; Leagues = new List<string>(); BookView = "list"; BookLevel = 82; PriceExact = new List<string>(); PriceTotal = true; PriceImplicit = true;
+            PriceUnit = "chaos"; Pins = new List<string> { "Currency/CurrencyModValues", "Currency/CurrencyAddModToRare" };
+            Seen = new List<string>();
         }
 
         public bool ByHand(string currency) { Pt p; return Slots.TryGetValue(currency, out p) && p.Set; }

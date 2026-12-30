@@ -2,8 +2,12 @@
 
 A crafting helper for Path of Exile 2. Double-click `AutoCraft.exe` and pick what you want to craft:
 
-- **Waystones & tablets**: crafts a whole stash tab, then sorts it into your tabs.
+- **Waystones**: crafts a whole stash tab, then sorts it into your tabs.
+- **Tablets**: finds out what crafting is worth with your prices, then crafts and sorts one tab.
 - **Gear rolling**: rolls one piece of jewellery, armour or a weapon with Chaos Orbs until a modifier you picked lands, and keeps a profit log.
+- **Mod book**, **Crafting log**, **Tablet chances**, **Price check** (F10) and **Market prices**.
+
+The menu on the left is on every page. **Hide menu** folds it to small pictures.
 
 No install is needed, it uses the .NET Framework that comes with Windows 10 and 11. The exe is not in the repository: double-click `build.bat` once to make it. Keep the `.json` files and the `fonts` folder next to the exe.
 
@@ -17,14 +21,14 @@ A full run does many actions from one key press. That breaks GGG's rule of one a
 
 1. **Settings > Currency tab**: hover your currency tab in the game and press **F6**. If it is inside a folder, choose **In a folder** first and save the folder too.
 2. Click **Check in the game**. The app opens the tab, hovers all 37 slots and tells you if one is in another place. It uses nothing. An empty slot can't be checked.
-3. **Waystones > Setup** (or **Tablets > Setup**): save the tab with your items and one tab for each rule. F6 jumps to the next one by itself.
+3. **Waystones > Setup** (or **Tablets > Setup**): save the tab with your items, and for waystones one tab for each rule. F6 jumps to the next one by itself.
 4. On **Craft**, choose **Try 3 first** and start.
 
-Already used version 1.2 or older? Put the new files in the same folder, one last time. Your tabs, rules and filters are taken over, and the old files are kept as `waystone.json.old` and `tablet.json.old`.
+Already used version 1.2 or older? Put the new files in the same folder, one last time. Your tabs, rules and prices are taken over, and the old files are kept as `waystone.json.old` and `tablet.json.old`.
 
 ### Updates
 
-AutoCraft looks for a new version when it starts. If there is one, **Update to ...** appears on the first page. Click it: the app downloads the new version, checks it, closes and opens again. Your settings, rules and logs are never part of an update.
+AutoCraft looks for a new version when it starts. If there is one, **Update to ...** appears in the menu. Click it: the app downloads the new version, checks it, closes and opens again. Your settings, rules and logs are never part of an update.
 
 - **Settings > Updates** shows what is new, looks again, and can turn the check at start off. Nothing is installed without your click.
 - The version before is kept in the folder `previous`, with a copy of your settings and logs. If an update fails, the old version is put back by itself.
@@ -34,7 +38,7 @@ AutoCraft looks for a new version when it starts. If there is one, **Update to .
 
 The currency tab is set once, in Settings, and every crafter uses it. The places of the slots are pre-set from a 1920x1080 screenshot and scaled to the height of your screen. Only 1920x1080 was measured, so on another size use **Show in the game** and **Check in the game** first. To change one slot, click it, hover it in the game and press F6. The big slot in the middle, for the item you roll, can be set in the same way. A white dot marks slots you set by hand, and **Use the pre-set position** takes it back.
 
-The bag and the slots of a stash tab are worked out in the same way, and can be set by hand too.
+The inventory and the slots of a stash tab are worked out in the same way, and can be set by hand too.
 
 ### Keys
 
@@ -85,73 +89,36 @@ Good to know:
 
 ## Tablets
 
-It works in two steps that have their own pages:
+One list for each kind of tablet. A run uses only the list you open.
 
-- **Good modifiers** decides the crafting: which magic tablets are worth a Regal Orb, and which start over with an Alchemy.
-- **Sorting** comes after that: which finished tablets go to which tab, for which price.
+1. **Prices**: tick 1 to 4 modifiers, set the lowest roll, and click **Trade search**. It opens the trade site in your browser, filled in. Type the price you see, in chaos, exalted or divine, and add it. The highest price is always first. A magic price also counts for a rare tablet, unless you add a rare price for the same modifiers. Add what a normal tablet and a rare one without anything good cost, to compare.
+2. **Plan**: the app works out what each magic tablet is worth on average with regal and exalt, and with alchemy, orbs already paid. The highest number wins, and you can click another one. **Allow stopping at magic** adds the choice to leave a good magic tablet as it is. The plan is shown again only when a price has changed.
+3. **Craft and sort** (F8): the app reads the whole tab, crafts the tablets of this type, and puts them in groups inside the same tab, the best price first, column by column. **Automatic** starts a new column for each group when there is room, or leaves one empty slot between groups when the tab is full.
 
-### Quick setup
+After the run the app shows what the tablets are worth with your prices, minus the orbs, next to selling them as normal.
 
-The easiest start: open **Quick setup with prices** on either page. Tick the suffixes that are worth something, set the lowest roll, and type what a magic tablet with it costs today (**Look up** opens that search on the trade site). **Fill in my lists** then makes:
+The order of the orbs: Scroll of Wisdom, Orb of Transmutation, Orb of Augmentation (or straight to alchemy when nothing good can come any more), Regal Orb, Exalted Orb, Orb of Alchemy. Each tablet is read right before and right after every click. Rare tablets need the atlas passives Environment of the Exceptional and Divine Power for 4 modifiers.
 
-- the good modifiers for that tablet type
-- one filter for each suffix, with your price, in one tab
-- one filter for each pair of your 5 most valuable suffixes, in a second tab, because a finished tablet has 2 suffixes
+Left alone: tablets of another type, unique and corrupted ones, and tablets with fewer than 10 uses (**Setup > Options** changes that). They lie behind the others after sorting.
 
-The price of a pair is only a guess, the two prices added up, and is marked with "about". Type a real price and it stays. You can open the quick setup again to change prices: your own filters and prices are not touched. Add good prefixes by hand, there are only a few.
+**Setup** needs only the tab with your tablets and the currency tab.
 
-### Chances
+**Test first:** choose **Try 3 first** with cheap tablets. Sorting picks tablets up with the cursor and puts them down in another slot. If a run stops, look at your cursor first: it may hold a tablet. Put it in an empty slot of the tab and start again. Everything is written to `tablet.log`.
+
+The modifier list is `tablet-mods.json`, from the game data of version 1.0.1.2.2. Keep it next to the exe.
+
+### Tablet chances
 
 The app counts what every orb adds to a tablet, per tablet type and modifier (`tablet-rolls.json`, on your PC only). These are counts, so the file stays small. The first start with version 1.10 also reads the runs in `tablet.log`. The orbs are kept apart, because they don't show the same thing: a Regal or Exalted Orb is only used on tablets that already have a good modifier, and that one can't come again.
 
-Next to your own numbers are estimates from [POE2_HTC](https://github.com/Dboire9/POE2_HTC) by Dboire9, with roll counts by Morce Faster (AGPL-3.0). They are not part of AutoCraft: the app reads them from that project's page when you open Chances, and keeps them on your PC for a week. The game does not publish real numbers. The suffixes of Abyss, Breach, Delirium and Expedition are rough, worked out from tablets for sale. Nothing on this page changes what gets crafted.
-
-### Good modifiers
-
-Click a tablet type and add the modifiers that make it good. Prefixes are on the left, suffixes on the right, and the slider sets the lowest roll. For example, for Ritual: a high omen chance, or additional rerolls. A type without good modifiers is not crafted.
-
-One pass over the tab per currency:
-
-1. Scroll of Wisdom on unidentified tablets
-2. Orb of Transmutation on white ones
-3. Orb of Augmentation on magic ones with 1 modifier, but only if the tablet can still become good. If only suffixes are good and the first modifier is a bad suffix, the augment is skipped.
-4. Regal Orb on the good ones
-5. Exalted Orb on those, to reach 4 modifiers
-6. Orb of Alchemy on the bad ones: 4 new modifiers, the old ones are lost
-
-**Good with** asks for one good modifier, or for a good prefix together with a good suffix. **Alchemy on every one** skips the check. Every tablet is read right before and right after each click, because the next step depends on it.
-
-### Sorting
-
-A filter collects finished tablets for one price in one tab:
-
-- **Wanted modifiers**, with a lowest roll if you want one. **Use my good modifiers from crafting** fills them in. Without any, the filter takes every finished tablet of its type that fits no better filter, for example as a "Rest" tab.
-- **Needs**: any one of them, a prefix and a suffix, or a number of them.
-- **Never**: a tablet with it does not fit.
-- **Price**, in chaos, exalted or divine: typed in by hand and saved with the date and the league. If a tablet fits several filters, the highest price wins. Prices in different currencies are compared with the rates of the in-game currency exchange. Prices older than 7 days or from another league are marked as old.
-- **Look up price** opens the trade site in your browser, filled in with the tablet type, the uses left and the modifiers with their lowest rolls. The app itself never asks the site for anything.
-- The league comes from a list (the public feed of the currency exchange), or type the name of a private league. It counts for every crafter and is also in **Settings**.
-
-**Few uses left** (last row on the Sorting page): tablets with fewer than 10 uses get no currency. They stay in the tablet tab or go to a junk tab, and you can change the number.
-
-Tablets that fit no filter stay in the tablet tab. **Close gaps after sorting** (on by default) moves the last of them into the empty slots, but not after a run with a tablet limit. Unique tablets are left alone, and corrupted ones are not crafted.
-
-Filters from before version 1.5 are taken over: the modifiers that were worth a Regal become the good modifiers, and old prices stay in exalted.
-
-4 modifiers need the atlas passives Environment of the Exceptional and Divine Power.
-
-**Setup** works as for waystones. The currency tab and the bag are shared, so only the tablet tab and the target tabs are missing.
-
-**Test first:** the limit starts at 5 tablets. Use cheap ones, run **Craft only**, check them, then **Sort only**. The limit counts tablets that still need work, so pressing start again takes the next 5. Choose **Whole tab** when it works. Everything is written to `tablet.log`.
-
-The modifier list is `tablet-mods.json`, from the game data of version 1.0.1.2.2. Keep it next to the exe.
+Next to your own numbers are estimates from [POE2_HTC](https://github.com/Dboire9/POE2_HTC) by Dboire9, with roll counts by Morce Faster (AGPL-3.0). They are not part of AutoCraft: the app reads them from that project's page when you open the page or a tablet list, and keeps them on your PC for a week. The game does not publish real numbers. The suffixes of Abyss, Breach, Delirium and Expedition are rough, worked out from tablets for sale. The plan of a tablet list uses these estimates.
 
 ## Gear rolling
 
 Rolls one item with Chaos Orbs and stops the moment a modifier you want lands. A Chaos Orb takes one random modifier away and adds a new one.
 
 1. Put a rare item in the big slot in the middle of the **currency tab**. The app never leaves that tab.
-2. On the start page, choose **Auto detect the item** (or press F8): with the currency tab open, it moves the mouse to that slot and copies the item without clicking. The app then shows the item with its stats and modifiers, much like the game does. Or choose **Choose a base**: pick type and base from the list and type the item level. Armour is split into Str, Dex, Int and their mixes, and wands and staves by their element, because each has its own modifiers.
+2. Choose **Auto detect the item** (or press F8): with the currency tab open, it moves the mouse to that slot and copies the item without clicking. The app then shows the item with its stats and modifiers, much like the game does. Or choose **Choose a base**: pick type and base from the list and type the item level. Armour is split into Str, Dex, Int and their mixes, and wands and staves by their element, because each has its own modifiers.
 3. **Add prefix** or **Add suffix** opens the list of modifiers for this type. What your item can't roll is muted, with the reason next to it.
 4. Move the slider to ask for a better tier, or open **Show all tiers** and click one. T1 is the best. One hit is enough to stop.
 5. The top of the page shows the **expected cost** of a hit, in orbs and in Divine Orbs. Every modifier shows its own odds.
@@ -191,7 +158,7 @@ The older window for amulets still opens with `AutoCraft.exe /gear`.
 
 ## Mod book
 
-Everything an item type can get, on the PC and without loading. Open it from the start page, or with **Open in the mod book** in Gear rolling, which brings your item along. F8 reads the item in the middle slot of the currency tab, without a click.
+Everything an item type can get, on the PC and without loading. Open it from the menu, or with **Open in the mod book** in Gear rolling, which brings your item along. F8 reads the item in the middle slot of the currency tab, without a click.
 
 - **First page**: all gear types as pictures, armour by Str, Dex and Int. The search finds a modifier in all types and shows which items can have it.
 - **List**: prefixes and suffixes, grouped by theme. The big number is the chance among prefixes or suffixes, next to it the chance among all modifiers. Click a line to open its tiers, as many lines as you like, or show them **On the side**.
@@ -200,6 +167,16 @@ Everything an item type can get, on the PC and without loading. Open it from the
 - What your item can't get is grey, with the reason. A yellow level is too high for the item level you set.
 
 Weights are community estimates from poe2db. `~` marks an estimate from a similar item type, "no data" means that nobody has published one. The coloured words under a modifier are the game's tags; the search finds them too.
+
+## Market prices
+
+Prices of everything on the currency exchange, plus uniques and tablets, in chaos, divine or exalted. Search, pick a kind, click a title to sort. Click an item for its last 7 days.
+
+- **Star**: pins an item, so its price stays in the menu.
+- The list is new every hour. The last one is kept as `market.json.gz`, so it also opens without internet.
+- Exchange prices are what players really paid, from GGG's public trade history. Prices of uniques and tablets are asking prices from [poe.ninja](https://poe.ninja). A price with few trades or few items on sale is marked, because it can be off.
+- Rare gear and waystones have no price here, because each one is different.
+- `.github/workflows/market.yml` makes the list on GitHub once an hour and puts it on the branch `market-data`. The app only reads that one file.
 
 ## Rebuilding from source
 

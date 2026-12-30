@@ -31,7 +31,7 @@ namespace AutoCraft
     {
         const string HomeIcon = "M4,11 L12,4.5 L20,11 M6.5,9.5 V19.5 H17.5 V9.5", WayIcon = "M12,4 A8,8 0 1 1 11.99,4 M12,8.5 A3.5,3.5 0 1 1 11.99,8.5 M12,4 V8.5 M12,15.5 V20 M4,12 H8.5 M15.5,12 H20",
             MenuTabletIcon = "M5,6 L7,4 H17 L19,6 V18 L17,20 H7 L5,18 Z M12,8 L15,12 L12,16 L9,12 Z", RollIcon = "M19,8 A8,8 0 1 0 20,13 M19.5,4 V8.5 H15", BookIcon = "M5,5 H11 L12,6.5 L13,5 H19 V18.5 H13 L12,20 L11,18.5 H5 Z M12,6.5 V20",
-            LogIcon = "M6,4 H18 V20 H6 Z M9,8.5 H15 M9,12 H15 M9,15.5 H12.5", OddsIcon = "M5,19 V12 M10,19 V6 M15,19 V14 M20,19 V9", FoldIcon = "M13.5,6 L7.5,12 L13.5,18 M19.5,6 L13.5,12 L19.5,18", UnfoldIcon = "M4.5,6 L10.5,12 L4.5,18 M10.5,6 L16.5,12 L10.5,18";
+            LogIcon = "M6,4 H18 V20 H6 Z M9,8.5 H15 M9,12 H15 M9,15.5 H12.5", OddsIcon = "M5,19 V12 M10,19 V6 M15,19 V14 M20,19 V9", PriceIcon = "M12,4 H19.5 V11.5 L11.5,19.5 L4.5,12.5 Z M15.5,8 H15.51", MarketIcon = "M4,17 L9.5,11 L13.5,14.5 L20,7.5 M15.5,7.5 H20 V12", FoldIcon = "M13.5,6 L7.5,12 L13.5,18 M19.5,6 L13.5,12 L19.5,18", UnfoldIcon = "M4.5,6 L10.5,12 L4.5,18 M10.5,6 L16.5,12 L10.5,18";
 
         internal const double MenuWidth = 232, FoldedWidth = 72, PageWidth = 1180, SmallPage = 1120;
 
@@ -47,7 +47,9 @@ namespace AutoCraft
                 new Place { Id = "roll", Group = "Craft", Name = "Gear rolling", Icon = RollIcon, Open = OpenJewel, Line = () => rolled.Count == 0 ? "Roll one item until it hits" : rolled[rolled.Count - 1].Base + (rolled[rolled.Count - 1].IsHit() ? ", hit" : ", no hit"), Picture = SwordPicture },
                 new Place { Id = "mods", Group = "Craft", Name = "Mod book", Icon = BookIcon, Open = OpenBook, Line = () => "Every modifier for " + jewelMods.Kinds.Count + " item types", Picture = () => ArtOfBase("Wyrmscale Coat", 150) },
                 new Place { Id = "log", Group = "Track", Name = "Crafting log", Icon = LogIcon, Open = () => OpenLog(), Line = LogLine, Picture = () => ArtOfBase("Gold Amulet", 108) },
-                new Place { Id = "odds", Group = "Track", Name = "Tablet chances", Icon = OddsIcon, Open = () => OpenCrafter("tab", "odds"), Line = () => { int n = tabRolls.Used.Sum(o => o.Count); return n == 0 ? "What tablets really roll" : n.ToString("N0", CultureInfo.InvariantCulture) + " rolls counted"; }, Picture = () => Icons.Get("Breach Tablet", 104, true) }
+                new Place { Id = "odds", Group = "Track", Name = "Tablet chances", Icon = OddsIcon, Open = () => OpenCrafter("tab", "odds"), Line = () => { int n = tabRolls.Used.Sum(o => o.Count); return n == 0 ? "What tablets really roll" : n.ToString("N0", CultureInfo.InvariantCulture) + " rolls counted"; }, Picture = () => Icons.Get("Breach Tablet", 104, true) },
+                new Place { Id = "price", Group = "Market", Name = "Price check", Icon = PriceIcon, Open = () => Go("price"), Line = () => priceNotes.Count == 0 ? "Hover an item, press F10" : priceNotes.Count + (priceNotes.Count == 1 ? " price" : " prices") + " saved", Picture = () => ArtOfBase("Gold Ring", 92) },
+                new Place { Id = "market", Group = "Market", Name = "Market prices", Icon = MarketIcon, Open = () => Go("market"), Line = () => "Currency, uniques and more", Picture = () => Icons.Get("Divine Orb", 96, true) }
             };
         }
 
@@ -118,7 +120,7 @@ namespace AutoCraft
                 top.Children.Add(MenuRow(p.Icon, p.Name, at == p.Id, folded, p.Open));
             }
             var low = new StackPanel();
-            FrameworkElement pins = Pinned(folded);
+            FrameworkElement pins = MarketPins(folded);
             if (pins != null) low.Children.Add(pins);
             if (HasUpdate) low.Children.Add(MenuRow(UpdateIcon, updating ? "Updating" : "Update to " + newest.Version, false, folded, () => { if (updating) { settingsAt = "update"; Go("settings"); } else UpdateNow(); }, Ui.Ember));
             low.Children.Add(MenuRow(Ui.Sliders, "Settings", at == "settings", folded, () => { slotAt = null; Go("settings"); }));
@@ -135,9 +137,6 @@ namespace AutoCraft
             AutomationProperties.SetName(bar, "Menu");
             return bar;
         }
-
-        // Filled by the market page, when there is one.
-        FrameworkElement Pinned(bool folded) { return null; }
 
         Button MenuRow(string icon, string name, bool on, bool folded, Action open, Brush color = null)
         {

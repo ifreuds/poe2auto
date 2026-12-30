@@ -36,7 +36,7 @@ namespace AutoCraft
             try
             {
                 int missing = Icons.Download(n => { });
-                missing += Icons.ArtNow(Hub.DemoArts());
+                missing += Icons.ArtNow(Hub.DemoArts().Concat(Hub.DemoMarketArts()));
                 File.WriteAllText(Path.Combine(dir, "icons.txt"), missing + " icons missing, " + Hub.OddsCheck());
                 var a = new Application { ShutdownMode = ShutdownMode.OnExplicitShutdown };
                 var h = new Hub(true) { Left = 0, Top = 0, WindowStartupLocation = WindowStartupLocation.Manual };
@@ -321,10 +321,56 @@ namespace AutoCraft
             jewelView = "roll"; root.Width = FoldedWidth + SmallPage; root.Height = 600; take("43-jewel-small"); root.Width = MenuWidth + PageWidth; root.Height = 740;
             DemoCraft(take);
             DemoPrice(take, shot, sword);
+            DemoMarket(take, shotAsIs);
             foreach (string id in Guide.Pages.Keys) for (int i = 0; i < Guide.Pages[id].Length; i++) { guideAt = id; slide = i; ShowSlide(); take("90-guide-" + id + "-" + (i + 1)); }
             CloseGuide();
             jewelView = "roll";
             if (JewelMissing().Count != 0) throw new Exception("jewellery is not ready to start");
+        }
+
+        const string MarketSample = "tools/market-sample.json.gz"; // part of a real list, not in the package
+
+        internal static IEnumerable<string> DemoMarketArts()
+        {
+            string f = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, MarketSample);
+            IEnumerable<string> icons = Enumerable.Range(0, MarketKinds.GetLength(0)).Select(i => "Art/2DItems/" + MarketKinds[i, 1]).Concat(Enumerable.Range(0, UniqueKinds.GetLength(0)).Select(i => "Art/2DItems/" + UniqueKinds[i, 1]));
+            return File.Exists(f) ? MarketList.Read(File.ReadAllBytes(f)).Leagues[0].Items.Select(i => i.Art).Concat(icons) : icons;
+        }
+
+        void DemoMarket(Action<string> take, Action<string> asIs)
+        {
+            Action<string> press = name =>
+            {
+                Render(); UpdateLayout();
+                Button b = Buttons(this).FirstOrDefault(x => System.Windows.Automation.AutomationProperties.GetName(x) == name || Texts(x).Any(t => t.Text == name));
+                if (b == null) throw new Exception("no button " + name);
+                b.RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent));
+            };
+            page = "market"; list = null; take("95-market-loading");
+            listProblem = "The remote name could not be resolved."; take("95-market-no-internet"); listProblem = "";
+            if (!File.Exists(FilePath(MarketSample))) return;
+            list = MarketList.Read(File.ReadAllBytes(FilePath(MarketSample)));
+            take("95-market");
+            root.Width = 1688; root.Height = 1009; take("95-market-full"); root.Width = 948; root.Height = 740; take("95-market-narrow"); root.Width = 1180;
+            press("Omens"); press("Pin Omen of Whittling");
+            if (!app.Pins.Contains(Prices().Items.First(i => i.Name == "Omen of Whittling").Id)) throw new Exception("the star does not pin");
+            press("Exalted"); if (app.PriceUnit != MarketList.Exalted) throw new Exception("the unit does not change");
+            press("Sort by price"); press("Sort by price"); if (mktSort != "price" || !mktUp) throw new Exception("a second click does not turn the order");
+            take("96-market-omens");
+            press("Divine"); press("Uniques"); if (mktSort != "price" || mktUp) throw new Exception("uniques do not start with the most expensive");
+            mktAt = Prices().Items.First(i => i.Name == "Temporalis").Id; take("97-market-uniques");
+            press("Armour"); take("97-market-unique-armour");
+            press("Tablets"); if (mktKind != MarketList.Uniques && mktKind != MarketList.Tablets) throw new Exception("the wrong list opened");
+            mktKind = "Uniques"; mktSub = ""; press("Chaos"); mktFind = "exalted"; take("98-market-search"); mktFind = "no such thing"; take("98-market-nothing"); mktFind = "";
+            press("Pinned"); take("98-market-pinned");
+            Inside<MarketLine>(this).Last().Show(3); asIs("99-market-line");
+            foreach (bool thin in new[] { false, true })
+            {
+                var side = Ui.Box(MarketPins(thin), 12, null, 0); side.Width = thin ? 72 : 232; side.HorizontalAlignment = HorizontalAlignment.Left;
+                body.Child = side; body.UpdateLayout(); asIs(thin ? "99-pins-folded" : "99-pins");
+                side.Child = null;
+            }
+            mktKind = Everything; app.PriceUnit = MarketList.Chaos; page = "jewel";
         }
 
         // Crafts an amulet from the rolling log the way a player would, with clicks and F7.
