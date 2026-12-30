@@ -277,7 +277,7 @@ namespace AutoCraft
 
         public List<string> Asked()
         {
-            return Rows.Where(r => r.On).Select(r => (r.Similar ? (r.ByTier ? "T" + r.Tier + "+ " : r.Lines[0].Min > 0 ? r.Lines[0].Min.ToString("0.##", CultureInfo.InvariantCulture) + "+ " : "") + Regex.Replace(r.Roll.Mod.Text, Words, r.Any).Replace("+#% to ", "").Replace("Adds # to # ", "added ") : r.Roll.Text) + (r.OnlyFractured && r.CanFracture ? " (fractured)" : "")).ToList();
+            return Rows.Where(r => r.On).Select(r => (r.Similar ? (r.ByTier ? "T" + r.Tier + "+ " : r.Lines[0].Min > 0 ? r.Lines[0].Min.ToString("0.##", CultureInfo.InvariantCulture) + "+ " : "") + Regex.Replace(r.Roll.Mod.Text, Words, r.Any == "Any element" ? "any-element" : "any-type").Replace("+#% to ", "").Replace("Adds # to # ", "added ") : r.Roll.Text) + (r.OnlyFractured && r.CanFracture ? " (fractured)" : "")).ToList();
         }
     }
 
