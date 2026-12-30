@@ -49,7 +49,7 @@ namespace AutoCraft
 
         string CraftArt(string name, string kind) { GearBase b = jewelMods.Base(name) ?? (jewelMods.Kind(kind) != null ? BaseNow(kind) : null); return b == null ? "" : b.Art; }
         static string CraftName(CraftRecord r) { return r.Name.Length > 0 ? r.Name : "New item"; }
-        static string StatusName(string s) { return s == CraftRecord.ForSale ? "For sale" : s == CraftRecord.Sold ? "Sold" : s == CraftRecord.Kept ? "Kept" : s == CraftRecord.Failed ? "Failed" : "Crafting"; }
+        static string StatusName(string s) { return s == CraftRecord.ForSale ? "For sale" : s == CraftRecord.Sold ? "Sold" : s == CraftRecord.Kept ? "Kept" : s == CraftRecord.Failed ? "Failed" : "Open"; }
 
         // ---------- all items ----------
 
