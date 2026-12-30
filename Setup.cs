@@ -8,6 +8,7 @@
 
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.Drawing;
 using System.Linq;
 
@@ -84,6 +85,30 @@ namespace AutoCraft
         {
             double most = atBase * screen.Height / (double)BaseHeight;
             return a.Set && b.Set && Math.Abs(a.X - b.X) <= most && Math.Abs(a.Y - b.Y) <= most;
+        }
+    }
+
+    // One finished run, for the numbers on the home page.
+    public class RunNote
+    {
+        public string When { get; set; }
+        public string What { get; set; }        // "way" or "tab"
+        public int Count { get; set; }
+        public int Orbs { get; set; }
+
+        public DateTime Time() { DateTime t; return DateTime.TryParse(When, CultureInfo.InvariantCulture, DateTimeStyles.None, out t) ? t : DateTime.MinValue; }
+
+        public static string Ago(DateTime t, DateTime now)
+        {
+            int days = (now.Date - t.Date).Days;
+            return days <= 0 ? "today" : days == 1 ? "yesterday" : days < 7 ? days + " days ago" : "on " + t.ToString("d MMM", CultureInfo.InvariantCulture);
+        }
+
+        // Scrolls are not orbs. Only the newest runs are kept, so the settings stay small.
+        public static void Add(List<RunNote> all, string what, int count, IDictionary<string, int> used, DateTime now)
+        {
+            all.Add(new RunNote { When = now.ToString("yyyy-MM-ddTHH:mm:ss"), What = what, Count = count, Orbs = used.Where(u => !u.Key.StartsWith("Scroll")).Sum(u => u.Value) });
+            if (all.Count > 200) all.RemoveRange(0, all.Count - 200);
         }
     }
 

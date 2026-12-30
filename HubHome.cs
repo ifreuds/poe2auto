@@ -27,30 +27,6 @@ namespace AutoCraft
         public Func<FrameworkElement> Picture;  // the item on the card
     }
 
-    // One finished run, for the numbers on the home page.
-    public class RunNote
-    {
-        public string When { get; set; }
-        public string What { get; set; }        // "way" or "tab"
-        public int Count { get; set; }
-        public int Orbs { get; set; }
-
-        public DateTime Time() { DateTime t; return DateTime.TryParse(When, CultureInfo.InvariantCulture, DateTimeStyles.None, out t) ? t : DateTime.MinValue; }
-
-        public static string Ago(DateTime t, DateTime now)
-        {
-            int days = (now.Date - t.Date).Days;
-            return days <= 0 ? "today" : days == 1 ? "yesterday" : days < 7 ? days + " days ago" : "on " + t.ToString("d MMM", CultureInfo.InvariantCulture);
-        }
-
-        // Scrolls are not orbs. Only the newest runs are kept, so the settings stay small.
-        public static void Add(List<RunNote> all, string what, int count, IDictionary<string, int> used, DateTime now)
-        {
-            all.Add(new RunNote { When = now.ToString("yyyy-MM-ddTHH:mm:ss"), What = what, Count = count, Orbs = used.Where(u => !u.Key.StartsWith("Scroll")).Sum(u => u.Value) });
-            if (all.Count > 200) all.RemoveRange(0, all.Count - 200);
-        }
-    }
-
     public partial class Hub
     {
         const string HomeIcon = "M4,11 L12,4.5 L20,11 M6.5,9.5 V19.5 H17.5 V9.5", WayIcon = "M12,4 A8,8 0 1 1 11.99,4 M12,8.5 A3.5,3.5 0 1 1 11.99,8.5 M12,4 V8.5 M12,15.5 V20 M4,12 H8.5 M15.5,12 H20",
