@@ -26,10 +26,10 @@ namespace AutoCraft
         public Func<PriceNote> Last = () => null;
         public Action Open = () => { }, PickLeague = () => { };
         public Action<PriceRow> Chose = r => { };       // exact or similar was changed
+        public Action ChoseTotal = () => { };           // total or single resistances, with or without the implicit
         public Action<double, string> Keep = (price, coin) => { };
         public bool Opened;
         string coin = "divine", typed = "";
-        int way = PriceSearch.ThisTier;
         readonly Border box;
         readonly Rect_ screen;
         readonly System.Drawing.Point mouse;
@@ -80,11 +80,12 @@ namespace AutoCraft
             var p = new StackPanel();
             p.Children.Add(Ui.Split(Ui.Col(Ui.Text(it.Name.Length > 0 ? it.Name : it.Base, 20, null, true),
                 Ui.Hint((it.Name.Length > 0 ? it.Base + ", " : "") + (it.Level > 0 ? "item level " + it.Level : it.Rarity))), Ui.Icon(Ui.Cross, "Close (Esc)", Close).Top()).At(4, 0, -8, 10));
-            if (Search.Rows.Count > 0)
+            if (Search.Rows.Count > 0 || Search.Total != null)
             {
-                p.Children.Add(Ui.Split(Ui.Hint("At least").At(4), Ui.Seg(way, v => { way = v; Search.SetAll(v); Draw(); }, PriceSearch.ThisTier, "This tier", PriceSearch.ThisRoll, "This roll", PriceSearch.AnyRoll, "Any roll")).At(0, 0, 0, 8));
+                p.Children.Add(Ui.Split(Ui.Hint("Set all to at least").At(4), Ui.Seg(AllWay(), v => { Search.SetAll(v); Draw(); }, PriceSearch.ThisTier, "This tier", PriceSearch.OneLower, "1 tier lower", PriceSearch.ThisRoll, "This roll", PriceSearch.AnyRoll, "Any roll")).At(0, 0, 0, 8));
                 var rows = new StackPanel();
-                foreach (PriceRow r in Search.Rows) rows.Children.Add(Row(r));
+                if (Search.Total != null) rows.Children.Add(Resistances());
+                foreach (PriceRow r in Search.Rows.Where(x => !Search.InTotal(x))) rows.Children.Add(Row(r));
                 list.Content = null;
                 var was = list.Parent as Panel;
                 if (was != null) was.Children.Remove(list);
@@ -124,22 +125,78 @@ namespace AutoCraft
 
         FrameworkElement Row(PriceRow r)
         {
-            var tick = new Border { Width = 24, Height = 24, CornerRadius = new CornerRadius(7), Background = r.On ? Ui.Main : Ui.Track, Child = r.On ? Ui.Line(Ui.Check, 16, Brushes.White) : null, VerticalAlignment = VerticalAlignment.Center };
             string tier = (r.Roll.Tier > 0 ? "T" + r.Roll.Tier + " " : "") + (r.Roll.IsPrefix ? "prefix" : "suffix");
             var note = Ui.Row(Ui.Text(r.Roll.Tier > 0 ? tier : char.ToUpperInvariant(tier[0]) + tier.Substring(1), 13, Ui.Dim), r.Roll.Kind.Length > 0 ? Ui.Text(", " + r.Roll.Kind, 13, r.Roll.Kind.Contains("fractured") ? Ui.Amber : Ui.Dim) : null);
-            // the whole text switches the modifier on and off, not only the small box
-            Button left = Ui.Raw(Ui.Columns(new double[] { 36, 0 }, tick, Ui.Col(Ui.Text(r.Roll.Text, 15, r.On ? Ui.Ink : Ui.Dim), note)), () => { r.On = !r.On; Draw(); }, Ui.None, Ui.Hover, Ui.Picked, 10, 48, 8);
-            left.HorizontalAlignment = HorizontalAlignment.Stretch; left.HorizontalContentAlignment = HorizontalAlignment.Stretch;
+            Button left = Ticked(r.On, Ui.Text(r.Roll.Text, 15, r.On ? Ui.Ink : Ui.Dim), note, () => { r.On = !r.On; Draw(); });
             System.Windows.Automation.AutomationProperties.SetName(left, r.Roll.Text + (r.On ? ", on" : ", off"));
             StackPanel all = Ui.Col(Ui.Split(left, r.On ? Least(r) : null));
-            if (r.On && (r.Family.Count > 1 || r.CanFracture))
+            if (r.On)
             {
                 WrapPanel how = Ui.Wrap();
+                var quick = new Border();
+                Action ways = () => quick.Child = r.CanTier ? r.Similar && r.ByTier
+                    ? Small(r.Way, v => { r.Set(v); Draw(); }, PriceSearch.ThisTier, "T" + r.OwnTier, PriceSearch.OneLower, "T" + r.Lower, PriceSearch.AnyRoll, "Any")
+                    : Small(r.Way, v => { r.Set(v); Draw(); }, PriceSearch.ThisTier, "T" + r.OwnTier, PriceSearch.OneLower, "T" + r.Lower, PriceSearch.ThisRoll, "Roll", PriceSearch.AnyRoll, "Any")
+                    : Small(r.Way == PriceSearch.ThisTier || r.Way == PriceSearch.OneLower ? PriceSearch.ThisRoll : r.Way, v => { r.Set(v); Draw(); }, PriceSearch.ThisRoll, "Roll", PriceSearch.AnyRoll, "Any");
+                ways(); typedNow[r] = ways;
+                if (r.Lines.Any(l => l.Value > 0)) how.Children.Add(quick);
                 if (r.Family.Count > 1) how.Children.Add(Small(r.Similar, v => { r.Similar = v; Chose(r); Draw(); }, true, r.Any, false, "Only " + r.Word));
                 if (r.CanFracture) how.Children.Add(Small(r.OnlyFractured, v => { r.OnlyFractured = v; Draw(); }, true, "Fractured", false, "Or not"));
                 all.Children.Add(how.At(42, 0, 0, 4));
             }
-            return new Border { Background = r.On ? Ui.Raised : Ui.None, CornerRadius = new CornerRadius(12), Padding = new Thickness(4, 3, 8, 3), Margin = new Thickness(0, 0, 0, 4), Child = all };
+            return Boxed(all, r.On);
+        }
+
+        // Redraws only the quick choices of a modifier, so typing a number does not lose the cursor.
+        readonly Dictionary<PriceRow, Action> typedNow = new Dictionary<PriceRow, Action>();
+
+        static int WayOf(PriceRow r) { return r.Tier == r.OwnTier ? PriceSearch.ThisTier : r.Tier == r.Lower ? PriceSearch.OneLower : r.Tier == r.Roll.Mod.Tiers.Count ? PriceSearch.AnyRoll : PriceSearch.Typed; }
+
+        // The choice that all of them have now, or none.
+        int AllWay()
+        {
+            List<int> l = Search.Rows.Where(r => !Search.InTotal(r)).Select(r => r.Way).Concat(Search.Total != null && Search.AsTotal ? new[] { Search.Total.Way } : new int[0]).Distinct().ToList();
+            return l.Count == 1 ? l[0] : PriceSearch.Typed;
+        }
+
+        // Elemental resistance: one total, or each modifier by itself.
+        FrameworkElement Resistances()
+        {
+            PriceTotal t = Search.Total;
+            FrameworkElement which = Small(Search.AsTotal, v => { Search.AsTotal = v; ChoseTotal(); Draw(); }, true, "Total", false, "One by one");
+            if (!Search.AsTotal) return Ui.Split(Ui.Hint("Elemental resistance").At(12), which).At(0, 0, 4, 4);
+            Button left = Ticked(t.On, Ui.Text("+" + Say(t.Of(PriceSearch.ThisRoll)) + "% total elemental resistance", 15, t.On ? Ui.Ink : Ui.Dim),
+                Ui.Text(t.Fixed > 0 ? "Modifiers " + Say(t.Of(PriceSearch.ThisRoll) - (t.WithImplicit ? t.Fixed : 0)) + "%, implicit and runes " + Say(t.Fixed) + "%" : "All its fire, cold and lightning resistance", 13, Ui.Dim), () => { t.On = !t.On; Draw(); });
+            System.Windows.Automation.AutomationProperties.SetName(left, "Total elemental resistance" + (t.On ? ", on" : ", off"));
+            var quick = new Border();
+            Action ways = () => quick.Child = Small(t.Way, v => { t.Set(v); Draw(); }, PriceSearch.ThisTier, "This tier", PriceSearch.OneLower, "1 lower", PriceSearch.ThisRoll, "Roll", PriceSearch.AnyRoll, "Any");
+            ways();
+            TextBox b = Box(t.Min, "At least, total elemental resistance", v => { if (v == t.Min) return; t.Min = v; t.Way = PriceSearch.Typed; ways(); });
+            StackPanel all = Ui.Col(Ui.Split(left, t.On ? b.At(6) : null));
+            if (t.On) all.Children.Add(Ui.Wrap(quick, Small(t.WithImplicit, v => { t.WithImplicit = v; if (t.Way != PriceSearch.Typed) t.Set(t.Way); ChoseTotal(); Draw(); }, true, "With implicit", false, "Without")).At(42, 0, 0, 0));
+            all.Children.Add(which.At(42, 0, 0, 4));
+            return Boxed(all, t.On);
+        }
+
+        static Border Boxed(UIElement child, bool on) { return new Border { Background = on ? Ui.Raised : Ui.None, CornerRadius = new CornerRadius(12), Padding = new Thickness(4, 3, 8, 3), Margin = new Thickness(0, 0, 0, 4), Child = child }; }
+
+        // The whole text switches it on and off, not only the small box.
+        static Button Ticked(bool on, UIElement text, UIElement note, Action click)
+        {
+            var tick = new Border { Width = 24, Height = 24, CornerRadius = new CornerRadius(7), Background = on ? Ui.Main : Ui.Track, Child = on ? Ui.Line(Ui.Check, 16, Brushes.White) : null, VerticalAlignment = VerticalAlignment.Center, HorizontalAlignment = HorizontalAlignment.Left };
+            Button left = Ui.Raw(Ui.Columns(new double[] { 36, 0 }, tick, Ui.Col(text, note)), click, Ui.None, Ui.Hover, Ui.Picked, 10, 48, 8);
+            left.HorizontalAlignment = HorizontalAlignment.Stretch; left.HorizontalContentAlignment = HorizontalAlignment.Stretch;
+            return left;
+        }
+
+        static TextBox Box(double min, string name, Action<double> changed)
+        {
+            TextBox b = Ui.Input(Say(min), v => changed(Number(v)), 15, false, Ui.Panel);
+            b.Width = 74; b.Height = 38; b.TextAlignment = TextAlignment.Center;
+            b.ToolTip = "At least. Empty = any roll";
+            b.GotKeyboardFocus += delegate { b.Dispatcher.BeginInvoke((Action)b.SelectAll); }; // type over it at once
+            System.Windows.Automation.AutomationProperties.SetName(b, name);
+            return b;
         }
 
         static FrameworkElement Small<T>(T now, Action<T> pick, params object[] valuesAndNames)
@@ -156,7 +213,7 @@ namespace AutoCraft
             if (r.Similar && r.ByTier)
             {
                 int worst = r.Roll.Mod.Tiers.Count;
-                Button less = Ui.Icon(Ui.Down, "Also a lower tier", () => { r.Tier = Math.Min(worst, r.Tier + 1); Draw(); }), more = Ui.Icon(Ui.Up, "Only a higher tier", () => { r.Tier = Math.Max(1, r.Tier - 1); Draw(); });
+                Button less = Ui.Icon(Ui.Down, "Also a lower tier", () => { r.Tier = Math.Min(worst, r.Tier + 1); r.Way = WayOf(r); Draw(); }), more = Ui.Icon(Ui.Up, "Only a higher tier", () => { r.Tier = Math.Max(1, r.Tier - 1); r.Way = WayOf(r); Draw(); });
                 foreach (Button b in new[] { less, more }) b.Width = 36;
                 less.IsEnabled = r.Tier < worst; more.IsEnabled = r.Tier > 1;
                 TextBlock t = Ui.Text(r.Tier == 1 ? "T1" : "T" + r.Tier + " or better", 15, null, true);
@@ -168,11 +225,8 @@ namespace AutoCraft
             {
                 PriceLine line = l;
                 if (line.Value <= 0) continue; // a modifier without a number
-                TextBox b = Ui.Input(Say(line.Min), v => line.Min = Number(v), 15, false, Ui.Panel);
-                b.Width = 74; b.Height = 38; b.TextAlignment = TextAlignment.Center;
-                b.ToolTip = line.Text.StartsWith("Adds ") ? "At least, the middle of both numbers" : "At least. Empty = any roll";
-                b.GotKeyboardFocus += delegate { b.Dispatcher.BeginInvoke((Action)b.SelectAll); }; // type over it at once
-                System.Windows.Automation.AutomationProperties.SetName(b, "At least, " + line.Text);
+                TextBox b = Box(line.Min, "At least, " + line.Text, v => { if (v == line.Min) return; line.Min = v; r.Way = PriceSearch.Typed; Action a; if (typedNow.TryGetValue(r, out a)) a(); });
+                if (line.Text.StartsWith("Adds ")) b.ToolTip = "At least, the middle of both numbers";
                 p.Children.Add(b.At(6));
             }
             return p;
@@ -246,6 +300,9 @@ namespace AutoCraft
                 if (!r.Similar) app.PriceExact.Add(r.Group);
                 if (!demo) Save();
             };
+            s.AsTotal = app.PriceTotal;
+            if (s.Total != null) { s.Total.WithImplicit = app.PriceImplicit; s.Total.Set(PriceSearch.ThisTier); }
+            w.ChoseTotal = () => { app.PriceTotal = s.AsTotal; if (s.Total != null) app.PriceImplicit = s.Total.WithImplicit; if (!demo) Save(); };
             w.Keep = (price, coin) =>
             {
                 priceNotes.Add(new PriceNote { Time = DateTime.Now.ToString("yyyy-MM-ddTHH:mm:ss"), League = app.League, Key = s.Key(), Item = (s.Item.Name.Length > 0 ? s.Item.Name + ", " : "") + (s.Base != null ? s.Base.Name : s.Item.Base), Asked = s.Asked(), Price = price, Coin = coin });
@@ -300,8 +357,8 @@ namespace AutoCraft
         // Made-up items, only for the pictures and as a check that the window can draw them.
         void DemoPrice(Action<string> take, Action<string, Window> shot, string sword)
         {
-            const string ring = "Item Class: Rings\r\nRarity: Rare\r\nGloom Loop\r\nSapphire Ring\r\n--------\r\nItem Level: 82\r\n--------\r\n{ Prefix Modifier \"Flaming\" (Tier: 3) }\r\nAdds 15(13-19) to 30(27-32) Fire damage to Attacks\r\n"
-                + "{ Suffix Modifier \"of the Magma\" (Tier: 1) }\r\n+45(41-45)% to Fire Resistance\r\n{ Fractured Suffix Modifier \"of the Penguin\" (Tier: 5) }\r\n+22(21-25)% to Cold Resistance\r\n";
+            const string ring = "Item Class: Rings\r\nRarity: Rare\r\nGloom Loop\r\nSapphire Ring\r\n--------\r\nItem Level: 82\r\n--------\r\n{ Implicit Modifier }\r\n+25(20-30)% to Cold Resistance\r\n--------\r\n{ Prefix Modifier \"Flaming\" (Tier: 3) }\r\nAdds 15(13-19) to 30(27-32) Fire damage to Attacks\r\n"
+                + "{ Suffix Modifier \"of the Magma\" (Tier: 1) }\r\n+45(41-45)% to Fire Resistance\r\n{ Fractured Suffix Modifier \"of the Test\" (Tier: 5) }\r\n+22(21-25)% to Cold Resistance\r\n";
             foreach (string text in new[] { ring, sword })
             {
                 PriceSearch s = PriceSearch.Of(text, jewelMods, tradeStats, app.PriceExact).With(tradeStats);
@@ -310,6 +367,7 @@ namespace AutoCraft
                 string name = text == ring ? "ring" : "sword";
                 w.Show(); shot("80-price-" + name, w);
                 w.Opened = true; w.Keep(text == ring ? 3 : 12.5, "divine"); w.Draw(); shot("81-price-" + name + "-saved", w);
+                s.SetAll(PriceSearch.OneLower); s.AsTotal = false; w.Draw(); shot("82-price-" + name + "-lower", w); s.AsTotal = true;
                 s.Rows[0].On = false; s.SetAll(PriceSearch.AnyRoll); w.Draw(); shot("82-price-" + name + "-any", w);
                 w.Close();
             }

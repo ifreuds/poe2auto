@@ -107,6 +107,27 @@ namespace AutoCraft
             s.Rows[1].Tier = 1;
             Check(((object[])((Dictionary<string, object>)ser.DeserializeObject(Json(s)))["stats"]).Length == 1, "two of the same tier are one group on the site");
 
+            // one modifier by itself, one tier lower
+            s = Read("Rings", "Sapphire Ring", Block("Suffix", 1, "+45(41-45)% to Fire Resistance"), Block("Suffix", 5, "+22(21-25)% to Cold Resistance"));
+            s.Rows[0].Set(PriceSearch.OneLower);
+            Check(s.Rows[0].Lines[0].Min == 36 && s.Rows[1].Lines[0].Min == 21 && s.Rows[0].Lower == 2, "one tier lower for one modifier only: " + s.Rows[0].Lines[0].Min);
+            s.SetAll(PriceSearch.OneLower);
+            Check(s.Rows[1].Lines[0].Min == 16 && s.Total.Min == 52, "one tier lower for all, the total too: " + s.Total.Min);
+
+            // the total of the elemental resistances
+            Check(PriceSearch.Elements("+45% to Fire Resistance") == 1 && PriceSearch.Elements("+12% to all Elemental Resistances") == 3 && PriceSearch.Elements("+9% to Fire and Chaos Resistances") == 1 && PriceSearch.Elements("+9% to Chaos Resistance") == 0 && PriceSearch.Elements("+2% to Maximum Fire Resistance") == 0, "what counts for the total");
+            string imp = "{ Implicit Modifier }\r\n+25(20-30)% to Cold Resistance\r\n--------\r\n";
+            s = Read("Rings", "Sapphire Ring", imp, Block("Suffix", 1, "+45(41-45)% to Fire Resistance"), Block("Suffix", 5, "+22(21-25)% to Lightning Resistance"));
+            s.AsTotal = true;
+            Check(s.Total.Fixed == 25 && s.Total.Min == 87 && s.Total.Of(PriceSearch.ThisRoll) == 92, "with the implicit: 41 + 21 + 25 = " + s.Total.Min);
+            Check(Json(s).Contains("\"id\":\"pseudo.pseudo_total_elemental_resistance\",\"value\":{\"min\":87}") && !Json(s).Contains("stat_"), "the total replaces the single resistances");
+            s.Total.WithImplicit = false; s.Total.Set(PriceSearch.ThisTier);
+            Check(s.Total.Min == 62 && Json(s).Contains("\"type\":\"weight\",\"value\":{\"min\":62}") && Json(s).Contains("explicit.stat_2901986750\",\"value\":{\"weight\":3}") && !Json(s).Contains("pseudo") && !Json(s).Contains("implicit."), "without the implicit: a sum of the modifiers, 41 + 21 = " + s.Total.Min);
+            s = Read("Rings", "Sapphire Ring", Block("Fractured Suffix", 1, "+45(41-45)% to Fire Resistance"), Block("Suffix", 5, "+22(21-25)% to Lightning Resistance"));
+            s.AsTotal = true;
+            Check(Json(s).Contains("pseudo_total") && Json(s).Contains("fractured.stat_" + Fire) && !Json(s).Contains("explicit.stat_"), "a fractured resistance can be asked for next to the total");
+            Check(Read("Rings", "Sapphire Ring", Block("Prefix", 1, "+100 to maximum Life")).Total == null, "no resistance, no total");
+
             // two lines, a negative one, a crafted one, the type
             s = Read("Two Hand Swords", "Greatsword", Block("Suffix", 1, "+48(41-60) to Accuracy Rating\r\n15% increased Light Radius"), Block("Crafted Suffix", 1, "+3 to Level of all Attack Skills"), Block("Suffix", 1, "35% reduced Attribute Requirements"));
             Check(s.Rows.Count == 3 && s.Rows[0].Lines.Count == 2 && s.Rows[0].Lines[0].Min <= 48 && s.Rows[2].Lines[0].Stat.Minus && s.Unknown == 0, "two lines, a crafted and a reduced one: " + string.Join("; ", s.Rows[0].Lines.Select(x => x.Text + " from " + x.Min).ToArray()));

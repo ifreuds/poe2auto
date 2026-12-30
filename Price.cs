@@ -68,12 +68,35 @@ namespace AutoCraft
         public bool OnlyFractured;       // the listing must have it fractured too
         public bool ByTier;              // similar ones have other numbers, so the search goes by tier
         public int Tier;                 // for ByTier: this tier or better
+        public int OwnTier;              // 0 = its tiers are not known
+        public int Way = PriceSearch.ThisTier; // the quick choice for the lowest roll, or Typed
         public List<PriceLine> Lines = new List<PriceLine>();
         public List<JewelMod> Family = new List<JewelMod>(); // this modifier and the ones like it; empty = nothing is like it
         public string Group = "", Word = "";                 // "suffix: +#% to @ resistance", "Fire"
 
         public bool CanFracture { get { return Roll.Kind.Contains("fractured") && Lines.All(l => l.Stat.Kinds.IndexOf('f') >= 0); } }
         public string Any { get { return Family.Any(m => Regex.IsMatch(m.Text, "Physical|Chaos")) ? "Any damage type" : "Any element"; } }
+
+        public bool CanTier { get { return Roll.Mod != null && OwnTier > 0; } }
+        public int Lower { get { return CanTier ? Math.Min(OwnTier + 1, Roll.Mod.Tiers.Count) : 0; } }
+        public int Resist { get { return Lines.Count == 1 ? PriceSearch.Elements(Lines[0].Text) : 0; } } // how many elements it adds to the total
+
+        // One of the quick choices for this modifier.
+        public void Set(int way)
+        {
+            Way = way;
+            Tier = !CanTier ? 0 : way == PriceSearch.AnyRoll ? Roll.Mod.Tiers.Count : way == PriceSearch.OneLower ? Lower : OwnTier;
+            foreach (PriceLine l in Lines) l.Min = way == PriceSearch.AnyRoll ? 0 : way == PriceSearch.ThisRoll ? l.Value : way == PriceSearch.OneLower ? FloorAt(l, Lower) : l.Floor;
+        }
+
+        // The lowest roll this line has in a tier, or its own roll if that is not known.
+        internal double FloorAt(PriceLine l, int tier)
+        {
+            if (!CanTier) return l.Value;
+            string f = PriceSearch.Split(PriceSearch.Lows(Roll.Mod.Tiers[tier - 1].Text)).FirstOrDefault(x => CraftParser.Normalize(x) == CraftParser.Normalize(l.Text));
+            double v = f == null ? 0 : PriceSearch.Number(f);
+            return v <= 0 || v > l.Value ? l.Value : v;
+        }
 
         // The kinds a listing may have it as.
         internal string Kinds()
@@ -90,8 +113,38 @@ namespace AutoCraft
         public string Key() { return Similar ? Group : Roll.IsPrefix + ": " + string.Join(" / ", Lines.Select(l => CraftParser.Normalize(l.Text)).ToArray()); }
     }
 
+    // All elemental resistance of the item together, as players compare it.
+    public class PriceTotal
+    {
+        public bool On, WithImplicit = true; // with: also from implicits and runes, the way the site adds it up
+        public double Fixed, Min;            // Fixed: what the implicits and runes of this item give
+        public int Way = PriceSearch.ThisTier;
+        public List<PriceRow> From = new List<PriceRow>();
+
+        public double Of(int way)
+        {
+            if (way == PriceSearch.AnyRoll) return 0;
+            return From.Sum(r => r.Resist * (way == PriceSearch.ThisRoll ? r.Lines[0].Value : r.FloorAt(r.Lines[0], way == PriceSearch.OneLower ? r.Lower : r.OwnTier))) + (WithImplicit ? Fixed : 0);
+        }
+        public void Set(int way) { Way = way; Min = Of(way); }
+    }
+
     public class PriceSearch
     {
+        public PriceTotal Total;         // null = the item has no elemental resistance
+        public bool AsTotal;             // search the total instead of the single resistances
+
+        // Fire, cold and lightning in this line: 1 for "+45% to Fire Resistance", 3 for "to all Elemental Resistances", 0 for anything else.
+        public static int Elements(string line)
+        {
+            Match m = Regex.Match(CraftParser.Normalize(line), "^\\+#% to (all elemental|(?:fire|cold|lightning|chaos)(?: and (?:fire|cold|lightning|chaos))?) resistances?$");
+            return !m.Success ? 0 : m.Groups[1].Value == "all elemental" ? 3 : Regex.Matches(m.Groups[1].Value, "fire|cold|lightning").Count;
+        }
+
+        // A single resistance is part of the total. A fractured one can still be asked for by itself.
+        public bool InTotal(PriceRow r) { return AsTotal && Total != null && r.Resist > 0 && !r.Roll.Text.Contains("Chaos") && !r.CanFracture; }
+        IEnumerable<PriceRow> Asking { get { return Rows.Where(r => r.On && !InTotal(r)); } }
+
         public JewelItem Item;
         public GearBase Base;            // null = not in the list
         public bool SameBase;
@@ -136,6 +189,8 @@ namespace AutoCraft
                 row.OnlyFractured = row.CanFracture;
                 s.Rows.Add(row);
             }
+            var total = new PriceTotal { From = s.Rows.Where(r => r.Resist > 0).ToList(), Fixed = it.Fixed.Sum(l => Elements(l) * Number(l)) };
+            if (total.From.Count > 0 || total.Fixed > 0) { total.On = total.From.Count > 0; total.Set(ThisTier); s.Total = total; }
             return s;
         }
 
@@ -156,16 +211,11 @@ namespace AutoCraft
             }
             if (r.Mod != null)
             {
-                row.Tier = r.Tier > 0 && r.Tier <= r.Mod.Tiers.Count ? r.Tier : TierFor(r.Mod, row.Lines[0].Value);
-                string[] floor = Split(Lows(r.Mod.Tiers[row.Tier - 1].Text));
-                foreach (PriceLine l in row.Lines)
-                {
-                    string f = floor.FirstOrDefault(x => CraftParser.Normalize(x) == CraftParser.Normalize(l.Text));
-                    if (f != null) l.Floor = Number(f);
-                }
+                row.OwnTier = r.Tier > 0 && r.Tier <= r.Mod.Tiers.Count ? r.Tier : TierFor(r.Mod, row.Lines[0].Value);
                 FindFamily(row, kind, mods, stats);
             }
-            foreach (PriceLine l in row.Lines) { if (l.Floor <= 0 || l.Floor > l.Value) l.Floor = l.Value; l.Min = l.Floor; }
+            foreach (PriceLine l in row.Lines) l.Floor = row.FloorAt(l, row.OwnTier);
+            row.Set(ThisTier);
             return row;
         }
 
@@ -189,8 +239,8 @@ namespace AutoCraft
 
         static string Like(JewelMod m) { return m.Affix + ": " + Regex.Replace(m.Text, Words, "@").ToLowerInvariant(); }
 
-        static string[] Split(string s) { return s.Split(new[] { " / " }, StringSplitOptions.None); }
-        static string Lows(string tier) { return Regex.Replace(tier, "\\((-?[\\d.]+)-(-?[\\d.]+)\\)", "$1"); }
+        internal static string[] Split(string s) { return s.Split(new[] { " / " }, StringSplitOptions.None); }
+        internal static string Lows(string tier) { return Regex.Replace(tier, "\\((-?[\\d.]+)-(-?[\\d.]+)\\)", "$1"); }
 
         // The number the site compares: for "Adds 38 to 83" the middle, otherwise the first one.
         public static double Number(string line)
@@ -214,15 +264,12 @@ namespace AutoCraft
 
         // ---------------- all rolls at once ----------------
 
-        public const int ThisTier = 0, ThisRoll = 1, AnyRoll = 2;
+        public const int ThisTier = 0, ThisRoll = 1, AnyRoll = 2, OneLower = 3, Typed = -1;
 
         public void SetAll(int way)
         {
-            foreach (PriceRow r in Rows)
-            {
-                foreach (PriceLine l in r.Lines) l.Min = way == ThisTier ? l.Floor : way == ThisRoll ? l.Value : 0;
-                if (r.Roll.Mod != null) r.Tier = way == AnyRoll ? r.Roll.Mod.Tiers.Count : r.Roll.Tier > 0 && r.Roll.Tier <= r.Roll.Mod.Tiers.Count ? r.Roll.Tier : TierFor(r.Roll.Mod, r.Lines[0].Value);
-            }
+            foreach (PriceRow r in Rows) r.Set(way);
+            if (Total != null) Total.Set(way);
         }
 
         // ---------------- the search ----------------
@@ -233,7 +280,13 @@ namespace AutoCraft
         {
             var and = new List<object>();
             var groups = new List<object>();
-            List<PriceRow> on = Rows.Where(r => r.On).ToList();
+            List<PriceRow> on = Asking.ToList();
+            if (AsTotal && Total != null && Total.On)
+            {
+                double min = Math.Max(1, Total.Min);
+                if (Total.WithImplicit) and.Add(TradeSite.Obj("id", "pseudo.pseudo_total_elemental_resistance", "value", TradeSite.Obj("min", min)));
+                else groups.Add(TradeSite.Obj("type", "weight", "value", TradeSite.Obj("min", min), "filters", Weights().ToArray()));
+            }
             foreach (PriceRow r in on.Where(r => !r.Similar))
                 foreach (PriceLine l in r.Lines)
                 {
@@ -268,16 +321,28 @@ namespace AutoCraft
             return q;
         }
 
+        // Every modifier with elemental resistance, "all" counts for three.
+        IEnumerable<object> Weights()
+        {
+            foreach (string what in new[] { "Fire Resistance", "Cold Resistance", "Lightning Resistance", "all Elemental Resistances", "Fire and Chaos Resistances", "Cold and Chaos Resistances", "Lightning and Chaos Resistances" })
+            {
+                TradeStat st = list.Find("+#% to " + what);
+                if (st == null) continue;
+                foreach (Dictionary<string, object> f in st.Filters("efdc", 0)) { f["value"] = TradeSite.Obj("weight", Elements("+#% to " + what)); yield return f; }
+            }
+        }
+
         TradeStats list;
         TradeStat Stat(JewelMod m) { return list.Find(m.Text); }
         public PriceSearch With(TradeStats stats) { list = stats; return this; }
 
         // Two items with the same key were searched for the same things, whatever the rolls.
-        public string Key() { return (Unique ? Item.Name : Item.ItemClass) + " | " + string.Join(" | ", Rows.Where(r => r.On).Select(r => r.Key()).OrderBy(k => k, StringComparer.Ordinal).ToArray()); }
+        public string Key() { return (Unique ? Item.Name : Item.ItemClass) + " | " + string.Join(" | ", Asking.Select(r => r.Key()).Concat(AsTotal && Total != null && Total.On ? new[] { "total resistance" + (Total.WithImplicit ? "" : ", explicit") } : new string[0]).OrderBy(k => k, StringComparer.Ordinal).ToArray()); }
 
         public List<string> Asked()
         {
-            return Rows.Where(r => r.On).Select(r => (r.Similar ? (r.ByTier ? "T" + r.Tier + "+ " : r.Lines[0].Min > 0 ? r.Lines[0].Min.ToString("0.##", CultureInfo.InvariantCulture) + "+ " : "") + Regex.Replace(r.Roll.Mod.Text, Words, r.Any == "Any element" ? "any-element" : "any-type").Replace("+#% to ", "").Replace("Adds # to # ", "added ") : r.Roll.Text) + (r.OnlyFractured && r.CanFracture ? " (fractured)" : "")).ToList();
+            var total = AsTotal && Total != null && Total.On ? new[] { Total.Min.ToString("0.##", CultureInfo.InvariantCulture) + "%+ total elemental resistance" + (Total.WithImplicit ? "" : " without implicits") } : new string[0];
+            return total.Concat(Asking.Select(r => (r.Similar ? (r.ByTier ? "T" + r.Tier + "+ " : r.Lines[0].Min > 0 ? r.Lines[0].Min.ToString("0.##", CultureInfo.InvariantCulture) + "+ " : "") + Regex.Replace(r.Roll.Mod.Text, Words, r.Any == "Any element" ? "any-element" : "any-type").Replace("+#% to ", "").Replace("Adds # to # ", "added ") : r.Roll.Text) + (r.OnlyFractured && r.CanFracture ? " (fractured)" : ""))).ToList();
         }
     }
 
