@@ -112,9 +112,9 @@ for kind, v in views.items():
             name = {'rune_mods': title, 'corruption_upgrade': title, 'corrupted': 'Vaal Orb', 'breach_otherworldly': 'Otherworldly', 'breach_minion': 'Genesis Tree', 'breach_caster': 'Genesis Tree'}.get(key if key in ('breach_otherworldly', 'breach_minion', 'breach_caster') else sec, plain(m.get('Name', '')))
             a = {'1': 'prefix', '2': 'suffix'}.get(str(m.get('ModGenerationTypeID')), '')
             row = dict(Section=order.index(sec), Affix=a, Name=name, Level=int(m.get('Level') or 1), Text=plain(m['str']))
-            if a: row['Groups'] = m.get('ModFamilyList') or []
             j = json.dumps(row)
             if j not in index: index[j] = len(extras); extras.append(row)
+            if a: extras[index[j]]['Groups'] = sorted(set(extras[index[j]].get('Groups', []) + (m.get('ModFamilyList') or [])))
             if index[j] not in l: l.append(index[j])
 frm = {}
 for kind in views:  # types without their own page
