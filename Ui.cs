@@ -359,13 +359,64 @@ namespace AutoCraft
             var i = new Image { Height = height, Width = height, Stretch = Stretch.Uniform, VerticalAlignment = VerticalAlignment.Center, Source = Load(name) };
             RenderOptions.SetBitmapScalingMode(i, BitmapScalingMode.HighQuality);
             if (shadow) i.Effect = new DropShadowEffect { BlurRadius = 24, ShadowDepth = 8, Direction = 270, Opacity = 0.7 };
-            if (i.Source == null && Links.ContainsKey(name))
-            {
-                List<WeakReference> l;
-                if (!Waiting.TryGetValue(name, out l)) Waiting[name] = l = new List<WeakReference>();
-                l.Add(new WeakReference(i));
-            }
+            if (i.Source == null && Links.ContainsKey(name)) Wait(name, i);
             return i;
+        }
+
+        static void Wait(string name, Image i)
+        {
+            List<WeakReference> l;
+            if (!Waiting.TryGetValue(name, out l)) Waiting[name] = l = new List<WeakReference>();
+            l.Add(new WeakReference(i));
+        }
+
+        // ---------- pictures of item bases ----------
+
+        // There are about 600, so each one is only downloaded when a page shows it. art = its place in the game files, as in gear-data.json.
+        static readonly Queue<string> Wanted = new Queue<string>();
+        static readonly Dictionary<string, DateTime> Asked = new Dictionary<string, DateTime>();
+        static int loaders;
+
+        static string[] ArtUrl(string art) { return new[] { "https://repoe-fork.github.io/poe2/" + Uri.EscapeUriString(art) + ".png" }; }
+
+        public static Image Art(string art, double height, bool shadow = false)
+        {
+            Image i = Get(art, height, shadow);
+            if (i.Source != null || string.IsNullOrEmpty(art)) return i;
+            Wait(art, i);
+            DateTime last;
+            if (Asked.TryGetValue(art, out last) && (DateTime.Now - last).TotalMinutes < 1) return i; // on its way, or it just failed
+            Asked[art] = DateTime.Now;
+            System.Windows.Threading.Dispatcher ui = i.Dispatcher;
+            lock (Wanted)
+            {
+                Wanted.Enqueue(art);
+                if (loaders >= 4) return i;
+                loaders++;
+            }
+            var t = new Thread(() =>
+            {
+                while (true)
+                {
+                    string now;
+                    lock (Wanted)
+                    {
+                        if (Wanted.Count == 0) { loaders--; return; }
+                        now = Wanted.Dequeue();
+                    }
+                    if (Fetch(now, ArtUrl(now))) ui.BeginInvoke((Action)(() => Show(now)));
+                }
+            }) { IsBackground = true };
+            t.Start();
+            return i;
+        }
+
+        // For the pictures of the pages: waits until these are there. Returns how many are missing.
+        public static int ArtNow(IEnumerable<string> arts)
+        {
+            int missing = 0;
+            System.Threading.Tasks.Parallel.ForEach(arts.Distinct().ToList(), new System.Threading.Tasks.ParallelOptions { MaxDegreeOfParallelism = 8 }, a => { if (!File.Exists(FileOf(a)) && !Fetch(a, ArtUrl(a))) Interlocked.Increment(ref missing); });
+            return missing;
         }
 
         static void Show(string name)
@@ -381,31 +432,35 @@ namespace AutoCraft
         public static int Download(Action<string> there)
         {
             int missing = 0;
-            try { Directory.CreateDirectory(Folder); ServicePointManager.SecurityProtocol |= SecurityProtocolType.Tls12; } catch { return Links.Count; }
             foreach (KeyValuePair<string, List<string>> k in Links)
             {
                 if (File.Exists(FileOf(k.Key))) continue;
-                bool ok = false;
-                foreach (string url in k.Value)
-                {
-                    try
-                    {
-                        using (var web = new WebClient())
-                        {
-                            web.Headers[HttpRequestHeader.UserAgent] = "AutoCraft";
-                            byte[] data = web.DownloadData(url);
-                            if (data.Length < 8 || data[0] != 0x89 || data[1] != 'P') continue;
-                            File.WriteAllBytes(FileOf(k.Key) + ".part", data);
-                            File.Move(FileOf(k.Key) + ".part", FileOf(k.Key));
-                        }
-                        ok = true;
-                        break;
-                    }
-                    catch { try { File.Delete(FileOf(k.Key) + ".part"); } catch { } }
-                }
-                if (ok) there(k.Key); else missing++;
+                if (Fetch(k.Key, k.Value)) there(k.Key); else missing++;
             }
             return missing;
+        }
+
+        // Downloads one picture from the first address that has it.
+        static bool Fetch(string name, IEnumerable<string> urls)
+        {
+            foreach (string url in urls)
+                try
+                {
+                    Directory.CreateDirectory(Folder);
+                    ServicePointManager.SecurityProtocol |= SecurityProtocolType.Tls12;
+                    if (ServicePointManager.DefaultConnectionLimit < 8) ServicePointManager.DefaultConnectionLimit = 8;
+                    using (var web = new WebClient())
+                    {
+                        web.Headers[HttpRequestHeader.UserAgent] = "AutoCraft";
+                        byte[] data = web.DownloadData(url);
+                        if (data.Length < 8 || data[0] != 0x89 || data[1] != 'P') continue;
+                        File.WriteAllBytes(FileOf(name) + ".part", data);
+                        File.Move(FileOf(name) + ".part", FileOf(name));
+                    }
+                    return true;
+                }
+                catch { try { File.Delete(FileOf(name) + ".part"); } catch { } }
+            return false;
         }
 
         public static void DownloadInBackground(System.Windows.Threading.Dispatcher ui)

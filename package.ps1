@@ -8,7 +8,7 @@ if (-not $version) { throw 'No version found in Hub.cs' }
 New-Item $Out -ItemType Directory -Force | Out-Null
 $zip = Join-Path (Resolve-Path $Out) "AutoCraft-$version.zip"
 Remove-Item $zip -ErrorAction Ignore
-$files = 'AutoCraft.exe', 'README.md', 'mods.json', 'waystone-mods.json', 'tablet-mods.json', 'jewel-mods.json', 'icons.json'
+$files = 'AutoCraft.exe', 'README.md', 'mods.json', 'waystone-mods.json', 'tablet-mods.json', 'gear-data.json', 'icons.json'
 $files += Get-ChildItem "$PSScriptRoot\fonts" -File | ForEach-Object { "fonts/$($_.Name)" }
 $z = [IO.Compression.ZipFile]::Open($zip, 'Create')
 try { foreach ($f in $files) { [IO.Compression.ZipFileExtensions]::CreateEntryFromFile($z, "$PSScriptRoot\$f", "AutoCraft/$f") | Out-Null } } finally { $z.Dispose() }

@@ -1,4 +1,4 @@
-// Jewellery rolling: modifier list, item reader, the chaos loop, the profit log and the exchange rate.
+// Gear rolling (jewellery, armour, weapons): gear types, modifier list, item reader, the chaos loop, the profit log and the exchange rate.
 // Nothing here touches Windows input directly, see IGame in Waystone.cs. TestJewel.cs runs the loop
 // against a simulated currency tab.
 //
@@ -27,10 +27,9 @@ namespace AutoCraft
         public string Text { get; set; }  // "+(31-33) to Strength"
     }
 
-    // One line of jewel-mods.json. The first tier is the best one, T1.
+    // A line of "Mods" in gear-data.json. The first tier is the best one, T1. Gear types share it when all tiers are the same.
     public class JewelMod
     {
-        public string Kind { get; set; }
         public string Affix { get; set; }
         public string Text { get; set; }  // "+# to Strength"
         public List<JewelTier> Tiers { get; set; }
@@ -47,15 +46,101 @@ namespace AutoCraft
         }
     }
 
+    // A gear type with its own modifiers: "Ring", "Gloves Str Dex", "Wand Fire".
+    public class GearKind
+    {
+        public string Id { get; set; }
+        public string Type { get; set; }     // "Gloves"
+        public string Variant { get; set; }  // "Str Dex", "Fire", "Any" (wands and staves of all spells), "Normal", or ""
+        public string Group { get; set; }    // "Armour"
+        public string Class { get; set; }    // "Gloves", the Item Class the game prints
+        public List<int> Mods { get; set; }  // places in GearData.Mods
+
+        public string Part() { return Variant == "Any" ? "Any element" : Variant.Replace(' ', '/'); }
+        public string Name() { return Variant == "" || Variant == "Any" || Variant == "Normal" ? Type : Type + " (" + Part() + ")"; }
+
+        // "a ring", "gloves (Str/Dex)"
+        public string Phrase()
+        {
+            string n = char.ToLowerInvariant(Type[0]) + Name().Substring(1);
+            return (Type == "Gloves" || Type == "Boots" ? "" : "aeiou".IndexOf(n[0]) >= 0 && !n.StartsWith("one") ? "an " : "a ") + n;
+        }
+    }
+
+    public class GearBase
+    {
+        public string Name { get; set; }
+        public string Kind { get; set; }     // GearKind.Id
+        public int Level { get; set; }       // the character level it needs
+        public int Str { get; set; }
+        public int Dex { get; set; }
+        public int Int { get; set; }
+        public string Stats { get; set; }    // "Armour 244, Block 26%"
+        public string Implicit { get; set; }
+        public string Art { get; set; }      // the picture, see Icons.Art
+
+        public GearBase() { Name = ""; Kind = ""; Stats = ""; Implicit = ""; Art = ""; }
+
+        public string Rune() { return Name.StartsWith("Runeforged ") ? "Runeforged" : Name.StartsWith("Runemastered ") ? "Runemastered" : ""; }
+
+        // "Level 65, 104 Str, 52 Dex"
+        public string Needs() { return "Level " + Level + (Str > 0 ? ", " + Str + " Str" : "") + (Dex > 0 ? ", " + Dex + " Dex" : "") + (Int > 0 ? ", " + Int + " Int" : ""); }
+    }
+
+    // gear-data.json, made by tools/make-gear-data.py from the game data.
+    public class GearData
+    {
+        public List<GearKind> Kinds { get; set; }
+        public List<JewelMod> Mods { get; set; }
+        public List<GearBase> Bases { get; set; }
+
+        public GearData() { Kinds = new List<GearKind>(); Mods = new List<JewelMod>(); Bases = new List<GearBase>(); }
+    }
+
     public class JewelMods
     {
-        public static readonly string[] Kinds = { "Amulet", "Ring", "Belt" };
-        public readonly List<JewelMod> All;
+        public readonly List<GearKind> Kinds;
+        readonly Dictionary<string, List<JewelMod>> mods = new Dictionary<string, List<JewelMod>>();
+        readonly Dictionary<string, GearBase> bases = new Dictionary<string, GearBase>();
+        readonly Dictionary<string, List<GearBase>> basesOf = new Dictionary<string, List<GearBase>>(); // the highest level first, runeforged ones last
 
-        public JewelMods(List<JewelMod> all) { All = all; }
+        public JewelMods(GearData d)
+        {
+            Kinds = d.Kinds;
+            foreach (GearKind k in Kinds) mods[k.Id] = k.Mods.Select(i => d.Mods[i]).ToList();
+            foreach (GearBase b in d.Bases) bases[b.Name] = b;
+            foreach (GearKind k in Kinds) basesOf[k.Id] = d.Bases.Where(b => b.Kind == k.Id).OrderBy(b => b.Rune()).ThenByDescending(b => b.Level).ToList();
+        }
 
-        public List<JewelMod> For(string kind) { return All.Where(m => m.Kind == kind).ToList(); }
-        public JewelMod Get(string kind, string id) { return All.FirstOrDefault(m => m.Kind == kind && m.Id() == id); }
+        public GearKind Kind(string id) { return Kinds.FirstOrDefault(k => k.Id == id); }
+        public string Name(string id) { GearKind k = Kind(id); return k == null ? id : k.Name(); }
+        public List<JewelMod> For(string kind) { List<JewelMod> l; return mods.TryGetValue(kind, out l) ? l : new List<JewelMod>(); }
+        public List<GearBase> Bases(string kind) { List<GearBase> l; return basesOf.TryGetValue(kind, out l) ? l : new List<GearBase>(); }
+
+        // Two lines of one modifier can change places when the game data is read again, so the order does not count.
+        public JewelMod Get(string kind, string id) { return For(kind).FirstOrDefault(m => m.Id() == id) ?? For(kind).FirstOrDefault(m => Sorted(m.Id()) == Sorted(id)); }
+
+        static string Sorted(string id)
+        {
+            int at = id.IndexOf(": ");
+            return at < 0 ? id : id.Substring(0, at + 2) + string.Join(" / ", id.Substring(at + 2).Split(new[] { " / " }, StringSplitOptions.None).OrderBy(l => l, StringComparer.Ordinal).ToArray());
+        }
+
+        public GearBase Base(string name)
+        {
+            GearBase b;
+            if (name.StartsWith("Superior ")) name = name.Substring(9);
+            return bases.TryGetValue(name, out b) ? b : null;
+        }
+
+        // What an item is. Its base decides. A base that is newer than the list counts as the wanted type if the item class fits.
+        public string KindOf(string itemClass, string name, string wanted)
+        {
+            GearBase b = Base(name);
+            if (b != null) return b.Kind;
+            List<GearKind> can = Kinds.Where(k => k.Class == itemClass || k.Class == itemClass + "s").ToList();
+            return can.Any(k => k.Id == wanted) ? wanted : can.Count > 0 ? can[0].Id : "";
+        }
 
         // By its text, or else by its name if only one modifier has it.
         public JewelRoll Find(string kind, AffixBlock b)
@@ -68,8 +153,9 @@ namespace AutoCraft
                 List<JewelMod> named = can.Where(m => m.Tiers.Any(t => t.Name == b.Name)).ToList();
                 if (named.Count == 1) r.Mod = named[0];
             }
-            // the tier the game prints counts; the name helps when it prints none
-            if (r.Tier == 0 && r.Mod != null) r.Tier = r.Mod.Tiers.FindIndex(t => t.Name == b.Name) + 1;
+            // the name tells which line of the list it is, and so what the player picked; the printed tier counts when the list has no such name
+            int at = r.Mod == null ? -1 : r.Mod.Tiers.FindIndex(t => t.Name == b.Name);
+            if (at >= 0) r.Tier = at + 1;
             return r;
         }
 
@@ -79,7 +165,7 @@ namespace AutoCraft
 
     public class JewelRoll
     {
-        public JewelMod Mod;   // null = not in jewel-mods.json
+        public JewelMod Mod;   // null = not in gear-data.json
         public bool IsPrefix;
         public int Tier;       // 0 = unknown
         public string Text;
@@ -95,18 +181,14 @@ namespace AutoCraft
         public bool Corrupted, Unidentified, Mirrored;
         public List<JewelRoll> Mods = new List<JewelRoll>();
 
-        public static JewelItem Parse(string text, JewelMods mods)
+        public static JewelItem Parse(string text, JewelMods mods, string wanted = "")
         {
             var it = new JewelItem { Text = text ?? "" };
             string[] lines = it.Text.Replace("\r\n", "\n").Split('\n').Select(l => l.Trim()).ToArray();
             for (int i = 0; i < lines.Length; i++)
             {
                 string line = lines[i];
-                if (line.StartsWith("Item Class: "))
-                {
-                    it.ItemClass = line.Substring(12);
-                    it.Kind = JewelMods.Kinds.FirstOrDefault(k => it.ItemClass == k || it.ItemClass == k + "s") ?? "";
-                }
+                if (line.StartsWith("Item Class: ")) it.ItemClass = line.Substring(12);
                 else if (line.StartsWith("Rarity: "))
                 {
                     it.Rarity = line.Substring(8);
@@ -119,6 +201,7 @@ namespace AutoCraft
                 else if (line == "Mirrored") it.Mirrored = true;
                 else if (line == "Unidentified") it.Unidentified = true;
             }
+            it.Kind = mods.KindOf(it.ItemClass, it.Base, wanted);
             if (it.Kind.Length > 0) foreach (AffixBlock b in CraftParser.Parse(it.Text)) it.Mods.Add(mods.Find(it.Kind, b));
             return it;
         }
@@ -148,6 +231,7 @@ namespace AutoCraft
         public string Orb { get; set; }
         public int Limit { get; set; }      // most orbs for one start, 0 = no limit
         public Dictionary<string, List<JewelWanted>> Wanted { get; set; } // per kind
+        public Dictionary<string, string> Bases { get; set; }             // per kind, the base that was picked or rolled last
         public Dictionary<string, double> Cost { get; set; }              // per kind, in Divine Orbs, what one item costs
         public string League { get; set; }                                // the league these rates are from
         public Dictionary<string, double> PerDivine { get; set; }         // how many of each orb one Divine Orb buys
@@ -159,6 +243,7 @@ namespace AutoCraft
         {
             Kind = "Amulet"; Orb = ChaosOrbs.Normal; Limit = 100; League = ""; RateTime = ""; StallMs = 1200;
             Wanted = new Dictionary<string, List<JewelWanted>>();
+            Bases = new Dictionary<string, string>();
             Cost = new Dictionary<string, double>();
             PerDivine = new Dictionary<string, double>();
         }
@@ -259,19 +344,25 @@ namespace AutoCraft
 
         JewelItem ReadFirst()
         {
+            GearKind kind = mods.Kind(cfg.Kind);
+            string what = kind.Phrase();
             // right after the cursor moves, the game can still answer with the orb
             for (int i = 0; i < 3; i++)
             {
                 string text = game.Read(itemAt, ReadMode.Sure);
-                if (text == null) throw Error("The middle slot of the currency tab is empty. Put the " + cfg.Kind.ToLowerInvariant() + " there.");
-                JewelItem it = JewelItem.Parse(text, mods);
+                if (text == null) throw Error("The middle slot of the currency tab is empty. Put " + what + " there.");
+                JewelItem it = JewelItem.Parse(text, mods, cfg.Kind);
                 StackItem s = it.Kind.Length == 0 ? StackItem.Parse(text) : null;
                 if (s != null && s.Name == cfg.Orb) { game.Pause(80); continue; }
-                string what = cfg.Kind.ToLowerInvariant();
-                if (it.Kind != cfg.Kind) throw Error("The item in the middle slot is not " + (what == "amulet" ? "an " : "a ") + what + (it.ItemClass.Length > 0 ? ", its class is " + it.ItemClass : "") + ".");
-                if (it.Unidentified) throw Error("The " + what + " is not identified yet.");
-                if (it.Corrupted || it.Mirrored) throw Error("The " + what + " is " + (it.Corrupted ? "corrupted" : "mirrored") + ", so it can't be changed.");
-                if (it.Rarity != "Rare") throw Error("The " + what + " is " + it.Rarity.ToLowerInvariant() + ". Chaos Orbs only work on rare items.");
+                if (it.Kind != cfg.Kind)
+                {
+                    GearKind real = mods.Kind(it.Kind);
+                    throw Error("The item in the middle slot is not " + what + ". It is " + (real == null ? "from the class " + it.ItemClass : it.Base + ", " + real.Phrase()) + ".");
+                }
+                if (it.Unidentified) throw Error("The item is not identified yet.");
+                if (it.Corrupted || it.Mirrored) throw Error("The item is " + (it.Corrupted ? "corrupted" : "mirrored") + ", so it can't be changed.");
+                if (it.Rarity != "Rare") throw Error("The item is " + it.Rarity.ToLowerInvariant() + ". Chaos Orbs only work on rare items.");
+                if (mods.Base(it.Base) == null) log("Not in the list of bases: " + it.Base + ". It is taken as " + what + ".");
                 if (it.Mods.Count == 0) throw Error("The copied text shows no prefixes or suffixes. In Settings > Keys and speed, choose the copy keys that show the modifier details.");
                 return it;
             }
@@ -313,7 +404,7 @@ namespace AutoCraft
             game.Pause(150);
             string text = game.Read(itemAt, ReadMode.Sure);
             if (text == null) return true;
-            if (text != Item.Text) Item = JewelItem.Parse(text, mods);
+            if (text != Item.Text) Item = JewelItem.Parse(text, mods, cfg.Kind);
             return FindHit(Item);
         }
 
@@ -348,7 +439,7 @@ namespace AutoCraft
             string text = game.Read(itemAt, ReadMode.Sure);
             if (text == null) throw Error("Could not read the item after a click. Check your cursor: it may hold the item or the orb.");
             if (text == Item.Text) return false;
-            JewelItem now = JewelItem.Parse(text, mods);
+            JewelItem now = JewelItem.Parse(text, mods, cfg.Kind);
             if (now.Kind.Length == 0)
             {
                 StackItem s = StackItem.Parse(text);

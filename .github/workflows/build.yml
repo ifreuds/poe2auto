@@ -75,7 +75,7 @@ jobs:
             mods.json
             waystone-mods.json
             tablet-mods.json
-            jewel-mods.json
+            gear-data.json
             icons.json
             fonts
 

@@ -1,6 +1,3 @@
-AutoCraft can update itself now. No more unzipping.
-Tablets: crafting and sorting have their own pages now.
-No wasted Augmentation when no good modifier can still come.
-Prices in chaos, exalted or divine.
-Look up price opens the trade site with your filter filled in.
-Tablets with few uses left can go to a junk tab.
+Gear rolling: chaos orbs now work on armour, off-hands and weapons too, not only jewellery.
+Pick the type like on poe2db: Str, Dex, Int and mixes, each with its own modifiers.
+Every base has its picture, level, stats and implicit. Every modifier can show all its tiers with item levels.

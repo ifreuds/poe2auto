@@ -1,4 +1,4 @@
-// The hub: Home, Waystones, Tablets and Settings (HubJewel.cs: jewellery). Pages are built in code and built again after a change.
+// The hub: Home, Waystones, Tablets and Settings (HubJewel.cs: gear rolling). Pages are built in code and built again after a change.
 // HubRun.cs has the files, hotkeys and runs, Ui.cs the look.
 //
 // C# 5 only: build.bat uses the compiler that ships with Windows.
@@ -57,7 +57,7 @@ namespace AutoCraft
 
     public partial class Hub : Window
     {
-        public const string Version = "1.5"; // raise with every build that is handed out
+        public const string Version = "1.6"; // raise with every build that is handed out
 
         string page = "home", kind = "way", view = "craft"; // page: home / craft / jewel / settings
         int mode;          // 0 craft and sort, 1 craft only, 2 sort only
@@ -133,7 +133,7 @@ namespace AutoCraft
         {
             CommitName();
             commitName = null;
-            body.Child = page == "home" ? Home() : page == "settings" ? Settings() : page == "jewel" ? Jewellery() : Crafter();
+            body.Child = page == "home" ? Home() : page == "settings" ? Settings() : page == "jewel" ? Gear() : Crafter();
         }
 
         void Go(string page, string view = null)
@@ -183,7 +183,7 @@ namespace AutoCraft
             var cards = Ui.Columns(new double[] { 0, 20, 0 },
                 Card("Waystones & tablets", "Craft a whole tab, then sort it.", () => Go("craft", "craft"), Icons.Get("Breach Tablet", 96, true).At(0, 0, -14), Icons.Get(Icons.Waystone(15), 126, true), Icons.Get("Delirium Tablet", 96, true).At(-14)),
                 null,
-                Card("Jewellery rolling", "Roll an amulet, ring or belt until it hits.", OpenJewel, Icons.Get("Prismatic Ring", 104, true).At(0, 0, -4), Icons.Get("Solar Amulet", 126, true), Icons.Get("Heavy Belt", 130, true).At(4)));
+                Card("Gear rolling", "Roll jewellery, armour or a weapon until it hits.", OpenJewel, Icons.Get("Prismatic Ring", 96, true).At(0, 0, -4), Icons.Art(BaseNow("Body armour Str").Art, 140, true), Icons.Art(BaseNow("Bow").Art, 140, true).At(-8)));
             cards.Margin = new Thickness(0, 28, 0, 24);
             var run = new TextBlock { FontSize = 16, Foreground = Ui.Dim };
             if (!string.IsNullOrEmpty(app.LastRun)) { run.Inlines.Add("Last run: "); run.Inlines.Add(new Run(app.LastRun) { Foreground = Ui.Ink }); }

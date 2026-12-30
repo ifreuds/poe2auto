@@ -196,13 +196,14 @@ namespace AutoCraft
             List<TabletMod> t = Read<List<TabletMod>>("tablet-mods.json", ref problem);
             if (t != null) tabMods = new TabletMods(t);
             if (wayMods.Count == 0 || t == null) problem = "The modifier lists are missing. Keep the .json files next to AutoCraft.exe.";
-            List<JewelMod> j = Read<List<JewelMod>>("jewel-mods.json", ref problem);
+            GearData j = Read<GearData>("gear-data.json", ref problem);
             if (j != null) jewelMods = new JewelMods(j);
-            else if (problem == null) problem = "jewel-mods.json is missing. Keep the .json files next to AutoCraft.exe.";
+            else if (problem == null) problem = "gear-data.json is missing. Keep the .json files next to AutoCraft.exe.";
             if (demo) return problem;
             JewelConfig jc = Read<JewelConfig>("jewel.json", ref problem);
             if (jc != null) jewel = jc;
             else { string old_ = null; jewel.TakeOver(Read<AppConfig>("config.json", ref old_), jewelMods); }
+            if (jewelMods.Kind(jewel.Kind) == null) jewel.Kind = "Amulet";
             rolled = Read<List<JewelRecord>>("jewel-log.json", ref problem) ?? rolled;
             var old = new List<WaystoneConfig>();
             WaystoneConfig w = Read<WaystoneConfig>("waystone.json", ref problem);

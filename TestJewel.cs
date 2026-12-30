@@ -1,4 +1,4 @@
-// Console test for jewellery rolling: runs the whole loop against a simulated currency tab. Not part of AutoCraft.exe.
+// Console test for gear rolling: runs the whole loop against a simulated currency tab. Not part of AutoCraft.exe.
 // Build: see .github/workflows/build.yml.
 using System;
 using System.Collections.Generic;
@@ -24,7 +24,7 @@ namespace AutoCraft
         // The middle slot, one stack of orbs and a game that needs a moment to show a result.
         class Game : IGame
         {
-            public string Kind = "Ring", Rarity = "Rare", Orb = ChaosOrbs.Normal, Extra = "";
+            public string Kind = "Ring", Base = "Sapphire Ring", Rarity = "Rare", Orb = ChaosOrbs.Normal, Extra = "";
             public int Level = 82, Orbs = 1000, Clicks, Applied, Lag = 40, LoseEvery, SameEvery, StopAtClick;
             public List<Rolled> Mods = new List<Rolled>();
             public Func<int, Rolled> Next;    // what a click brings
@@ -45,7 +45,7 @@ namespace AutoCraft
 
             public string Text()
             {
-                var b = new StringBuilder("Item Class: " + Kind + "s\r\nRarity: " + Rarity + "\r\nDusk Loop\r\nSapphire " + Kind + "\r\n--------\r\nRequires: Level 60\r\n--------\r\nItem Level: " + Level + "\r\n--------\r\n");
+                var b = new StringBuilder("Item Class: " + mods.Kind(Kind).Class + "\r\nRarity: " + Rarity + "\r\nDusk Loop\r\n" + Base + "\r\n--------\r\nRequires: Level 60\r\n--------\r\nItem Level: " + Level + "\r\n--------\r\n");
                 b.Append("{ Implicit Modifier — Elemental, Cold, Resistance }\r\n+25(20-30)% to Cold Resistance (implicit)\r\n--------\r\n");
                 foreach (Rolled r in Mods)
                     b.Append("{ " + (r.Mod.IsPrefix() ? "Prefix" : "Suffix") + " Modifier \"" + r.Mod.Tiers[r.Tier - 1].Name + "\" (Tier: " + r.Tier + ") — Tag }\r\n" + Line(r.Mod.Tiers[r.Tier - 1].Text, r.Seed).Replace(" / ", "\r\n") + "\r\n");
@@ -123,21 +123,43 @@ namespace AutoCraft
         public static int Main()
         {
             var ser = new JavaScriptSerializer { MaxJsonLength = int.MaxValue };
-            mods = new JewelMods(ser.Deserialize<List<JewelMod>>(File.ReadAllText("jewel-mods.json", Encoding.UTF8)));
+            GearData data = ser.Deserialize<GearData>(File.ReadAllText("gear-data.json", Encoding.UTF8));
+            mods = new JewelMods(data);
 
             // the list
-            Check(JewelMods.Kinds.All(k => mods.For(k).Any(m => m.IsPrefix()) && mods.For(k).Any(m => !m.IsPrefix())), "every kind has prefixes and suffixes");
-            Check(mods.All.Select(m => m.Kind + m.Id()).Distinct().Count() == mods.All.Count, "no modifier is listed twice");
-            Check(mods.All.All(m => m.Tiers.Zip(m.Tiers.Skip(1), (a, b) => a.Level > b.Level).All(x => x)), "T1 is the best tier everywhere");
+            Check(mods.Kinds.Count > 50 && mods.Kinds.All(k => mods.For(k.Id).Any(m => m.IsPrefix()) && mods.For(k.Id).Any(m => !m.IsPrefix())), "every gear type has prefixes and suffixes (" + mods.Kinds.Count + " types)");
+            Check(mods.Kinds.All(k => mods.For(k.Id).Select(m => m.Id()).Distinct().Count() == k.Mods.Count), "no modifier is listed twice");
+            Check(mods.Kinds.All(k => mods.Bases(k.Id).Count > 0 && mods.Bases(k.Id)[0].Rune() == "") && data.Bases.All(b => mods.Kind(b.Kind) != null && b.Art.Length > 0) && data.Bases.Select(b => b.Name).Distinct().Count() == data.Bases.Count, "every type has bases, every base has a type and a picture (" + data.Bases.Count + " bases)");
+            Check(data.Mods.All(m => m.Tiers.Zip(m.Tiers.Skip(1), (a, b) => a.Level > b.Level).All(x => x)), "T1 is the best tier everywhere");
             int wrong = 0, all = 0;
-            foreach (JewelMod m in mods.All) for (int t = 1; t <= m.Tiers.Count; t++) for (int s = 0; s < 2; s++)
+            foreach (GearKind k in mods.Kinds) foreach (JewelMod m in mods.For(k.Id)) for (int t = 1; t <= m.Tiers.Count; t++) for (int s = 0; s < 2; s++)
             {
-                var g0 = new Game { Kind = m.Kind }; g0.Mods.Add(new Rolled { Mod = m, Tier = t, Seed = s });
+                string name = mods.Bases(k.Id)[(t + s) % mods.Bases(k.Id).Count].Name;
+                var g0 = new Game { Kind = k.Id, Base = name }; g0.Mods.Add(new Rolled { Mod = m, Tier = t, Seed = s });
                 JewelItem it = JewelItem.Parse(g0.Text(), mods);
                 all++;
-                if (it.Mods.Count != 1 || it.Mods[0].Mod != m || it.Mods[0].Tier != t || it.Kind != m.Kind || it.Base != "Sapphire " + m.Kind || it.Level != 82) wrong++;
+                if (it.Mods.Count != 1 || it.Mods[0].Mod != m || it.Mods[0].Tier != t || it.Kind != k.Id || it.Base != name || it.Level != 82) wrong++;
             }
             Check(wrong == 0, "every tier of every modifier is read back from an item (" + all + " items)");
+
+            // the types: only the base tells Str gloves from Dex gloves
+            Func<string, GearBase> any = k => mods.Bases(k)[0];
+            Func<string, string, string, bool> has = (k, affix, text) => mods.Get(k, affix + ": " + text) != null;
+            Check(has("Gloves Str", "prefix", "#% increased Armour") && !has("Gloves Dex", "prefix", "#% increased Armour") && has("Gloves Dex", "prefix", "#% increased Evasion Rating") && has("Gloves Str Int", "prefix", "#% increased Armour and Energy Shield"), "armour, evasion and energy shield only on the right gloves");
+            Check(has("Boots Int", "prefix", "#% increased Movement Speed") && !has("Gloves Int", "prefix", "#% increased Movement Speed"), "movement speed only on boots");
+            Check(mods.Base("Superior Hewn Mask").Kind == "Helmet Dex Int" && mods.Base("Runeforged Stocky Mitts").Kind == "Gloves Str" && mods.Base("Iron Ring").Kind == "Ring" && mods.Base("Volatile Wand").Kind == "Wand Fire", "bases are found by name");
+            Check(mods.KindOf("Gloves", "Brand New Gloves", "Gloves Dex") == "Gloves Dex" && mods.KindOf("Stackable Currency", "Chaos Orb", "Ring") == "", "a base newer than the list counts as the wanted type");
+            Check(mods.Kind("Gloves Str Dex").Phrase() == "gloves (Str/Dex)" && mods.Kind("Amulet").Phrase() == "an amulet" && mods.Kind("One-hand mace").Phrase() == "a one-hand mace" && mods.Kind("Wand Any").Phrase() == "a wand", "names of the types");
+            Check(mods.Get("Ring", "suffix: #% increased Mana Regeneration Rate / #% increased Light Radius") == mods.Get("Ring", "suffix: #% increased Light Radius / #% increased Mana Regeneration Rate"), "saved modifiers with two lines are found in any order");
+            int types = 0;
+            foreach (GearKind k in mods.Kinds)
+            {
+                JewelMod top = mods.For(k.Id).First(m => !m.IsPrefix());
+                var run = new Game { Kind = k.Id, Base = any(k.Id).Name, Next = n => n == 4 ? new Rolled { Mod = top, Tier = 1 } : null }.Fill();
+                Out q = Play(run, Want(k.Id, top.Text, 1));
+                if (q.X.Result == "hit" && q.X.Spent == 4) types++; else Console.WriteLine("      " + k.Id + ": " + q.End);
+            }
+            Check(types == mods.Kinds.Count, "a run hits on every gear type");
 
             // a normal run
             JewelMod cold = M("Ring", Cold);
@@ -157,7 +179,7 @@ namespace AutoCraft
             Check(Play(g, Want("Ring", Cold, 1)).X.Spent == 2, "a late answer for the orb slot is not taken for the item");
 
             // two modifiers that start with the same line
-            g = new Game { Next = n => n == 3 ? new Rolled { Mod = M("Ring", Light), Tier = 1 } : n == 9 ? new Rolled { Mod = M("Ring", Mana), Tier = 3 } : null }.Fill();
+            g = new Game { Next = n => n == 3 ? new Rolled { Mod = mods.Get("Ring", "suffix: " + Light), Tier = 1 } : n == 9 ? new Rolled { Mod = M("Ring", Mana), Tier = 3 } : null }.Fill();
             Check(Play(g, Want("Ring", Mana, 0)).X.Spent == 9, "mana regeneration with light radius is another modifier");
             // same text as prefix and as suffix
             const string rarity = "#% increased Rarity of Items found";
@@ -197,7 +219,8 @@ namespace AutoCraft
 
             // items that cannot be rolled: nothing is used
             Action<Game, JewelConfig, string, string> refuse = (x, c, part, what) => { Out q = Play(x, c); Check(q.X.Spent == 0 && x.Clicks == 0 && !x.Held && q.End != null && q.End.Contains(part), what + ": " + q.End); };
-            refuse(new Game { Kind = "Amulet" }.Fill(), Want("Ring", Cold, 1), "not a ring", "wrong kind");
+            refuse(new Game { Kind = "Gloves Dex", Base = "Suede Bracers" }.Fill(), Want("Gloves Str", "+# to Strength", 1), "Suede Bracers, gloves (Dex)", "gloves of another attribute");
+            refuse(new Game { Kind = "Amulet", Base = "Solar Amulet" }.Fill(), Want("Ring", Cold, 1), "not a ring", "wrong kind");
             refuse(new Game { Rarity = "Magic" }.Fill(), Want("Ring", Cold, 1), "rare", "magic item");
             refuse(new Game { Extra = "--------\r\nCorrupted\r\n" }.Fill(), Want("Ring", Cold, 1), "corrupted", "corrupted item");
             refuse(new Game { Level = 60 }.Fill(), Want("Ring", Cold, 1), "too low", "item level too low");
