@@ -25,7 +25,7 @@ namespace AutoCraft
         class Game : IGame
         {
             public string Kind = "Ring", Base = "Sapphire Ring", Rarity = "Rare", Orb = ChaosOrbs.Normal, Extra = "";
-            public int Level = 82, Orbs = 1000, Clicks, Applied, Lag = 40, LoseEvery, SameEvery, StopAtClick;
+            public int Level = 82, Orbs = 1000, Clicks, Applied, AnyClicks, Lag = 40, LoseEvery, SameEvery, StopAtClick;
             public List<Rolled> Mods = new List<Rolled>();
             public Func<int, Rolled> Next;    // what a click brings
             public bool TabOpen, Held, Shift, Taken, OrbFirst, Dead;
@@ -65,7 +65,7 @@ namespace AutoCraft
 
             public void Click(Point p, ClickKind k)
             {
-                now += 60;
+                now += 60; AnyClicks++;
                 if (p == TabAt) { TabOpen = true; return; }
                 if (p == OrbAt && k == ClickKind.Right) { Held = Orbs > 0; return; }
                 if (p != ItemAt || k != ClickKind.Left) throw new Exception("unexpected click at " + p);
@@ -343,6 +343,16 @@ Fractured Item
             g = new Game { Orbs = 1, SameEvery = 1 }.Fill();
             o = Play(g, Want("Ring", Cold, 1));
             Check(o.X.Result == "out" && g.Clicks == 1 && o.X.Spent == 1, "the last orb gives the same roll: no click after it");
+
+            // only reading: no click at all, because a click could pick the item up
+            g = new Game { TabOpen = true }.Fill();
+            Func<Game, JewelRunner> reader = x => new JewelRunner(new JewelConfig { Orb = "" }, mods, x, s => { }, new TabRef { Folder = new Pt(1, 1), Tab = new Pt(TabAt.X, TabAt.Y) }, ItemAt, ItemAt, 300);
+            JewelItem look = reader(g).ReadOnly();
+            Check(look.Base == "Sapphire Ring" && look.Level == 82 && look.Mods.Count == 4 && g.AnyClicks == 0 && !g.Taken, "reading an item never clicks");
+            g = new Game().Fill();
+            string told = "";
+            try { reader(g).ReadOnly(); } catch (StopRun s) { told = s.Message; }
+            Check(told.Contains("Open the currency tab") && g.AnyClicks == 0, "reading without the tab open: says so, no click either");
 
             // items that cannot be rolled: nothing is used
             Action<Game, JewelConfig, string, string> refuse = (x, c, part, what) => { Out q = Play(x, c); Check(q.X.Spent == 0 && x.Clicks == 0 && !x.Held && q.End != null && q.End.Contains(part), what + ": " + q.End); };

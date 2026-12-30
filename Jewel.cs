@@ -358,11 +358,11 @@ namespace AutoCraft
             if (Result == "out") throw new StopRun("Out of currency: " + cfg.Orb + ".", true);
         }
 
-        // Only looks at the item: opens the currency tab and copies what is in the middle slot. cfg.Kind does not matter.
+        // Only looks at the item in the middle slot: the mouse moves there and the text is copied. It never clicks, not even on
+        // the tab: a click that the game handles late would pick the item up. cfg.Kind does not matter.
         public JewelItem ReadOnly()
         {
-            OpenTab();
-            return Item = ReadItem();
+            return Item = ReadItem("Nothing to read in the middle slot. Open the currency tab in the game and put your item there.");
         }
 
         void OpenTab()
@@ -372,13 +372,13 @@ namespace AutoCraft
             game.Pause(tabWait);
         }
 
-        JewelItem ReadItem()
+        JewelItem ReadItem(string empty = "The middle slot of the currency tab is empty. Put your item there.")
         {
             // right after the cursor moves, the game can still answer with the orb
             for (int i = 0; i < 3; i++)
             {
                 string text = game.Read(itemAt, ReadMode.Sure);
-                if (text == null) throw Error("The middle slot of the currency tab is empty. Put your item there.");
+                if (text == null) throw Error(empty);
                 JewelItem it = JewelItem.Parse(text, mods, cfg.Kind);
                 StackItem s = it.Kind.Length == 0 ? StackItem.Parse(text) : null;
                 if (s != null && s.Name == cfg.Orb) { game.Pause(80); continue; }

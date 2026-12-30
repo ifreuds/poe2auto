@@ -87,7 +87,7 @@ namespace AutoCraft
         FrameworkElement StartPage()
         {
             var cards = Ui.Columns(new double[] { 0, 20, 0 },
-                Card("Read the item in the game", "Put it in the middle slot of the currency tab, then click here or press F8.", ReadItem, Icons.Get("Prismatic Ring", 84, true).At(0, 0, -4), Icons.Art(BaseNow("Two-hand sword").Art, 130, true), Icons.Art(BaseNow("Helmet Int").Art, 96, true)),
+                Card("Read the item in the game", "Open the currency tab with the item in the middle slot, then click here or press F8.", ReadItem, Icons.Get("Prismatic Ring", 84, true).At(0, 0, -4), Icons.Art(BaseNow("Two-hand sword").Art, 130, true), Icons.Art(BaseNow("Helmet Int").Art, 96, true)),
                 null,
                 Card("Choose a base", "Pick it from the list and type the item level.", () => { jewelPick = "gear"; Render(); }, Icons.Art(BaseNow("Amulet").Art, 84, true), Icons.Art(BaseNow("Body armour Str").Art, 130, true), Icons.Art(BaseNow("Boots Dex").Art, 96, true).At(-4)));
             Button on = Ui.Second("Go on with " + BaseNow(jewel.Kind).Name + (jewel.Level() > 0 ? ", item level " + jewel.Level() : ""), () => { jewelPick = null; Render(); });
@@ -108,7 +108,7 @@ namespace AutoCraft
             words.VerticalAlignment = VerticalAlignment.Center;
             var top = Ui.Columns(new double[] { 104, 0 }, Icons.Art(now.Art, 92, true).At(-4, 0, 12), words);
             Button read = Ui.Second("Read item", ReadItem), change = Ui.Second("Change base", () => { jewelPick = "gear"; find = ""; Render(); });
-            read.ToolTip = "Copies the item in the middle slot of the currency tab: base, item level and modifiers.";
+            read.ToolTip = "Open the currency tab in the game first. This copies the item in the middle slot: base, item level and modifiers.";
             foreach (Button b in new[] { read, change }) { b.HorizontalAlignment = HorizontalAlignment.Stretch; b.Background = Ui.Raised; }
             return Ui.Box(Ui.Col(top, Ui.Columns(new double[] { 0, 8, 0 }, read, null, change).At(0, 12)), 12, Ui.Panel, 16);
         }
@@ -131,7 +131,7 @@ namespace AutoCraft
             return b;
         }
 
-        // One click: opens the currency tab, copies the item in the middle slot and shows what it can roll.
+        // Copies the item in the middle slot of the open currency tab, without a click in the game, and shows what it can roll.
         void ReadItem()
         {
             if (running || demo) return;
@@ -144,7 +144,7 @@ namespace AutoCraft
             System.Drawing.Point itemAt = app.Slot(Layout.Item.Name, screen).P;
             logFile = "jewel.log";
             JewelItem got = null;
-            Go(c, tabAt.Tab.P, game => { got = new JewelRunner(new JewelConfig { Orb = "" }, jewelMods, game, Log, tabAt, itemAt, itemAt, c.TabWaitMs).ReadOnly(); }, (end, error, time) =>
+            Go(c, itemAt, game => { got = new JewelRunner(new JewelConfig { Orb = "" }, jewelMods, game, Log, tabAt, itemAt, itemAt, c.TabWaitMs).ReadOnly(); }, (end, error, time) =>
             {
                 if (got == null) { Toast(end ?? "Could not read the item.", "Try again", ReadItem); return; }
                 Log("Read: " + got.Summary());
