@@ -77,8 +77,9 @@ namespace AutoCraft
 
         FrameworkElement Gear()
         {
-            var tabs = Ui.Seg(jewelView, v => { jewelView = v; jewelPick = null; find = ""; result = null; resultText = ""; Go("jewel"); }, "roll", "Roll", "mods", "Modifiers", "log", "Rolling log", "craft", "Crafting log").Center();
+            var tabs = Ui.Seg(jewelView, v => { jewelView = v; jewelPick = null; find = ""; result = null; resultText = ""; Go("jewel"); }, "roll", "Roll", "log", "Past rolls").Center();
             tabs.IsEnabled = !running;
+            bool book = jewelView == "mods", craft = jewelView == "craft";
             Button rate = Ui.Ghost(RateText(), () => { jewelView = "roll"; result = null; resultText = ""; jewelPick = jewelPick == "rate" ? null : "rate"; find = ""; FetchRates(false); Go("jewel"); });
             rate.HorizontalAlignment = HorizontalAlignment.Right;
             rate.IsEnabled = !running;
@@ -97,7 +98,9 @@ namespace AutoCraft
                 right.HorizontalAlignment = HorizontalAlignment.Right;
                 right.IsEnabled = !running;
             }
-            return Page(TopBar("Gear rolling", tabs, right), running ? Rolling() : jewelView == "log" ? LogPage() : jewelView == "craft" ? CraftPage() : jewelPick == "start" ? StartPage() : jewelPick == "gear" ? GearPage() : jewelView == "mods" ? LibraryPage() : result != null || resultText.Length > 0 ? JewelResult() : jewelPick == "mods" ? JewelPicker() : RollPage());
+            var links = Ui.Row(craft ? Link("Gear rolling", () => { jewelView = "roll"; Go("jewel"); }) : book ? null : Link("Crafting log", OpenLog), book ? null : right);
+            links.HorizontalAlignment = HorizontalAlignment.Right;
+            return Page(TopBar(book ? "Mod book" : craft ? "Crafting log" : "Gear rolling", book || craft ? null : tabs, links), running ? Rolling() : jewelView == "log" ? LogPage() : jewelView == "craft" ? CraftPage() : jewelPick == "start" ? StartPage() : jewelPick == "gear" ? GearPage() : jewelView == "mods" ? LibraryPage() : result != null || resultText.Length > 0 ? JewelResult() : jewelPick == "mods" ? JewelPicker() : RollPage());
         }
 
         // ---------- roll ----------
@@ -576,7 +579,7 @@ namespace AutoCraft
         {
             if (running || demo) return;
             // never put chaos orbs on an item that is being crafted by hand
-            if (jewelView == "craft") { Flash("Open the Roll tab first, then press F8 to roll.", "", Ui.Amber); return; }
+            if (jewelView == "craft") { Flash("Open Gear rolling first, then press F8 to roll.", "", Ui.Amber); return; }
             if (jewelView != "log" && jewelPick == "start" || jewelView == "mods") { ReadItem(); return; }
             Save();
             List<string> missing = JewelMissing();
@@ -622,6 +625,7 @@ namespace AutoCraft
                 }
                 bool hit = x != null && x.Result == "hit";
                 resultText = hit ? "" : end ?? "Stopped";
+                if (result != null) app.LastAt = "roll";
                 if (result != null) app.LastRun = result.Base + ", " + result.Spent + " " + OrbName(result.Orb, result.Spent) + (hit ? ", hit" : ", no hit");
                 Save();
                 Flash(hit ? x.Hit.ToString() : resultText, hit ? "Hit after " + result.Spent : "Stopped", hit ? Ui.Ember : Ui.Amber);

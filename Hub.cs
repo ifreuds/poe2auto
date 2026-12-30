@@ -59,7 +59,7 @@ namespace AutoCraft
     {
         public const string Version = "1.10"; // raise with every build that is handed out
 
-        string page = "home", kind = "way", view = "craft"; // page: home / craft / jewel / settings
+        string page = "home", kind = "way", view = "craft"; // page: home / craft / jewel / settings, see PlaceNow()
         int mode;          // 0 craft and sort, 1 craft only, 2 sort only
         int picked;        // rule or filter
         bool more, details;
@@ -91,7 +91,8 @@ namespace AutoCraft
             UseLayoutRounding = true;
             Resources = Ui.Shared();
             SizeToContent = SizeToContent.WidthAndHeight;
-            root.Width = 1180; root.Height = 740;
+            root.Width = MenuWidth + PageWidth; root.Height = 740;
+            root.SizeChanged += delegate { MenuFits(); };
             WindowStartupLocation = WindowStartupLocation.CenterScreen;
             root.Children.Add(body); root.Children.Add(toast); root.Children.Add(guide);
             PreviewKeyDown += GuideKeys;
@@ -120,7 +121,7 @@ namespace AutoCraft
                 Rect area = SystemParameters.WorkArea;
                 SizeToContent = SizeToContent.Manual;
                 root.Width = double.NaN; root.Height = double.NaN;
-                MinWidth = 1120; MinHeight = 600;
+                MinWidth = FoldedWidth + SmallPage; MinHeight = 600;
                 if (ActualHeight > area.Height) { Height = area.Height; Top = area.Top; }
                 if (ActualWidth > area.Width) { Width = area.Width; Left = area.Left; }
             };
@@ -135,7 +136,7 @@ namespace AutoCraft
         {
             CommitName();
             commitName = null;
-            body.Child = page == "home" ? Home() : page == "settings" ? Settings() : page == "jewel" ? Gear() : Crafter();
+            body.Child = WithMenu(page == "home" ? Home() : page == "settings" ? Settings() : page == "jewel" ? Gear() : Crafter());
             if (loaded && !demo) Dispatcher.BeginInvoke((Action)GuideFirstTime, DispatcherPriority.Background);
         }
 
@@ -176,26 +177,6 @@ namespace AutoCraft
             toastTimer = After(action != null ? 8000 : 7000, hide);
         }
 
-        FrameworkElement Home()
-        {
-            var g = new Grid { Margin = new Thickness(56, 36, 56, 24) };
-            foreach (GridLength h in new[] { GridLength.Auto, new GridLength(1, GridUnitType.Star), GridLength.Auto }) g.RowDefinitions.Add(new RowDefinition { Height = h });
-            Button settings = Ui.Raw(Ui.Row(Ui.Line(Ui.Sliders, 22, Ui.Dim).At(0, 0, 10), Ui.Text("Settings", 16, Ui.Dim)), () => Go("settings"), Ui.None, Ui.Raised, Ui.Hover, 12, 44, 14);
-            System.Windows.Automation.AutomationProperties.SetName(settings, "Settings");
-            var top = Ui.Split(Ui.Text("What do you want to craft?", 36, null, true), Ui.Row(UpdateButton(), settings));
-            var cards = Ui.Columns(new double[] { 0, 20, 0 },
-                Card("Waystones & tablets", "Craft a whole tab, then sort it.", () => Go("craft", "craft"), Icons.Get("Breach Tablet", 96, true).At(0, 0, -14), Icons.Get(Icons.Waystone(15), 126, true), Icons.Get("Delirium Tablet", 96, true).At(-14)),
-                null,
-                Card("Gear rolling", "Roll jewellery, armour or a weapon until it hits.", OpenJewel, Icons.Get("Prismatic Ring", 96, true).At(0, 0, -4), Icons.Art(BaseNow("Body armour Str").Art, 140, true), Icons.Art(BaseNow("Bow").Art, 140, true).At(-8)));
-            cards.Margin = new Thickness(0, 28, 0, 24);
-            var run = new TextBlock { FontSize = 16, Foreground = Ui.Dim };
-            if (!string.IsNullOrEmpty(app.LastRun)) { run.Inlines.Add("Last run: "); run.Inlines.Add(new Run(app.LastRun) { Foreground = Ui.Ink }); }
-            var foot = Ui.Split(run, Ui.Hint("This product isn't affiliated with or endorsed by Grinding Gear Games in any way."));
-            Grid.SetRow(cards, 1); Grid.SetRow(foot, 2);
-            g.Children.Add(top); g.Children.Add(cards); g.Children.Add(foot);
-            return g;
-        }
-
         static Button Card(string title, string text, Action go, params UIElement[] pictures)
         {
             StackPanel p = Ui.Row(pictures);
@@ -225,8 +206,20 @@ namespace AutoCraft
 
         FrameworkElement TopBar(string title, UIElement middle, UIElement right)
         {
-            var g = Ui.Columns(new double[] { 0, 520, 0 }, Ui.Row(Ui.Icon(Ui.Back, "Home", () => Go("home")).At(0, 0, 6), Ui.Text(title, 22, null, true), GuideNow() == null ? null : Ui.Icon(Help, "How this page works", () => OpenGuide(GuideNow())).At(4)), middle, right);
-            return g.At(24, 16, 24, 12);
+            var g = Ui.Columns(new double[] { 0, 1, 0 }, Ui.Row(Ui.Text(title, 22, null, true), GuideNow() == null ? null : Ui.Icon(Help, "How this page works", () => OpenGuide(GuideNow())).At(4)), middle, right);
+            g.ColumnDefinitions[1].Width = GridLength.Auto;
+            g.MinHeight = 46;
+            return g.At(28, 16, 24, 12);
+        }
+
+        // To a page that belongs to this one.
+        Button Link(string name, Action go)
+        {
+            Button b = Ui.Raw(Ui.Row(Ui.Text(name, 16, Ui.Dim), Ui.Line(Ui.Next, 18, Ui.Ember).At(6)), go, Ui.None, Ui.Raised, Ui.Hover, 12, 44, 12);
+            b.HorizontalAlignment = HorizontalAlignment.Right;
+            b.IsEnabled = !running;
+            System.Windows.Automation.AutomationProperties.SetName(b, name);
+            return b;
         }
 
         static Grid Page(UIElement top, UIElement rest)
@@ -244,15 +237,14 @@ namespace AutoCraft
 
         FrameworkElement Crafter()
         {
+            if (view == "odds") return Page(TopBar("Tablet chances", null, Link("Go to Tablets", () => OpenCrafter("tab", "craft"))), OddsPage());
             int open = Spots().Count(s => !s.Ok) + (app.Currency.Tab.Set ? 0 : 1);
             var parts = new List<object> { "craft", "Craft", "sort", "Sorting", "setup", open > 0 ? "Setup (" + open + ")" : "Setup" };
-            if (Tablets) { parts.InsertRange(2, new object[] { "goals", "Good modifiers" }); parts.InsertRange(6, new object[] { "odds", "Chances" }); }
-            else if (view == "goals" || view == "odds") view = "sort";
+            if (Tablets) { parts.InsertRange(2, new object[] { "goals", "Good modifiers" });}
+            else if (view == "goals") view = "sort";
             var tabs = Ui.Seg(view, v => { if (v != view) { picking = null; find = ""; } Go("craft", v); }, parts.ToArray()).Center();
-            Button swap = Ui.Ghost(Tablets ? "Waystones" : "Tablets", () => { CommitName(); kind = Tablets ? "way" : "tab"; picked = 0; last = null; setupAt = "source"; Go("craft"); });
-            swap.HorizontalAlignment = HorizontalAlignment.Right;
-            swap.IsEnabled = !running;
-            return Page(TopBar(Tablets ? "Tablets" : "Waystones", tabs, swap), running || view == "craft" ? Craft() : view == "goals" ? Goals() : view == "odds" ? OddsPage() : view == "sort" ? (Tablets ? Filters() : Rules()) : Setup());
+            Button swap = Tablets ? Link("Tablet chances", () => OpenCrafter("tab", "odds")) : null;
+            return Page(TopBar(Tablets ? "Tablets" : "Waystones", tabs, swap), running || view == "craft" ? Craft() : view == "goals" ? Goals() : view == "sort" ? (Tablets ? Filters() : Rules()) : Setup());
         }
 
         // ---------- craft ----------
@@ -327,7 +319,7 @@ namespace AutoCraft
             RunResult r = last;
             var p = new StackPanel { MaxWidth = 760 };
             Button again = Ui.Primary(r.Finished ? "Run again (F8)" : "Continue (F8)", () => Start(mode != 2, mode != 1));
-            if (!r.Finished) p.Children.Add(Message(Ui.Amber, r.End, r.End.StartsWith("Out of currency") ? "Refill the tab, then continue. Finished " + Things + " are skipped." : r.Error ? "Check your cursor and your bag, then continue. Finished " + Things + " are skipped." : "You can go on where it stopped.", again.At(24)).At(0, 0, 0, 28));
+            if (!r.Finished) p.Children.Add(Message(Ui.Amber, r.End, r.End.StartsWith("Out of currency") ? "Refill the tab, then continue. Finished " + Things + " are skipped." : r.Error ? "Check your cursor and your inventory, then continue. Finished " + Things + " are skipped." : "You can go on where it stopped.", again.At(24)).At(0, 0, 0, 28));
             var count = new TextBlock { VerticalAlignment = VerticalAlignment.Bottom };
             count.Inlines.Add(new Run(r.Count.ToString()) { FontSize = 64, FontWeight = FontWeights.SemiBold });
             count.Inlines.Add(new Run("   " + r.Text().Substring(r.Count.ToString().Length + 1)) { FontSize = 18, Foreground = Ui.Dim });
@@ -901,7 +893,7 @@ namespace AutoCraft
         {
             return new Spot
             {
-                Id = "bag", Name = "Your bag", Icon = "", Ask = new[] { "Hover the first slot of your bag, top left", "Hover the last slot of your bag, bottom right" },
+                Id = "bag", Name = "Inventory", Icon = "", Ask = new[] { "Hover the first slot of your inventory, top left", "Hover the last slot of your inventory, bottom right" },
                 Get = new Func<Pt>[] { () => app.First(GameScreen()), () => app.Last(GameScreen()) }, Put = new Action<Pt>[] { p => app.BagFirst = p, p => app.BagLast = p },
                 ByHand = () => app.BagFirst.Set || app.BagLast.Set, Auto = () => { app.BagFirst = new Pt(); app.BagLast = new Pt(); }
             };
@@ -1103,14 +1095,41 @@ namespace AutoCraft
             Action<string> pick = id => { settingsAt = id; slotAt = null; ResetStep(); Render(); };
             var left = Ui.Col(
                 SideRow("Exalted Orb", "Currency tab", Tick(app.Currency.Tab.Set), settingsAt == "currency", () => pick("currency")),
-                SideRow(BagIcon, "Bag", Ui.Hint(app.BagFirst.Set ? "By hand" : "Pre-set"), settingsAt == "bag", () => pick("bag")),
+                SideRow(BagIcon, "Inventory", Ui.Hint(app.BagFirst.Set ? "By hand" : "Pre-set"), settingsAt == "bag", () => pick("bag")),
                 SideRow("Divine Orb", "League", Ui.Limit(Ui.Hint(app.League.Length > 0 ? app.League : "Not set"), 92), settingsAt == "league", () => pick("league")),
                 SideRow(KeysIcon, "Keys and speed", null, settingsAt == "keys", () => pick("keys")),
                 SideRow(UpdateIcon, "Updates", HasUpdate ? Ui.Text(newest.Version, 14, Ui.Ember, true) : Ui.Hint(Version), settingsAt == "update", () => pick("update")),
                 Ui.Hint("These count for every crafter.").At(14, 16));
-            UIElement panel = settingsAt == "bag" ? AutoPanel(BagSpot(), BagIcon, null, () => { System.Drawing.Rectangle r = GameScreen(); ShowMarks(GridMarks(app.First(r), app.Last(r), WaystoneConfig.InvCols, WaystoneConfig.InvRows)); }) : settingsAt == "update" ? UpdatePanel() : settingsAt == "keys" ? Keys() : settingsAt == "league" ? Keep("league", LeaguePanel(null).At(8, 8, 18)) : CurrencyPanel();
+            UIElement panel = settingsAt == "bag" ? InventoryPanel() : settingsAt == "update" ? UpdatePanel() : settingsAt == "keys" ? Keys() : settingsAt == "league" ? Keep("league", LeaguePanel(null).At(8, 8, 18)) : CurrencyPanel();
             var g = Ui.Columns(new double[] { 260, 20, 0 }, left, null, Ui.Box(panel, 24)).At(24, 4, 24, 24);
             return Page(TopBar("Settings", null, null), g);
+        }
+
+        FrameworkElement InventoryPanel()
+        {
+            Spot s = BagSpot();
+            if (setByHand) return SpotPanel(s, false);
+            System.Drawing.Rectangle r = GameScreen();
+            // a small picture of the game screen, so nobody has to guess what is meant
+            const double k = 0.27;
+            var map = new Canvas { Width = 1920 * k, Height = 1080 * k, HorizontalAlignment = HorizontalAlignment.Left };
+            Action<double, double, double, double, Brush, string> part = (x, y, w, h, color, name) =>
+            {
+                var b = new Border { Width = w * k, Height = h * k, Background = color, CornerRadius = new CornerRadius(w > 1000 ? 10 : 5), Child = name.Length > 0 ? Ui.Hint(name).Center() : null };
+                Canvas.SetLeft(b, x * k); Canvas.SetTop(b, y * k);
+                map.Children.Add(b);
+            };
+            part(0, 0, 1920, 1080, Ui.Bg, "");
+            part(16, 110, 630, 800, Ui.Raised, "Stash");
+            part(1255, 110, 650, 460, Ui.Raised, "Your gear");
+            part(1255, 575, 650, 335, Ui.Raised, "");
+            for (int x = 0; x < WaystoneConfig.InvCols; x++) for (int y = 0; y < WaystoneConfig.InvRows; y++) part(1271 + x * 52.7, 591 + y * 52.5, 46, 46, Ui.Fill, "");
+            var state = new TextBlock { FontSize = 16, TextWrapping = TextWrapping.Wrap, Foreground = Ui.Dim };
+            state.Inlines.Add(new Run(s.ByHand() ? "Set by hand. " : "Already set ") { Foreground = Green, FontWeight = FontWeights.SemiBold });
+            state.Inlines.Add(new Run(s.ByHand() ? "Only change it if the app clicks beside the slots." : "for your " + r.Width + " x " + r.Height + " screen. You only need this page if the app clicks beside the slots."));
+            var p = Ui.Col(Ui.Text("Inventory", 24, null, true), Ui.Text("The 60 slots of your character. When the app sorts, it carries items through them from one stash tab to another, so it must know where they are.", 16, Ui.Dim).At(0, 4, 0, 18), map, state.At(0, 18, 0, 18),
+                Ui.Row(Ui.Second("Show the slots in the game", () => ShowMarks(GridMarks(app.First(r), app.Last(r), WaystoneConfig.InvCols, WaystoneConfig.InvRows))), s.ByHand() ? Ui.Second("Use pre-set", () => { s.Auto(); Changed(); }).At(12) : null, Ui.Ghost("Set by hand", () => { ResetStep(); setByHand = true; Render(); }).At(12)));
+            return Keep("inventory", p.At(8, 8, 18));
         }
 
         FrameworkElement CurrencyPanel()

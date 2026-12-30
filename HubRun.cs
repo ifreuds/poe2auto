@@ -295,7 +295,7 @@ namespace AutoCraft
             else if (id == 4) Snapshot();
             else if (id == 2 && !running)
             {
-                if (page == "craft") Start(mode != 2, mode != 1); else if (page == "jewel") StartJewel(); else Flash("Open a crafter first", "", Ui.Amber);
+                if (page == "craft" && view != "odds") Start(mode != 2, mode != 1); else if (page == "jewel") StartJewel(); else Flash("Open a crafter first", "", Ui.Amber);
             }
             return IntPtr.Zero;
         }
@@ -393,7 +393,8 @@ namespace AutoCraft
             {
                 r.End = end ?? "All done"; r.Finished = end == null; r.Error = error; r.Time = Duration(time);
                 last = r;
-                if (r.Count > 0) app.LastRun = r.Text();
+                if (r.Count > 0) { app.LastRun = r.Text(); app.LastAt = tablets ? "tab" : "way"; }
+                if (r.Count > 0 || r.Used.Count > 0) RunNote.Add(app.Runs, tablets ? "tab" : "way", craft ? r.Count : 0, r.Used, DateTime.Now);
                 Save();
                 Flash(r.Finished ? "All done, " + r.Count + (tablets ? " tablets" : " waystones") : r.End, r.Finished ? r.Time : "Stopped", r.Finished ? Ui.Ember : Ui.Amber);
             });

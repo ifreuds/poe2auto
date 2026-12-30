@@ -83,7 +83,7 @@ namespace AutoCraft
         internal void Demo(Action<string, Window> shot)
         {
             Action<string> take = n => { Render(); shot(n, this); };
-            app = new AppSettings { LastRun = "545 waystones in 19 min" };
+            app = new AppSettings { LastRun = "545 waystones in 19 min", LastAt = "way" };
             way = new WaystoneConfig { Rules = WaystoneConfig.DefaultRules() };
             tab = new TabletConfig { League = "Standard" };
             app.League = "Conquerors of Wraeclast"; app.Leagues = new List<string> { "Conquerors of Wraeclast", "HC Conquerors of Wraeclast", "Early Access", "Standard" };
@@ -108,7 +108,7 @@ namespace AutoCraft
             newest = new Release { Version = Version }; settingsAt = "update"; take("12-settings-updated");
             newest = new Release { Version = "99.0", Notes = new List<string> { "Updates inside the app, no more unzipping.", "Rules can be dragged." } }; take("12-settings-update");
             updateProblem = "The download is damaged or not the right file."; take("12-settings-update-failed"); updateProblem = "";
-            page = "home"; take("01-home-update"); newest = null; page = "settings";
+            page = "home"; take("01-home-update"); newest = null; take("01-home-ready"); app.MenuHidden = true; take("01-home-folded"); app.MenuHidden = false; page = "settings";
             foreach (Spot s in Spots().Where(x => !x.Ok).ToList()) s.Tab.Tab = new Pt(740, 300);
             page = "craft"; view = "craft"; take("13-craft-ready");
             view = "sort"; take("14-sorting-start");
@@ -188,10 +188,10 @@ namespace AutoCraft
             Render();
             RenameTab("T16 sell", "Sell me", new[] { "Sell me", "T16" });
             if (way.Targets["Sell me"].Tab != was || way.Targets.ContainsKey("T16 sell")) throw new Exception("renaming a tab lost its position");
-            root.Width = 1120; root.Height = 600; way.Rules[0].Target = "Sell me"; page = "home"; take("27-home-small");
+            root.Width = FoldedWidth + SmallPage; root.Height = 600; way.Rules[0].Target = "Sell me"; page = "home"; take("27-home-small");
             page = "craft"; take("28-sorting-small");
             page = "settings"; settingsAt = "currency"; take("28-settings-small");
-            root.Width = 1180; root.Height = 740;
+            root.Width = MenuWidth + PageWidth; root.Height = 740;
             DemoJewel(take, n => shot(n, this));
             var s2 = new Strip(System.Windows.Forms.Screen.PrimaryScreen.Bounds);
             s2.Say("Exalting, 310 of 524", "F9 stops", "Exalted Orb", 0.59); s2.Show(); shot("29-strip", s2);
@@ -289,7 +289,7 @@ namespace AutoCraft
             jewelView = "log"; take("40-jewel-log");
             app.InChaos = true; take("40-jewel-log-chaos"); logAt = rolled[5]; take("41-jewel-log-item-chaos"); app.InChaos = false; take("41-jewel-log-item"); logAt = rolled[1]; take("41-jewel-log-unsold"); logAt = null; logMissing = true; take("41-jewel-log-missing"); logMissing = false;
             logKind = "Armour"; logDays = 1; take("42-jewel-log-none"); logKind = ""; logDays = 0;
-            jewelView = "roll"; root.Width = 1120; root.Height = 600; take("43-jewel-small"); root.Width = 1180; root.Height = 740;
+            jewelView = "roll"; root.Width = FoldedWidth + SmallPage; root.Height = 600; take("43-jewel-small"); root.Width = MenuWidth + PageWidth; root.Height = 740;
             DemoCraft(take);
             foreach (string id in Guide.Pages.Keys) for (int i = 0; i < Guide.Pages[id].Length; i++) { guideAt = id; slide = i; ShowSlide(); take("90-guide-" + id + "-" + (i + 1)); }
             CloseGuide();
@@ -357,8 +357,13 @@ namespace AutoCraft
             crafts.Insert(0, new CraftRecord { Start = "2026-12-30T20:00:00", Name = "Prismatic Ring", Kind = "Ring", Cost = 2.5, Status = CraftRecord.Failed });
             crafts.Insert(0, new CraftRecord { Start = "2026-12-30T19:00:00", Name = "Heavy Belt", Kind = "Belt", Cost = 0.02 });
             jewelView = "log"; take("84-log-moved"); logAt = rolled[5]; take("85-log-moved-item"); logAt = null;
-            OpenCraft(craftAt); root.Width = 1120; root.Height = 600; take("82-craft-small"); root.Width = 1180; root.Height = 740;
+            OpenCraft(craftAt); root.Width = FoldedWidth + SmallPage; root.Height = 600; take("82-craft-small"); root.Width = MenuWidth + PageWidth; root.Height = 740;
             craftAt = null; tray.Clear(); take("83-craft-list");
+            RunNote.Add(app.Runs, "way", 96, new Dictionary<string, int> { { "Exalted Orb", 190 }, { "Orb of Alchemy", 96 } }, DateTime.Now.AddDays(-1));
+            RunNote.Add(app.Runs, "tab", 130, new Dictionary<string, int> { { "Orb of Transmutation", 130 }, { "Regal Orb", 41 } }, DateTime.Now);
+            app.LastRun = "130 tablets in 14 min"; app.LastAt = "tab";
+            page = "home"; take("01-home-full"); root.Width = 1920; root.Height = 1009; take("01-home-wide"); root.Width = FoldedWidth + SmallPage; root.Height = 600; take("01-home-full-small"); root.Width = MenuWidth + PageWidth; root.Height = 740;
+            page = "jewel"; jewelView = "craft";
         }
 
         // Drags the first rule below the third one with the real mouse, then clicks a row.
