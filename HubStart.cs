@@ -135,6 +135,19 @@ namespace AutoCraft
             tab.Goal("Breach").Mode = TabletGoal.Alchemy; take("21-goals-alchemy"); tab.Goal("Breach").Mode = TabletGoal.Check;
             goalType = "Ritual"; picking = "good"; take("21-goals-pick"); picking = null;
             view = "sort"; take("22-tablets-empty");
+            // made-up rolls and estimates, only for the picture
+            view = "odds"; oddsState = "failed"; take("22-odds-none");
+            var dice = new Random(5);
+            foreach (string t in new[] { "Ritual", "Breach" })
+                for (int i = 0; i < (t == "Ritual" ? 180 : 40); i++)
+                {
+                    List<TabletMod> side = tabMods.For(t).Where(m => m.IsPrefix == (i % 2 == 0)).ToList();
+                    tabRolls.Add(new TabletRoll { Type = t, Orb = TabletOrbs.Transmute, Got = new List<RollGot> { new RollGot { Mod = side[Math.Min(dice.Next(side.Count), dice.Next(side.Count))].Text, Prefix = i % 2 == 0 } } });
+                }
+            tabOdds = new TabletOdds { Patch = "sample", Read = "2026-12-01" };
+            foreach (TabletMod m in tabMods.All) tabOdds.Weights[m.Text] = 100 * dice.Next(1, 10);
+            take("22-odds-rolls"); goalType = "Breach"; take("22-odds-rough"); rollWay = TabletRolls.Later; take("22-odds-later");
+            rollWay = TabletRolls.First; goalType = "Ritual"; tabOdds = null; tabRolls = new TabletRolls(); view = "sort";
             // the starter setup, from the good modifiers to the filled lists
             string before = ser.Serialize(tab);
             view = "goals"; StartOf("Ritual"); picking = "start"; take("21-start-first");

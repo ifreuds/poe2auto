@@ -500,6 +500,7 @@ namespace AutoCraft
         public readonly Dictionary<string, int> UsedBy = new Dictionary<string, int>();   // per currency
         public readonly Dictionary<string, int> SortedTo = new Dictionary<string, int>(); // per target tab
         public Action<string> OnProgress;
+        public Action<TabletRoll> OnRoll; // what each orb added
         public Action<int> OnSortUntil; // keep this in SortUntil for the next run
 
         public TabletRunner(TabletConfig cfg, TabletMods mods, IGame game, Action<string> log)
@@ -705,6 +706,7 @@ namespace AutoCraft
                     string bad = Unexpected(orb, before, after);
                     if (bad != null) throw new StopRun(orb + " gave an unexpected result at " + Where(t.Slot) + " (" + bad + ").", true);
                     t.Item = after;
+                    if (OnRoll != null) OnRoll(TabletRoll.Of(orb, before, after));
                     Used++; Add(UsedBy, orb, 1);
                     if (--heldLeft <= 0) held = null; // used up, so the cursor is empty
                     string next = cfg.Next(after, mods);

@@ -246,13 +246,13 @@ namespace AutoCraft
         {
             int open = Spots().Count(s => !s.Ok) + (app.Currency.Tab.Set ? 0 : 1);
             var parts = new List<object> { "craft", "Craft", "sort", "Sorting", "setup", open > 0 ? "Setup (" + open + ")" : "Setup" };
-            if (Tablets) parts.InsertRange(2, new object[] { "goals", "Good modifiers" });
-            else if (view == "goals") view = "sort";
+            if (Tablets) { parts.InsertRange(2, new object[] { "goals", "Good modifiers" }); parts.InsertRange(6, new object[] { "odds", "Chances" }); }
+            else if (view == "goals" || view == "odds") view = "sort";
             var tabs = Ui.Seg(view, v => { if (v != view) { picking = null; find = ""; } Go("craft", v); }, parts.ToArray()).Center();
             Button swap = Ui.Ghost(Tablets ? "Waystones" : "Tablets", () => { CommitName(); kind = Tablets ? "way" : "tab"; picked = 0; last = null; setupAt = "source"; Go("craft"); });
             swap.HorizontalAlignment = HorizontalAlignment.Right;
             swap.IsEnabled = !running;
-            return Page(TopBar(Tablets ? "Tablets" : "Waystones", tabs, swap), running || view == "craft" ? Craft() : view == "goals" ? Goals() : view == "sort" ? (Tablets ? Filters() : Rules()) : Setup());
+            return Page(TopBar(Tablets ? "Tablets" : "Waystones", tabs, swap), running || view == "craft" ? Craft() : view == "goals" ? Goals() : view == "odds" ? OddsPage() : view == "sort" ? (Tablets ? Filters() : Rules()) : Setup());
         }
 
         // ---------- craft ----------
@@ -352,8 +352,7 @@ namespace AutoCraft
             p.Children.Add(foot.At(0, 20));
             if (details)
             {
-                string text;
-                lock (log) text = log.ToString();
+                string text = log.Text(logFile);
                 p.Children.Add(Ui.Box(new TextBox { Text = text, IsReadOnly = true, Background = Ui.None, Foreground = Ui.Dim, BorderThickness = new Thickness(0), FontSize = 14, TextWrapping = TextWrapping.Wrap }, 20).At(0, 12));
             }
             return Ui.Scroll(p.At(24, 24, 24, 40));

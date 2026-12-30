@@ -100,6 +100,12 @@ The easiest start: open **Quick setup with prices** on either page. Tick the suf
 
 The price of a pair is only a guess, the two prices added up, and is marked with "about". Type a real price and it stays. You can open the quick setup again to change prices: your own filters and prices are not touched. Add good prefixes by hand, there are only a few.
 
+### Chances
+
+The app counts what every orb adds to a tablet, per tablet type and modifier (`tablet-rolls.json`, on your PC only). These are counts, so the file stays small. The first start with version 1.10 also reads the runs in `tablet.log`. The orbs are kept apart, because they don't show the same thing: a Regal or Exalted Orb is only used on tablets that already have a good modifier, and that one can't come again.
+
+Next to your own numbers are estimates from [POE2_HTC](https://github.com/Dboire9/POE2_HTC) by Dboire9, with roll counts by Morce Faster (AGPL-3.0). They are not part of AutoCraft: the app reads them from that project's page when you open Chances, and keeps them on your PC for a week. The game does not publish real numbers. The suffixes of Abyss, Breach, Delirium and Expedition are rough, worked out from tablets for sale. Nothing on this page changes what gets crafted.
+
 ### Good modifiers
 
 Click a tablet type and add the modifiers that make it good. Prefixes are on the left, suffixes on the right, and the slider sets the lowest roll. For example, for Ritual: a high omen chance, or additional rerolls. A type without good modifiers is not crafted.
