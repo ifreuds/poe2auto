@@ -159,7 +159,7 @@ Rolls one item with Chaos Orbs and stops the moment a modifier you want lands. A
 
 **Prices** are all shown in one unit. The two coins at the top right switch between divine and chaos.
 
-**Weights** are shown for every modifier and every tier: the weight itself, the total on that side, and the chance among prefixes or suffixes only and among all modifiers. `~` marks an estimate from a similar item type. Click a modifier, or the arrow next to it when you pick one, to see its tiers.
+**Weights** are shown for every modifier and every tier: the weight itself, the total on that side, and the chance among prefixes or suffixes only and among all modifiers. `~` marks an estimate from a similar item type. The coloured tags behind a modifier are the ones of the game, for example to choose a catalyst; the search finds them too. Click a line, or the arrow next to it when you pick one, to see its tiers.
 
 **The odds** come from community weights on poe2db, because the game does not publish any. For swords, axes, claws, flails, shields, traps and Str/Dex/Int armour nobody has, so the app takes them from similar items and says that it is an estimate. A modifier without any weight shows "not available". The calculation follows the rules of a Chaos Orb: it takes away one random modifier that is not fractured, then adds one that fits the free side, the item level and the groups already on the item. Greater and Perfect orbs leave out tiers below modifier level 35 and 50, but never the best tier an item can have.
 
@@ -175,7 +175,7 @@ Rolls one item with Chaos Orbs and stops the moment a modifier you want lands. A
 
 The rate comes from the public data of the in-game currency exchange, once per hour. Click the rate at the top right to choose your league or type your own rate. The league is shared with the other crafters. A private league has no public rate, so type it.
 
-Settings are in `jewel.json`, the log in `jewel-log.json`. Both stay on this PC. Types, bases and modifiers are in `gear-data.json`, from the game data of version 1.0.1.2.2. After a game update, make it again with `tools/make-gear-data.py`. Weights and the other modifiers are in `gear-library.json`, made with `tools/make-gear-library.py` from poe2db. That file is under CC BY-NC-SA 3.0, like its source. Pictures of bases are downloaded when a page shows them and kept in `icons`.
+Settings are in `jewel.json`, the log in `jewel-log.json`. Both stay on this PC. Types, bases and modifiers are in `gear-data.json`, from the game data of version 1.0.1.2.2. After a game update, make it again with `tools/make-gear-data.py`, then run `tools/add-tags.py` for the tags. Weights and the other modifiers are in `gear-library.json`, made with `tools/make-gear-library.py` from poe2db. That file is under CC BY-NC-SA 3.0, like its source. Pictures of bases are downloaded when a page shows them and kept in `icons`.
 
 ### Crafting log
 

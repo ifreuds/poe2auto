@@ -323,7 +323,8 @@ namespace AutoCraft
             foreach (string s in r.Text.Split(new[] { " / " }, StringSplitOptions.None)) words.Children.Add(Ui.Text(s, 16, Blue));
             if (kind.Length > 0) words.Children.Add(Ui.Text(kind, 14, r.Kind.Contains("fractured") ? Ui.Amber : r.Kind.Contains("desecrated") ? Green : Ice, true));
             if (r.Range.Length > 0) words.Children.Add(Ui.Hint("Can be " + r.Range));
-            return Ui.Columns(new double[] { 44, 0, 44 }, ModLook.Tag(r.Text, 34).Top(), words, badge).At(0, 6, 0, 8);
+            if (r.Mod != null && r.Mod.Tags.Count > 0) words.Children.Add(Ui.Wrap(r.Mod.Tags.Select(t => (UIElement)ModTags.Chip(t)).ToArray()).At(0, 2));
+            return Ui.Columns(new double[] { 0, 44 }, words, badge).At(0, 6, 0, 8);
         }
 
         // The base that was picked or rolled last, or else the best normal one.
@@ -484,7 +485,7 @@ namespace AutoCraft
             UIElement slide = n < 2 || n - best < 1 ? null : new Bar("Tier", 0, n - best, 1, n - Math.Max(best, w.Lowest(m)), v => { w.MaxTier = v == 0 ? 0 : n - v; see(); SeeOdds(); }).At(0, 2, 8);
             bool open = tiersOpen.Contains(m.Id());
             Button tiers = Ui.Ghost(open ? "Hide tiers" : "Show all " + n + " tiers", () => { if (!tiersOpen.Remove(m.Id())) tiersOpen.Add(m.Id()); Render(); });
-            var card = Ui.Box(Ui.Col(Ui.Split(Ui.Columns(new double[] { 42, 0 }, ModLook.Tag(m.Text, 32), Ui.Text(m.Text)), Ui.Icon(Ui.Cross, "Remove", () => { jewel.Now().Remove(w); Changed(); })), tier, slide, range.At(0, 0, 8, 4), chance.At(0, 0, 8, 2), n < 2 ? null : tiers.At(-12), table.At(-8, 0, 0, 8)), 0, Ui.Raised, 14);
+            var card = Ui.Box(Ui.Col(Ui.Split(Ui.Text(m.Text), Ui.Icon(Ui.Cross, "Remove", () => { jewel.Now().Remove(w); Changed(); })), tier, slide, range.At(0, 0, 8, 4), chance.At(0, 0, 8, 2), n < 2 ? null : tiers.At(-12), table.At(-8, 0, 0, 8)), 0, Ui.Raised, 14);
             card.Padding = new Thickness(16, 4, 6, 12);
             if (why.Length > 0) { tier.Opacity = 0.5; range.Opacity = 0.5; }
             return card.At(0, 0, 0, 10);
@@ -494,21 +495,32 @@ namespace AutoCraft
         {
             List<JewelWanted> now = jewel.Now();
             GearOdds pool = GearOdds.Pool(jewelMods, library, jewel.Kind, jewel.Level(), jewel.Orb, now);
-            Func<JewelMod, string> small = m =>
+            var body = new ContentControl { Focusable = false };
+            Action fill = null;
+            fill = () =>
             {
-                List<int> can = GearOdds.TiersAt(m, jewel.Level(), jewel.Orb);
-                JewelTier top = m.Tiers[can.Count > 0 ? can[0] - 1 : 0];
-                string s = (can.Count > 0 && can[0] > 1 ? "best now T" + can[0] + " " : "best ") + top.Text + " from item level " + top.Level + ", " + (m.Tiers.Count == 1 ? "1 tier" : m.Tiers.Count + " tiers"), weight = WeightText(pool, m);
-                return char.ToUpperInvariant(s[0]) + s.Substring(1) + (weight.Length > 0 ? "\n" + weight : "");
+                string[] words = find.Split(new[] { ' ' }, StringSplitOptions.RemoveEmptyEntries);
+                List<JewelMod> l = jewelMods.For(jewel.Kind).Where(m => words.All(w => (m.Text + " " + string.Join(" ", m.Tags.Concat(m.Tiers.Select(t => t.Name)).ToArray())).IndexOf(w, StringComparison.OrdinalIgnoreCase) >= 0)).ToList();
+                Func<JewelMod, bool> on = m => now.Any(w => w.Mod == m.Id());
+                Action<JewelMod> pick = m => { if (now.RemoveAll(w => w.Mod == m.Id()) == 0) now.Add(new JewelWanted { Mod = m.Id() }); Save(); fill(); };
+                body.Content = Keep("picker-" + jewel.Kind, Halves(ModTable(true, l.Where(m => m.IsPrefix()).ToList(), pool, on, pick), ModTable(false, l.Where(m => !m.IsPrefix()).ToList(), pool, on, pick)).At(0, 0, 8));
             };
-            List<ModChoice> all = jewelMods.For(jewel.Kind).Select(m => new ModChoice
-            {
-                Off = WhyNot(m), Mark = OnNow(m), Look = () => ModLook.Tag(m.Text, 34), Right = () => ShareView(pool, m), More = () => TierLines(m, pool, WhyNot(m).Length > 0),
-                Id = m.Id(), Text = m.Text, Prefix = m.Affix == "prefix", Small = small(m)
-            }).ToList();
-            return PickPage(ModPicker(Ui.Text(jewelMods.Name(jewel.Kind) + " modifiers", 24, null, true), all, id => now.Any(w => w.Mod == id), id => "",
-                id => { if (now.RemoveAll(w => w.Mod == id) == 0) now.Add(new JewelWanted { Mod = id }); },
-                () => { jewelPick = null; find = ""; Changed(); }));
+            fill();
+            TextBox box = Ui.Input(find, s => { find = s; fill(); });
+            System.Windows.Automation.AutomationProperties.SetName(box, "Search modifiers");
+            box.Loaded += delegate { box.Focus(); };
+            var hint = Ui.Text("Search", 16, Ui.Dim).At(16); hint.IsHitTestVisible = false;
+            Action see = () => hint.Visibility = box.Text.Length == 0 ? Visibility.Visible : Visibility.Hidden;
+            box.TextChanged += delegate { see(); }; see();
+            var search = new Grid();
+            search.Children.Add(box); search.Children.Add(hint);
+            var top = new DockPanel();
+            Button done = Ui.Primary("Done", () => { jewelPick = null; find = ""; Changed(); }).At(16);
+            var title = Ui.Text(jewelMods.Name(jewel.Kind) + " modifiers", 24, null, true);
+            DockPanel.SetDock(done, Dock.Right); DockPanel.SetDock(title, Dock.Left);
+            top.Children.Add(done); top.Children.Add(title); top.Children.Add(search.At(20));
+            string how = "Click a line to pick it. The arrow shows its tiers." + (jewelMods.For(jewel.Kind).Any(m => library.Weight(jewel.Kind, m, 1) < 0) ? " Weights for this type are estimates from similar items." : "");
+            return PickPage(Page(Ui.Col(top, Ui.Hint(how).At(2, 10, 0, 14)), body));
         }
 
         // ---------- exchange rate ----------
@@ -715,7 +727,7 @@ namespace AutoCraft
             {
                 string text = s.Length > 2 ? s.Substring(2) : s;
                 bool good = r.IsHit() && text == r.Hit;
-                mods.Children.Add(Ui.Columns(new double[] { 40, 64, 0 }, ModLook.Tag(text, 28), Ui.Text(s.StartsWith("P") ? "Prefix" : "Suffix", 14, SideColor(s.StartsWith("P"))), Ui.Text(text, 16, good ? Ui.Ember : Ui.Ink, good)).At(0, 3));
+                mods.Children.Add(Ui.Columns(new double[] { 64, 0 }, Ui.Text(s.StartsWith("P") ? "Prefix" : "Suffix", 14, SideColor(s.StartsWith("P"))), Ui.Text(text, 16, good ? Ui.Ember : Ui.Ink, good)).At(0, 3));
             }
             p.Children.Add(Ui.Box(mods, 18, Ui.Raised, 14).At(0, 0, 10, 10));
             Button go = Ui.Second(craft != null ? "Open in the crafting log" : "Keep crafting, log the steps", () => CraftFrom(r));

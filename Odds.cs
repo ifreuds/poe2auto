@@ -28,7 +28,9 @@ namespace AutoCraft
         public string Text { get; set; }
         public List<string> Groups { get; set; } // as in JewelMod, only for prefixes and suffixes
 
-        public LibraryMod() { Affix = ""; Name = ""; Text = ""; Groups = new List<string>(); }
+        public List<string> Tags { get; set; }   // as in JewelMod
+
+        public LibraryMod() { Affix = ""; Name = ""; Text = ""; Groups = new List<string>(); Tags = new List<string>(); }
     }
 
     // gear-library.json, made by tools/make-gear-library.py.
