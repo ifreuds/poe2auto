@@ -32,7 +32,7 @@ namespace AutoCraft
         static string Num(double v) { return v.ToString(Math.Abs(v) >= 100 ? "#,0" : "0.##", CultureInfo.InvariantCulture); }
         static string CoinWord(string orb) { return orb.Split(' ')[0].ToLowerInvariant(); }
         static string SayPrice(TabletPrice p) { return p.Price <= 0 ? "no price" : Num(p.Price) + " " + CoinWord(p.Coin); }
-        static string Chaos(double v) { return (Math.Abs(v) >= 100 ? v.ToString("#,0", CultureInfo.InvariantCulture) : v.ToString("0.0", CultureInfo.InvariantCulture)) + " chaos"; }
+        static string Chaos(double v) { return (Math.Abs(v) >= 100 ? v.ToString("#,0", CultureInfo.InvariantCulture) : v.ToString("0.#", CultureInfo.InvariantCulture)) + " chaos"; }
         static string TabletIcon(string type) { return type + " Tablet"; }
         static string Many(int n, string one) { return n.ToString("#,0", CultureInfo.InvariantCulture) + " " + one + (n == 1 ? "" : "s"); }
 
@@ -173,7 +173,7 @@ namespace AutoCraft
             Action all = null;
             all = () => { left.Content = Ticks(all); right.Content = YourList(all); };
             all();
-            return Ui.Columns(new double[] { 0, 18, 350 }, Ui.Box(left, 22), null, Ui.Box(right, 22)).At(28, 4, 24, 24);
+            return Ui.Columns(new double[] { 0, 18, 332 }, Ui.Box(left, 22), null, Ui.Box(right, 22)).At(28, 4, 24, 24);
         }
 
         // The left side: tick, look, type, add.
@@ -251,14 +251,14 @@ namespace AutoCraft
                 NewDraft(); draft.Magic = magic;
                 Save(); all();
             };
-            TextBox price = Ui.Input(draft.Price > 0 ? Num(draft.Price).Replace(",", "") : "", s => draft.Price = Typed(s), 16, false, Ui.Bg);
+            TextBox price = Ui.Input(draft.Price > 0 ? Num(draft.Price).Replace(",", "") : "", s => draft.Price = Typed(s));
             AutomationProperties.SetName(price, "Price");
             price.Width = 84;
             price.KeyDown += (o, e) => { if (e.Key == System.Windows.Input.Key.Enter) add(); };
             var coin = Ui.Seg(draft.Coin, v => { draft.Coin = v; all(); }, TabletConfig.Chaos, "Chaos", TabletConfig.Exalted, "Exalted", TabletConfig.Divine, "Divine");
-            Button look = Ui.Second("Open trade search", () => CheckPrice(draft.Mods, draft.Magic ? "magic" : "rare"));
+            Button look = Ui.Second("Trade search", () => CheckPrice(draft.Mods, draft.Magic ? "magic" : "rare"));
             var line = Ui.Wrap(look.At(0, 0, 12), price.At(0, 0, 8), coin.At(0, 0, 12), Ui.Primary(changing == null ? "Add to list" : "Save", add), changing == null ? null : Ui.Ghost("Cancel", () => { NewDraft(); all(); }).At(4));
-            return Ui.Box(Ui.Col(Ui.Split(draftName, kinds), line.At(0, 12)), 16, Ui.Raised, 16).At(0, 12);
+            return Ui.Box(Ui.Col(Ui.Split(draftName, kinds), line.At(0, 12)), 16, Ui.Bg, 16).At(0, 12);
         }
 
         // The right side: every price so far, the best first.

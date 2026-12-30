@@ -55,7 +55,7 @@
 {"Name": "of Sacrifice", "Affix": "suffix", "Types": ["Ritual"], "Text": "Monsters Sacrificed at Ritual Altars in Map grant (18-30)% increased Tribute", "Short": "More Tribute", "Group": "", "Trade": [159726667]},
 {"Name": "of the Dogma", "Affix": "suffix", "Types": ["Ritual"], "Text": "Rerolling Favours at Ritual Altars in Map costs (30-20)% reduced Tribute", "Short": "Cheaper rerolls", "Group": "", "Trade": [2282052746], "Lower": true},
 {"Name": "of Devotion", "Affix": "suffix", "Types": ["Ritual"], "Text": "Deferring Favours at Ritual Altars in Map costs (30-20)% reduced Tribute", "Short": "Cheaper deferring", "Group": "", "Trade": [1345835998], "Lower": true},
-{"Name": "of the Appeal", "Affix": "suffix", "Types": ["Ritual"], "Text": "Favours Deferred at Ritual Altars in Map reappear (25-40)% sooner", "Short": "Deferred return sooner", "Group": "", "Trade": [28208665]},
+{"Name": "of the Appeal", "Affix": "suffix", "Types": ["Ritual"], "Text": "Favours Deferred at Ritual Altars in Map reappear (25-40)% sooner", "Short": "Deferred sooner", "Group": "", "Trade": [28208665]},
 {"Name": "of Prayers", "Affix": "suffix", "Types": ["Ritual"], "Text": "Ritual Altars in Map allow rerolling Favours (1-3) additional times", "Short": "Extra rerolls", "Group": "", "Trade": [120737942]},
 {"Name": "of the Occult", "Affix": "suffix", "Types": ["Ritual"], "Text": "Favours Rerolled at Ritual Altars in Map have (3-6)% chance to cost no Tribute", "Short": "Free reroll chance", "Group": "", "Trade": [937291386]},
 {"Name": "of the Foundling", "Affix": "suffix", "Types": ["Ritual"], "Text": "Revived Monsters from Ritual Altars in Map have (35-70)% increased chance to be Magic", "Short": "Revived are Magic", "Group": "", "Trade": [1031644647]},
