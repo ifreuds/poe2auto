@@ -89,7 +89,7 @@ namespace AutoCraft
                 var words = Ui.Col(Ui.Limit(Ui.Text(CraftName(r), 16, null, true), 160), Ui.Hint(StatusName(r.Status) + ", " + r.Steps.Count + (r.Steps.Count == 1 ? " step" : " steps")));
                 words.VerticalAlignment = VerticalAlignment.Center;
                 var money = r.Done() ? Ui.Text(Money(r.Profit(), true), 16, Gain(r.Profit()), true) : Ui.Text(prices.Say(r.Spent()), 16, Ui.Dim, true);
-                list.Children.Add(Ui.ListRow(Ui.Split(Ui.Columns(new double[] { 46, 0 }, Icons.Art(CraftArt(r.Name, r.Kind), 34).At(-8), words), money).At(0, 8, 0, 8), false, () => OpenCraft(r)).At(0, 0, 0, 2));
+                list.Children.Add(Ui.ListRow(Ui.Split(Ui.Columns(new double[] { 46, 0 }, Icons.Gear(CraftArt(r.Name, r.Kind), TypeOf(r.Kind), 28).At(-8), words), money).At(0, 8, 0, 8), false, () => OpenCraft(r)).At(0, 0, 0, 2));
             }
             if (crafts.Count > 200) list.Children.Add(Ui.Hint("Only the newest 200 are listed. The totals count all.").At(14, 8));
 
@@ -121,7 +121,7 @@ namespace AutoCraft
                     JewelRecord r = x;
                     var words = Ui.Col(Ui.Text(r.Base, 16, null, true), Ui.Limit(Ui.Hint(Ended(r) + ", " + r.Time().ToString("d MMM HH:mm", CultureInfo.InvariantCulture)), 420));
                     words.VerticalAlignment = VerticalAlignment.Center;
-                    p.Children.Add(Ui.ListRow(Ui.Split(Ui.Columns(new double[] { 46, 0 }, Icons.Art(ArtOf(r), 34).At(-8), words), Ui.Text(prices.Say(r.Cost + r.SpentDivine), 16, Ui.Dim, true)).At(0, 8, 0, 8), false, () => CraftFrom(r)).At(-12, 0, 0, 2));
+                    p.Children.Add(Ui.ListRow(Ui.Split(Ui.Columns(new double[] { 46, 0 }, Icons.Gear(ArtOf(r), TypeOf(r.Kind), 28).At(-8), words), Ui.Text(prices.Say(r.Cost + r.SpentDivine), 16, Ui.Dim, true)).At(0, 8, 0, 8), false, () => CraftFrom(r)).At(-12, 0, 0, 2));
                 }
             }
             p.Children.Add(Ui.Hint("The log is only on this PC, in craft-log.json next to AutoCraft.exe.").At(2, 18));
@@ -577,31 +577,7 @@ namespace AutoCraft
         // ---------- snapshot, F7 ----------
 
         // One key press reads the item under the mouse once.
-        void Snapshot()
-        {
-            if (running || demo || snapping) return;
-            POINT c;
-            if (!Native.GetCursorPos(out c)) return;
-            snapping = true;
-            var cfg = new WaystoneConfig();
-            app.Apply(cfg, new string[0], GameScreen());
-            IntPtr own = handle;
-            var at = new System.Drawing.Point(c.X, c.Y);
-            new Thread(() =>
-            {
-                string text = null, problem = null;
-                Inp.Humanize = false;
-                try
-                {
-                    var game = new RealGame(cfg, () => false);
-                    game.Attach(at, own, own);
-                    text = game.Read(at, ReadMode.Normal) ?? game.Read(at, ReadMode.Normal);
-                }
-                catch (StopRun) { problem = "Hover the item in the game, then press F7"; }
-                catch (Exception ex) { problem = "Could not read the item: " + ex.Message; }
-                OnUi(delegate { snapping = false; Snapped(text, problem); });
-            }) { IsBackground = true }.Start();
-        }
+        void Snapshot() { ReadUnderMouse("F7", (text, problem, at) => Snapped(text, problem)); }
 
         void Snapped(string text, string problem)
         {

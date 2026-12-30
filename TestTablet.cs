@@ -19,7 +19,7 @@ namespace AutoCraft
             public string Type = "Abyss", Rarity = "Normal"; public bool Unid; public int Uses = 10, Id;
             public List<TabletMod> Mods = new List<TabletMod>(); public List<int> Rolls = new List<int>();
             public int Alched; // how often it was rerolled, and what was lost
-            public List<TabletMod> Lost = new List<TabletMod>();
+            public List<TabletMod> Lost = new List<TabletMod>(); public List<int> LostRolls = new List<int>();
 
             public string Text()
             {
@@ -54,6 +54,8 @@ namespace AutoCraft
             Tabs["source"] = new Item[c.GridSize * c.GridSize];
             foreach (string t in c.Targets.Keys) Tabs[t] = new Item[576];
         }
+
+        public void Shuffle() { Item[] t = Tabs["source"]; for (int i = t.Length - 1; i > 0; i--) { int j = rng.Next(i + 1); Item x = t[i]; t[i] = t[j]; t[j] = x; } }
 
         public long NowMs { get { return now; } }
         public void Pause(int ms) { now += ms; if (Clicks > StopAtClick) throw new StopRun("F9", false); }
@@ -161,7 +163,7 @@ namespace AutoCraft
                 case TabletOrbs.Transmute: it.Rarity = "Magic"; AddRandom(it); break;
                 case TabletOrbs.Regal: it.Rarity = "Rare"; AddRandom(it); break;
                 case Orbs.Alchemy:
-                    it.Alched++; it.Lost.AddRange(it.Mods);
+                    it.Alched++; it.Lost.AddRange(it.Mods); it.LostRolls.AddRange(it.Rolls);
                     it.Mods.Clear(); it.Rolls.Clear(); it.Rarity = "Rare";
                     for (int i = 0; i < 2 * MaxPerAffix; i++) AddRandom(it);
                     break;
@@ -188,47 +190,50 @@ namespace AutoCraft
 
         static TabletMods mods;
 
-        static WantedMod W(string text, int min, bool regal) { return new WantedMod { Mod = text, Min = min, Regal = regal }; }
+        const string Omens = "Ritual Favours in Map have (35-70)% increased chance to be Omens", Again = "Ritual Altars in Map allow rerolling Favours (1-3) additional times", Tribute = "Monsters Sacrificed at Ritual Altars in Map grant (18-30)% increased Tribute";
+        const string Exp = "(12-18)% increased Experience gain in Map", Shrine = "Map contains an additional Shrine", ShrineChance = "Map has (70-100)% increased chance to contain Shrines";
 
-        static TabletConfig Config(params TabletFilter[] filters)
+        static TabletPrice P(double price, bool magic, params WantedMod[] m) { return new TabletPrice { Price = price, Magic = magic, Mods = m.ToList() }; }
+        static WantedMod W(string text, int min) { return new WantedMod { Mod = text, Min = min }; }
+
+        static TabletConfig Config(TabletList l, TabletOdds odds = null)
         {
-            var c = new TabletConfig { GridSize = 12, StoneLimit = 0 };
+            var c = new TabletConfig { GridSize = 12, Version = 3 };
             c.Source.Tab = new Pt(73, 145); c.Currency.Tab = new Pt(750, 104);
             int y = 0;
             foreach (string o in TabletOrbs.Passes) c.OrbSlots[o] = new Pt(700, 500 + 40 * y++);
-            c.Filters.AddRange(filters);
-            c.Upgrade(mods); // makes the goals from the regal marks
-            foreach (TabletFilter f in filters) if (!c.Targets.ContainsKey(f.Target)) c.Targets[f.Target] = new TabRef { Tab = new Pt(1000, 100 + 20 * y++) };
+            c.Lists.Add(l);
+            Plan(c, odds);
             return c;
         }
 
-        static TabletFilter[] Filters()
+        static TabletPlan Plan(TabletConfig c, TabletOdds odds = null) { return c.Plan = new TabletPlan(c.List, mods, odds, c.InChaos); }
+
+        static TabletList Abyss()
         {
-            return new[]
-            {
-                new TabletFilter { Type = "Abyss", Target = "abyss", Need = 1, Price = 5, Wanted = { W(Champions, 0, true), W(Depths, 0, true) } },
-                new TabletFilter { Type = "Abyss", Target = "abyss top", Need = 2, Price = 50, Wanted = { W(Champions, 3, true), W(Depths, 15, true), W(Brimming, 0, false) }, Never = { Gold } },
-                new TabletFilter { Type = "Ritual", Target = "ritual", Price = 9, Wanted = { W("Ritual Altars in Map allow rerolling Favours (1-3) additional times", 2, true) } }
-            };
+            return new TabletList { Name = "Abyss", Type = "Abyss", Normal = P(3, false), Nothing = P(2, false), Prices = { P(320, false, W(Champions, 3), W(Depths, 15)), P(100, true, W(Champions, 0)), P(20, false, W(Brimming, 0)), P(8, false, W(Depths, 15)) } };
         }
 
-        static TabletFilter[] PairFilters()
+        // Prices like the ones of Freud's Ritual list.
+        static TabletList Ritual()
         {
-            TabletFilter[] f = Filters();
-            foreach (TabletFilter x in f.Take(2)) { x.Pair = x.RegalPair = true; if (x.Wanted.All(w => w.Mod != Brimming)) x.Wanted.Add(W(Brimming, 0, true)); }
-            return f;
+            return new TabletList { Name = "Ritual", Type = "Ritual", Normal = P(3, false), Nothing = P(2, false), Prices = {
+                new TabletPrice { Price = 20, Coin = TabletConfig.Divine, Mods = { W(Again, 2), W(Omens, 60) } }, new TabletPrice { Price = 10, Coin = TabletConfig.Divine, Magic = true, Mods = { W(Again, 2) } },
+                P(30, false, W(Omens, 60), W(Tribute, 0)), P(20, false, W(Omens, 60)) } };
         }
 
         static FakeTabletGame Game(TabletConfig c, int count, int seed)
         {
             var g = new FakeTabletGame(c, mods, seed);
-            string[] types = { "Abyss", "Ritual", "Abyss", "Breach" }; // no filter for Breach
+            string[] types = { "Abyss", "Ritual", "Abyss", "Abyss" }; // only Abyss is on the list
             for (int i = 0; i < count; i++)
             {
                 var it = new FakeTabletGame.Item { Id = i, Type = types[i % 4], Unid = i % 5 == 1, Rarity = i % 5 < 2 ? "Magic" : "Normal", Uses = i % 17 == 3 ? 4 : 10 };
                 if (it.Rarity == "Magic") for (int n = 0; n < 1 + i % 2; n++) g.AddRandom(it);
                 g.Tabs["source"][i] = it;
             }
+            // some lie anywhere, with gaps between
+            if (seed % 2 == 1) g.Shuffle();
             foreach (string o in TabletOrbs.Passes) g.Bank[o] = new FakeTabletGame.Item { Orb = o, Count = 2000 };
             for (int i = 0; i < 12; i++) g.Inv[i * 4] = new FakeTabletGame.Item { Id = 90000 + i, Rarity = "Rare" };
             g.Inv[1] = new FakeTabletGame.Item { Orb = Orbs.Alchemy, Count = 3 };
@@ -240,31 +245,35 @@ namespace AutoCraft
         static TabletItem Parsed(FakeTabletGame.Item x) { return TabletItem.Parse(x.Text(), mods); }
 
         // Everything that must hold after a finished craft and sort.
-        static string Wrong(TabletConfig c, FakeTabletGame g, int count)
+        static string Wrong(TabletConfig c, FakeTabletGame g, int count, bool sorted = true)
         {
-            var all = g.Tabs.Values.SelectMany(t => t).Where(x => x != null).ToList();
-            if (all.Count != count) return "tablets lost: " + all.Count;
+            FakeTabletGame.Item[] tab = g.Tabs["source"];
+            var all = tab.Where(x => x != null).ToList();
+            if (all.Count != count || all.Distinct().Count() != count) return "tablets lost: " + all.Count;
             foreach (FakeTabletGame.Item x in all)
             {
-                bool touched = x.Uses == 10 && x.Type != "Breach";
-                if (touched && (x.Unid || x.Rarity != "Rare")) return "not finished: " + Parsed(x).Summary();
-                if (!touched && x.Alched > 0) return "touched: " + Parsed(x).Summary();
+                bool mine = x.Uses == 10 && x.Type == c.List.Type;
+                if (!mine && x.Alched > 0) return "touched: " + Parsed(x).Summary();
+                if (mine && c.Next(Parsed(x), mods) != null) return "not finished: " + Parsed(x).Summary();
                 if (x.Alched > 1) return "rerolled twice";
-                TabletGoal goal = c.Goal(x.Type);
-                // a magic tablet that a filter wanted must never get an alchemy: checked with the lost modifiers
-                if (x.Alched == 1)
+                if (x.Alched == 1 && x.Lost.Count == 2)
                 {
-                    var was = new FakeTabletGame.Item { Type = x.Type, Rarity = "Magic" };
-                    foreach (TabletMod m in x.Lost) { was.Mods.Add(m); was.Rolls.Add(m.Lowest); }
-                    if (goal.IsGood(Parsed(was), mods)) return "a good tablet was rerolled: " + Parsed(was).Summary();
-                    if (x.Lost.Count < 2 && goal.CanBeGood(Parsed(was), mods)) return "rerolled too early: " + Parsed(was).Summary();
+                    var was = new FakeTabletGame.Item { Type = x.Type, Rarity = "Magic", Mods = x.Lost, Rolls = x.LostRolls };
+                    if (c.Next(Parsed(was), mods) != Orbs.Alchemy) return "a good tablet was rerolled: " + Parsed(was).Summary();
                 }
-                foreach (string t in c.Targets.Keys)
+            }
+            if (sorted)
+            {
+                // the best price first, each group in one piece
+                int last = -1;
+                foreach (FakeTabletGame.Item x in all)
                 {
-                    bool here = g.Tabs[t].Contains(x);
-                    TabletFilter best = c.Best(Parsed(x), mods);
-                    if (here != (best != null && best.Target == t)) return "wrong tab " + t + ": " + Parsed(x).Summary();
+                    TabletItem it = Parsed(x);
+                    int at = !c.Finished(it, mods) ? 99 : c.Plan.PriceOf(it) < 0 ? 98 : c.Plan.PriceOf(it);
+                    if (at < last) return "not in order: " + it.Summary();
+                    last = at;
                 }
+                if (Enumerable.Range(1, 142).Any(i => tab[i] == null && tab[i - 1] == null && tab.Skip(i).Any(x => x != null)) && c.List.Gaps != TabletLayout.Auto) return "a wide gap";
             }
             for (int i = 0; i < 12; i++) if (g.Inv[i * 4] == null || g.Inv[i * 4].Id != 90000 + i) return "inventory touched";
             if (g.Inv.Count(x => x != null) != 13) return "something was left in the inventory";
@@ -272,10 +281,82 @@ namespace AutoCraft
             return g.HeldOrb == null && !g.Shift ? "" : "currency still held";
         }
 
+        static TabletRunner Runner(TabletConfig c, FakeTabletGame g, Action<string> log = null)
+        {
+            var r = new TabletRunner(c, mods, g, log ?? delegate { });
+            r.OnProgress = p => g.Closing = p.StartsWith("Moving");
+            return r;
+        }
+
+        // The plan against a million made tablets, made the way the plan thinks the game does it.
+        static void PlanTests()
+        {
+            var odds = new TabletOdds { Patch = "made up", Read = "2026-12-30" };
+            var dice = new Random(4);
+            foreach (TabletMod m in mods.All) odds.Weights[m.Text] = 50 * dice.Next(1, 12);
+            foreach (TabletList l in new[] { Ritual(), Abyss() })
+            {
+                TabletConfig c = Config(l, odds);
+                TabletPlan p = c.Plan;
+                Func<FakeTabletGame.Item, double> sold = x => { int i = p.PriceOf(Parsed(x)); return i < 0 ? 2 : c.InChaos(p.Prices[i]); };
+                Func<int, FakeTabletGame.Item> make = way =>
+                {
+                    var x = new FakeTabletGame.Item { Type = l.Type, Rarity = "Rare" };
+                    if (way == 0) { for (int i = 0; i < 4; i++) Add(x, odds, dice, i % 2 == 0); return x; }
+                    return x;
+                };
+                double sum = 0; const int n = 40000;
+                for (int i = 0; i < n; i++) sum += Math.Min(sold(make(0)), 60); // cut, so few very good ones don't make the test jump
+                var cut = Config(ser.Deserialize<TabletList>(ser.Serialize(l)), odds);
+                foreach (TabletPrice t in cut.List.Prices) { t.Price = Math.Min(60, c.InChaos(t)); t.Coin = TabletConfig.Chaos; }
+                double said = Plan(cut, odds).AlchemyWorth + 0.044;
+                Check(Math.Abs(sum / n - said) < 0.35, l.Type + ": alchemy is worth " + said.ToString("0.00") + ", made tablets " + (sum / n).ToString("0.00"));
+                Check(Math.Abs(p.Rows.Sum(r => r.Share) - 1) < 0.02, l.Type + ": the magic results add up to " + p.Rows.Sum(r => r.Share).ToString("0.000"));
+                foreach (TabletPlan.Row row in p.Rows.Where(r => r.Share > 0.04).Take(4))
+                {
+                    double got = 0; int m = 0;
+                    TabletPlan q = cut.Plan;
+                    TabletPlan.Row same = q.Rows.First(r => r.Key == row.Key);
+                    while (m < 2500)
+                    {
+                        var x = new FakeTabletGame.Item { Type = l.Type, Rarity = "Magic" };
+                        Add(x, odds, dice, true); Add(x, odds, dice, false);
+                        if (Key(x, q) != row.Key) continue;
+                        Add(x, odds, dice, true); Add(x, odds, dice, false); x.Rarity = "Rare"; m++;
+                        int i = q.PriceOf(Parsed(x)); got += i < 0 ? 2 : q.Prices[i].Price;
+                    }
+                    Check(Math.Abs(got / m - same.Worth[TabletPlan.Regal] - 0.08) < 1.2, l.Type + ", " + row.Mods.Count + " good: regal is worth " + same.Worth[TabletPlan.Regal].ToString("0.00") + ", made " + (got / m).ToString("0.00"));
+                }
+                Check(p.CraftWorth >= p.AlchemyWorth && p.CraftWorth > 0, l.Type + ": craft " + p.CraftWorth.ToString("0.0") + ", alchemy only " + p.AlchemyWorth.ToString("0.0"));
+            }
+            Check(Config(Ritual()).Plan.Guess && !Config(Ritual(), odds).Plan.Guess, "plan: says when it has no estimates");
+        }
+
+        static readonly System.Web.Script.Serialization.JavaScriptSerializer ser = new System.Web.Script.Serialization.JavaScriptSerializer();
+
+        static string Key(FakeTabletGame.Item x, TabletPlan p)
+        {
+            var l = new List<WantedMod>();
+            foreach (var g in p.Prices.SelectMany(t => t.Mods).GroupBy(m => m.Mod))
+            {
+                RolledMod r = Parsed(x).Has(mods.Get(g.Key));
+                if (r != null && g.Any(m => r.Roll >= m.Min)) l.Add(g.Where(m => r.Roll >= m.Min).OrderByDescending(m => m.Min).First());
+            }
+            return string.Join("|", l.OrderBy(m => m.Mod, StringComparer.Ordinal).Select(m => m.Mod + ">" + m.Min).ToArray());
+        }
+
+        static void Add(FakeTabletGame.Item x, TabletOdds odds, Random dice, bool prefix)
+        {
+            List<TabletMod> can = mods.For(x.Type).Where(m => m.IsPrefix == prefix && !x.Mods.Contains(m) && !x.Mods.Any(y => y.IsPrefix == prefix && y.Group.Length > 0 && y.Group == m.Group)).ToList();
+            double at = dice.NextDouble() * can.Sum(m => odds.Weight(m));
+            TabletMod got = can.First(m => (at -= odds.Weight(m)) < 0);
+            x.Mods.Add(got); x.Rolls.Add(got.HasRange ? dice.Next(got.Lowest, got.Highest + 1) : 0);
+        }
+
         // What the runner writes down, against the log of the same run and against what the tablets really have.
         static void RollTests()
         {
-            var c = Config(Filters()); FakeTabletGame g = Game(c, 120, 9);
+            var c = Config(Abyss()); FakeTabletGame g = Game(c, 140, 9);
             var kept = new List<TabletRoll>(); var log = new List<string> { "2026-12-30 [10:00:00] === START: craft only ===" };
             var r = new TabletRunner(c, mods, g, s => log.Add("2026-12-30 [10:00:01] " + s)); r.OnRoll = kept.Add;
             string e = Try(r, true, false);
@@ -334,212 +415,151 @@ namespace AutoCraft
             Check(mg.Mods.Count == 1 && mg.Mods[0].Mod.Name == "Challenger's" && mg.Mods[0].Roll == 11 && mg.Type == "Abyss", "reads the magic tablet");
             Check(ra.UsesLeft == 1 && ra.Mods.Count == 4 && ra.Mods.All(m => m.Mod != null) && ra.Mods[2].Roll == 3 && ra.Mods[3].Roll == 18, "reads the rare tablet with 1 use left");
 
-            TabletConfig c = Config(Filters());
+            TabletConfig c = Config(Abyss());
             Check(c.Next(u, mods) == Orbs.Wisdom && c.Next(n, mods) == TabletOrbs.Transmute, "unidentified: wisdom, normal: transmute");
-            Check(c.Next(mg, mods) == TabletOrbs.Augment, "one unwanted prefix: augment, a wanted suffix can still come");
-            Check(c.Next(ra, mods) == null && c.Best(ra, mods) == null, "a partly used tablet is left alone");
-            c.MoveLow = true; Check(c.TabFor(ra, mods) == TabletConfig.LowTab && c.TabFor(n, mods) == null, "few uses left: to the junk tab when that is on");
-            c.MoveLow = false; Check(c.TabFor(ra, mods) == null, "or it stays");
-            c.MinUses = 1;
-            Check(c.Best(ra, mods).Target == "abyss top", "fits two filters: the higher price wins");
-            c.Filters[1].Price = 1; Check(c.Best(ra, mods).Target == "abyss", "the price decides, not the order");
-            c.Filters[1].Price = 50; c.Filters[1].Wanted[1].Min = 19; c.Filters[1].Need = 3;
-            Check(c.Best(ra, mods).Target == "abyss", "a roll below the minimum does not count");
-            c = Config(Filters());
-            Func<string, string[], string> next = (rarity, texts) =>
+            Check(c.Next(mg, mods) == TabletOrbs.Augment, "one modifier: augment, a good one can still come");
+            Check(c.Next(ra, mods) == null && !c.Finished(ra, mods), "a partly used tablet is left alone");
+            c.MinUses = 1; Check(c.Finished(ra, mods) && c.Plan.Prices[c.Plan.PriceOf(ra)].Price == 320, "with 1 use allowed it is sold for the highest price that fits");
+            c = Config(Abyss());
+            Func<string, string[], int, FakeTabletGame.Item> item = (rarity, texts, low) =>
             {
-                var x = new FakeTabletGame.Item { Rarity = rarity };
-                foreach (string t in texts) { TabletMod m = mods.Get(t); x.Mods.Add(m); x.Rolls.Add(m.Highest); }
-                return c.Next(Parsed(x), mods);
+                var x = new FakeTabletGame.Item { Rarity = rarity, Type = c.List.Type };
+                foreach (string t in texts) { TabletMod m = mods.Get(t); x.Mods.Add(m); x.Rolls.Add(low > 0 ? m.Lowest : m.Highest); }
+                return x;
             };
-            const string Exp = "(12-18)% increased Experience gain in Map", Shrine = "Map contains an additional Shrine";
-            Check(next("Magic", new[] { Exp, Champions }) == TabletOrbs.Regal, "wanted suffix on magic: regal");
-            Check(next("Magic", new[] { Exp, Shrine }) == Orbs.Alchemy, "nothing wanted on magic: alchemy");
-            Check(next("Magic", new[] { Shrine }) == Orbs.Alchemy, "a bad suffix, only suffixes are good: no augment, straight to alchemy");
-            Check(next("Magic", new[] { Exp }) == TabletOrbs.Augment, "a prefix, only suffixes are good: augment, a good suffix can still come");
-            Check(next("Magic", new[] { Champions }) == TabletOrbs.Augment, "already good with one modifier: augment, then regal");
-            Check(next("Rare", new[] { Exp, Champions, Shrine }) == Orbs.Exalted && next("Rare", new[] { Exp, Shrine, Gold }) == null, "after the regal: exalt, but not a rare without a good modifier");
-            c.Goal("Abyss").Good.Add(W(Brimming, 0, false));
-            Check(next("Magic", new[] { Shrine }) == TabletOrbs.Augment && next("Magic", new[] { Exp }) == TabletOrbs.Augment, "good prefixes too: a bad suffix still gets an augment");
-            Check(next("Magic", new[] { Brimming, Shrine }) == TabletOrbs.Regal && next("Magic", new[] { Exp, Shrine }) == Orbs.Alchemy, "then one good modifier is enough");
-            c.Goal("Abyss").Good.Clear(); c.Goal("Abyss").Good.Add(W(Depths, 21, false));
-            Check(next("Magic", new[] { Exp, Depths }) == Orbs.Alchemy && next("Magic", new[] { Depths }) == Orbs.Alchemy, "a roll that is too low is a bad one");
-            c.Goal("Abyss").Good[0].Min = 15; c.Filters.Clear();
-            Check(next("Magic", new[] { Exp, Depths }) == TabletOrbs.Regal && c.MissingSetup(true, false, mods).Count == 0, "crafting needs no sorting filter");
-            Check(c.MissingSetup(true, true, mods).Any(m => m.Contains("filter")), "sorting does");
-            c.Goal("Abyss").Mode = TabletGoal.Alchemy; Check(next("Normal", new string[0]) == Orbs.Alchemy && next("Magic", new[] { Depths }) == Orbs.Alchemy && next("Rare", new[] { Depths, Exp, Gold }) == null, "alchemy on every one: no check");
-            c.Goal("Abyss").Mode = TabletGoal.Off; Check(next("Normal", new string[0]) == null, "switched off: not crafted");
-            c = Config(new TabletFilter { Type = "Abyss", Target = "rest" });
-            Check(next("Normal", new string[0]) == null && next("Magic", new[] { Champions, Exp }) == null && c.Next(u, mods) == null, "nothing good picked: no currency is spent");
-            Check(c.MissingSetup(true, false, mods).Any(m => m == "a good modifier") && c.MissingSetup(false, true, mods).Count == 0, "nothing good picked: crafting does not start, sorting does");
-            c = Config(new TabletFilter { Type = "Abyss", Target = "x", Need = 3, Wanted = { W(Champions, 0, true), W(Depths, 0, true), W(Shrine, 0, true) } });
-            Check(c.MissingSetup(true, true, mods).Any(m => m.Contains("possible")), "a filter for three suffixes at once is refused before the run");
-            // pairs: a prefix and a suffix
-            c = Config(new TabletFilter { Type = "Abyss", Target = "pair", Pair = true, RegalPair = true, Wanted = { W(Brimming, 0, true), W(Champions, 0, true), W(Depths, 0, true) } });
-            Check(next("Normal", new string[0]) == TabletOrbs.Transmute && next("Magic", new[] { Brimming }) == TabletOrbs.Augment && next("Magic", new[] { Champions }) == TabletOrbs.Augment, "pair: half of it gets an augment");
-            Check(next("Magic", new[] { Shrine }) == Orbs.Alchemy && next("Magic", new[] { Exp }) == Orbs.Alchemy, "pair: a bad first modifier goes straight to alchemy");
-            Check(next("Magic", new[] { Brimming, Champions }) == TabletOrbs.Regal, "pair: both halves get a regal");
-            Check(next("Magic", new[] { Exp, Champions }) == Orbs.Alchemy && next("Magic", new[] { Brimming, Shrine }) == Orbs.Alchemy, "pair: one half with a wrong other half gets alchemy");
-            Func<string[], bool> fits = texts => { var x = new FakeTabletGame.Item { Rarity = "Rare" }; foreach (string t in texts) { x.Mods.Add(mods.Get(t)); x.Rolls.Add(mods.Get(t).Highest); } return c.Best(Parsed(x), mods) != null; };
-            Check(fits(new[] { Brimming, Exp, Depths, Shrine }) && !fits(new[] { Gold, Exp, Depths, Champions }), "pair: two wanted suffixes are not a pair");
-            c.Goal("Abyss").Good.RemoveAt(0); c.Filters[0].Wanted.RemoveAt(0);
-            Check(c.MissingSetup(true, false, mods).Any(m => m == "a good prefix and a good suffix for Abyss") && c.MissingSetup(false, true, mods).Any(m => m.Contains("possible")), "a pair without a prefix is refused before the run");
+            Func<string, string[], string> next = (rarity, texts) => c.Next(Parsed(item(rarity, texts, 0)), mods);
+            Check(next("Magic", new[] { Exp, Champions }) == TabletOrbs.Regal && next("Magic", new[] { Exp, Shrine }) == Orbs.Alchemy, "a valuable modifier: regal, nothing: alchemy");
+            Check(next("Rare", new[] { Exp, Champions, Shrine }) == Orbs.Exalted && next("Rare", new[] { Exp, Shrine, Gold }) == Orbs.Exalted, "after the regal: exalt while a good modifier is likely enough");
+            Check(c.Plan.PriceOf(Parsed(item("Rare", new[] { Exp, Champions, Shrine, Gold }, 0))) == 1, "the magic price counts for the rare one too");
+            Check(c.Plan.PriceOf(Parsed(item("Rare", new[] { Exp, Depths, Shrine, Gold }, 1))) == -1, "a roll below the minimum does not count");
+            c.List.Prices.Add(P(40, false, W(Champions, 0))); Plan(c);
+            Check(c.InChaos(c.Plan.Prices[c.Plan.PriceOf(Parsed(item("Rare", new[] { Exp, Champions, Shrine, Gold }, 0)))]) == 40 && next("Magic", new[] { Exp, Champions }) == TabletOrbs.Regal, "a rare price of its own wins, and without stopping it still gets a regal");
+            c.List.StopMagic = true; Plan(c);
+            Check(next("Magic", new[] { Exp, Champions }) == null && next("Magic", new[] { Champions }) == TabletOrbs.Augment, "stopping allowed: it stays magic");
+            c.List.Own[Champions + ">3"] = TabletPlan.Regal; Plan(c);
+            Check(next("Magic", new[] { Exp, Champions }) == TabletOrbs.Regal && c.Plan.Rows.Any(r => r.Best == TabletPlan.Keep && r.Choice == TabletPlan.Regal), "but the player decides");
+            c = Config(new TabletList { Type = "Abyss" });
+            Check(next("Normal", new string[0]) == null && c.MissingSetup(true, true, mods).Contains("a price"), "no prices: nothing is crafted");
 
-            // files from before 1.5
-            c = Config(Filters());
-            Check(c.Goals.Count == 2 && c.Goal("Abyss").Good.Count == 2 && c.Goal("Abyss").Good.All(w => w.Min == 0) && !c.Goal("Abyss").Pair && c.Goal("Ritual").Good[0].Min == 2, "old filters become goals: the regal marks, the lowest minimum");
-            Check(Config(PairFilters()).Goal("Abyss").Pair && c.Filters.Count == 3 && c.Filters[1].Need == 2, "the regal on a pair is kept, the filters stay for sorting");
-            Check(c.Filters.All(f => c.CoinOf(f) == TabletConfig.Exalted), "old prices stay in Exalted Orbs");
-            c.Filters.Add(new TabletFilter { Price = 3 }); c.Upgrade(mods);
-            Check(c.CoinOf(c.Filters[3]) == TabletConfig.Chaos && c.Goals.Count == 2, "new prices are in Chaos Orbs, and the change happens once");
-            c.ChaosPerDivine = 16; c.ExaltedPerDivine = 320; c.Filters[3].Coin = TabletConfig.Divine;
-            Check(c.InChaos(c.Filters[3]) == 48 && c.InChaos(c.Filters[1]) == 2.5, "prices in different currencies can be compared");
-            var ser = new System.Web.Script.Serialization.JavaScriptSerializer();
-            TabletConfig back = ser.Deserialize<TabletConfig>(ser.Serialize(c)); back.Upgrade(mods);
-            Check(ser.Serialize(back) == ser.Serialize(c), "saving and loading changes nothing");
+            c = Config(Ritual());
+            TabletPlan.Row again = c.Plan.Rows.First(r => r.Mods.Count == 1 && r.Mods[0].Mod == Again);
+            Check(again.Worth[TabletPlan.Regal] > 160 && again.Choice == TabletPlan.Regal && c.Plan.Rows.Last().Mods.Count == 0 && c.Plan.Rows.Last().Choice == TabletPlan.Alchemy, "ritual: rerolls keep their price as a rare, nothing good gets alchemy");
+            Check(P(1, true, W(Omens, 0), W(Again, 0)).Problem(mods).Length > 0 && P(1, false, W(Omens, 0), W(Again, 0)).Problem(mods) == "" && P(1, false, W(Omens, 0), W(Again, 0), W(Tribute, 0)).Problem(mods).Length > 0 && P(1, false, W(Shrine, 0), W(ShrineChance, 0)).Problem(mods).Length > 0, "a price for a tablet that can't exist is refused");
+            c.ChaosPerDivine = 16; c.ExaltedPerDivine = 320;
+            Check(c.InChaos(new TabletPrice { Price = 3, Coin = TabletConfig.Divine }) == 48 && c.InChaos(new TabletPrice { Price = 50, Coin = TabletConfig.Exalted }) == 2.5, "prices in different currencies can be compared");
+            string stamp = c.List.Stamp(); c.List.Prices[1].Price++; Check(stamp != c.List.Stamp(), "a new price changes the stamp of the plan");
+            PlanTests();
 
-            // the starter setup
-            c = Config(Filters()); c.PriceIn = TabletConfig.Chaos;
-            const string Omens = "Ritual Favours in Map have (35-70)% increased chance to be Omens", Again = "Ritual Altars in Map allow rerolling Favours (1-3) additional times", Sooner = "Favours Deferred at Ritual Altars in Map reappear (25-40)% sooner";
-            Func<string, int, double, string, StartMod> sm = (mod, min, price, date) => new StartMod { Mod = mod, Min = min, Price = price, PriceDate = date, League = "L" };
-            var start = new TabletStart { Type = "Ritual", Mods = { sm(Sooner, 0, 0, ""), sm(Omens, 60, 40, "2026-12-30"), sm(Again, 2, 25, "2026-12-28") } };
-            c.Goal("Ritual").Good.Add(W(Brimming, 0, false));
-            c.Submit(start, mods);
-            Func<string, TabletFilter> by = key => c.Filters.FirstOrDefault(f => f.StartKey == key);
-            string both = TabletFilter.KeyOf(new[] { Omens, Again });
-            Check(c.Filters.Count == 3 + 4 && by(both).Price == 65 && by(both).PriceFrom == TabletFilter.Sum && by(both).Need == 2 && by(both).PriceDate == "2026-12-28" && by(Omens).Price == 40 && by(Sooner).Price == 0, "starter: one filter for each suffix and one for the priced pair");
-            Check(c.Goal("Ritual").Good.Count == 4 && c.Goal("Ritual").Good.First(w => w.Mod == Omens).Min == 60 && c.Goal("Ritual").Good.Any(w => w.Mod == Brimming) && c.Goal("Abyss").Good.Count == 2, "starter: the suffixes are good modifiers, the prefix and the other types stay");
-            Check(c.Filters.All(f => f.Possible(mods)) && by(both).Target != by(Omens).Target && by(Omens).Target == by(Again).Target, "starter: every filter is possible, 2 tabs");
-            Func<string[], TabletFilter> goes = texts => { var x = new FakeTabletGame.Item { Type = "Ritual", Rarity = "Rare" }; foreach (string t in texts) { x.Mods.Add(mods.Get(t)); x.Rolls.Add(mods.Get(t).Highest); } return c.Best(Parsed(x), mods); };
-            Check(goes(new[] { Exp, Gold, Omens, Again }) == by(both) && goes(new[] { Exp, Gold, Omens, Shrine }) == by(Omens) && goes(new[] { Exp, Gold, Sooner, Again }) == by(Again), "starter: tablets go to the pair or to the best single one");
-            by(both).Price = 200; by(both).PriceFrom = ""; by(Again).Wanted.Add(W(Brimming, 0, false)); TabletFilter own = by(Again);
-            start.Mods[1].Price = 50; start.Mods.RemoveAt(0); c.Submit(start, mods);
-            Check(c.Filters.Count == 3 + 4 && by(both).Price == 200 && by(Omens).Price == 50 && by(Sooner) == null && c.Filters.Contains(own) && own.Wanted.Count == 2 && c.Filters.Any(f => f.Key == Again && f.StartKey == Again), "starter again: typed prices and changed filters stay, the rest follows");
-            start.Mods.RemoveAt(0); c.Submit(start, mods);
-            Check(c.Filters.Any(f => f.StartKey == both) && !c.Filters.Any(f => f.Key == Omens), "starter: a removed suffix goes, a pair with a typed price stays");
-            start.Mods.Clear(); foreach (TabletMod m in mods.For("Ritual").Where(m => !m.IsPrefix)) start.Mods.Add(sm(m.Text, 0, 1 + start.Mods.Count, "2026-12-30"));
-            Check(start.Pairs(mods).Count <= 10 && start.Pairs(mods)[0].Sum(m => m.Price) == start.Mods.Count * 2 - 1, "starter: pairs of the 5 most valuable ones only");
+            // where the groups go
+            Func<int[], string, string> starts = (counts, gaps) => string.Join(",", TabletLayout.Starts(counts, 144, 12, gaps).Select(i => i.ToString()).ToArray());
+            Check(starts(new[] { 1, 14, 0, 30 }, TabletLayout.Auto) == "0,12,36,36", "layout: a column for each group when there is room, got " + starts(new[] { 1, 14, 0, 30 }, TabletLayout.Auto));
+            Check(starts(new[] { 1, 2, 5, 122 }, TabletLayout.Auto) == "0,2,5,11" && starts(new[] { 1, 2, 5, 30 }, TabletLayout.One) == "0,2,5,11", "layout: one empty slot when it is tight");
+            Check(starts(new[] { 1, 2, 5, 135 }, TabletLayout.Auto) == "0,2,4,9" && starts(new[] { 4, 140 }, TabletLayout.Auto) == "0,4" && starts(new[] { 4, 4 }, TabletLayout.None) == "0,4", "layout: the cheapest groups lose their gap first");
+
+            // files from before 1.11
+            var old = new TabletConfig { Version = 2, StoneLimit = 5 };
+            old.Filters.Add(new TabletFilter { Type = "Abyss", Target = "a", Need = 2, Price = 50, Coin = TabletConfig.Chaos, PriceDate = "2026-12-29", League = "L", Wanted = { W(Champions, 3), W(Depths, 15) } });
+            old.Filters.Add(new TabletFilter { Type = "Abyss", Target = "b", Need = 1, Price = 5, Wanted = { W(Champions, 0), W(Depths, 0) } });
+            old.Filters.Add(new TabletFilter { Type = "Ritual", Target = "c", Need = 2, Price = 9, PriceFrom = TabletFilter.Sum, Wanted = { W(Omens, 0), W(Again, 0) } });
+            old.Starts.Add(new TabletStart { Type = "Ritual", Coin = TabletConfig.Divine, Mods = { new StartMod { Mod = Again, Min = 2, Price = 10, PriceDate = "2026-12-30", League = "L" }, new StartMod { Mod = Tribute } } });
+            old.Upgrade(mods); old.Upgrade(mods);
+            Check(old.Lists.Count == 2 && old.Lists.First(l => l.Type == "Abyss").Prices.Count == 3 && old.Lists.First(l => l.Type == "Ritual").Prices.Count == 1 && old.StoneLimit == 3, "old prices become lists, guessed ones don't, and only once");
+            Check(old.Lists.First(l => l.Type == "Ritual").Prices[0].Magic && old.Lists.First(l => l.Type == "Ritual").Prices[0].Coin == TabletConfig.Divine && old.Filters.Count == 3, "with their currency, and the old lists stay in the file");
+            string text = ser.Serialize(old); TabletConfig back = ser.Deserialize<TabletConfig>(text); back.Upgrade(mods);
+            Check(ser.Serialize(back) == text, "saving and loading changes nothing");
 
             // the link to the trade site
-            Check(mods.All.All(m => m.Trade != null && m.Trade.Count > 0), "every modifier has its number on the trade site");
-            var tf = new TabletFilter { Type = "Ritual", Need = 2, Wanted = { W("Ritual Favours in Map have (35-70)% increased chance to be Omens", 60, false), W("Rerolling Favours at Ritual Altars in Map costs (30-20)% reduced Tribute", 25, false) }, Never = { Gold } };
-            string link = TradeSite.Link("Test (PL1)", TradeSite.Tablets(tf, mods, 10)), id = link.Substring(link.LastIndexOf('/') + 1), json;
+            Check(mods.All.All(m => m.Trade != null && m.Trade.Count > 0 && !string.IsNullOrEmpty(m.Short)), "every modifier has its number on the trade site and a short name");
+            var tf = new[] { W(Omens, 60), W("Rerolling Favours at Ritual Altars in Map costs (30-20)% reduced Tribute", 25) };
+            string link = TradeSite.Link("Test (PL1)", TradeSite.Tablets("Ritual", tf, mods, 10, "rare")), id = link.Substring(link.LastIndexOf('/') + 1), json;
             id = id.Replace('-', '+').Replace('_', '/'); while (id.Length % 4 > 0) id += "=";
             using (var zip = new System.IO.Compression.GZipStream(new MemoryStream(Convert.FromBase64String(id)), System.IO.Compression.CompressionMode.Decompress)) json = new StreamReader(zip).ReadToEnd();
             Console.WriteLine("      " + link); Console.WriteLine("      " + json);
             Check(link.StartsWith("https://pathofexile2.com/trade/search/poe2/Test%20%28PL1%29/H4sI") || link.StartsWith("https://pathofexile2.com/trade/search/poe2/Test%20(PL1)/H4sI"), "the link has the league and the packed search");
-            Check(json.Contains("\"type\":\"Ritual Tablet\"") && json.Contains("pseudo_number_of_uses_remaining\",\"value\":{\"min\":10}") && json.Contains("stat_4219853180\",\"value\":{\"min\":60}") && json.Contains("stat_2282052746\",\"value\":{\"max\":-25}") && json.Contains("\"type\":\"count\",\"value\":{\"min\":2}") && json.Contains("\"type\":\"not\""), "it asks for the type, the uses, both modifiers with their rolls and not for the third");
+            Check(json.Contains("\"type\":\"Ritual Tablet\"") && json.Contains("pseudo_number_of_uses_remaining\",\"value\":{\"min\":10}") && json.Contains("stat_4219853180\",\"value\":{\"min\":60}") && json.Contains("stat_2282052746\",\"value\":{\"max\":-25}"), "it asks for the type, the uses and both modifiers with their rolls");
 
             for (int seed = 0; seed < 40; seed++)
             {
-                c = Config(Filters());
-                FakeTabletGame g = Game(c, 140, seed); g.StaleHover = seed % 2 == 1;
-                if (seed >= 20) { g.LoseEvery = 5 + seed % 7; g.LoseMovesEvery = 6 + seed % 5; }
-                var r = new TabletRunner(c, mods, g, delegate { }); r.OnProgress = p => g.Closing = p.StartsWith("Closing");
-                string end = Try(r, true, true), bad = Wrong(c, g, 140);
+                c = Config(Abyss()); c.List.Gaps = new[] { TabletLayout.Auto, TabletLayout.One, TabletLayout.None, TabletLayout.Auto }[seed % 4];
+                int count = new[] { 130, 60, 144, 140, 143 }[seed % 5];
+                FakeTabletGame g = Game(c, count, seed); g.StaleHover = seed % 2 == 1;
+                if (seed >= 20) g.LoseEvery = 5 + seed % 7;
+                TabletRunner r = Runner(c, g);
+                string end = Try(r, true, true), bad = Wrong(c, g, count);
                 if (end != "" || bad != "") Check(false, "seed " + seed + ": " + end + " " + bad);
-                if (seed % 10 == 0) Console.WriteLine("      seed " + seed + ": " + r.Totals() + ", " + g.NowMs / 1000 + " simulated s, " + string.Join(", ", g.Order.ToArray()));
+                if (r.Groups.Sum(x => x.Count) != count || r.Groups.Sum(x => x.Made) != r.Crafted || r.Groups.Where(x => x.Count > 0).Any(x => g.Tabs["source"][x.Start] == null)) Check(false, "seed " + seed + ": the groups are wrong");
+                if (seed % 10 == 0) Console.WriteLine("      seed " + seed + ": " + r.Totals() + ", " + g.NowMs / 1000 + " simulated s");
+                // the second run has nothing left to do
+                int clicks = g.Clicks; r = Runner(c, g); end = Try(r, true, true);
+                if (end != "" || r.Crafted != 0 || g.Clicks > clicks + 4) Check(false, "seed " + seed + ": the second run did something, " + end + " " + (g.Clicks - clicks) + " clicks");
             }
-            Check(fails == 0, "40 full runs: no good tablet rerolled, used and Breach tablets untouched, all in the right tab, also with lost clicks");
+            Check(fails == 0, "40 full runs: no good tablet rerolled, others untouched, all in order in one tab, also when it is full");
 
-            for (int seed = 0; seed < 20; seed++)
+            for (int lose = 3; lose < 60; lose++)
             {
-                c = Config(PairFilters());
-                FakeTabletGame g = Game(c, 140, 300 + seed);
-                var r = new TabletRunner(c, mods, g, delegate { }); r.OnProgress = p => g.Closing = p.StartsWith("Closing");
-                string end = Try(r, true, true), bad = Wrong(c, g, 140);
-                if (end != "" || bad != "") Check(false, "pairs, seed " + seed + ": " + end + " " + bad);
-            }
-            Check(fails == 0, "20 full runs with pairs: no pair rerolled, all in the right tab");
-
-            // used tablets go to the junk tab, whatever they are
-            c = Config(Filters()); c.MoveLow = true; c.Targets[TabletConfig.LowTab] = new TabRef { Tab = new Pt(1000, 700) };
-            {
-                FakeTabletGame g = Game(c, 140, 7);
-                var r = new TabletRunner(c, mods, g, delegate { }); r.OnProgress = p => g.Closing = p.StartsWith("Closing");
-                string end = Try(r, true, true);
-                int low = g.Tabs[TabletConfig.LowTab].Count(x => x != null);
-                Check(end == "" && low == 9 && g.Tabs[TabletConfig.LowTab].Where(x => x != null).All(x => x.Uses == 4 && x.Alched == 0) && !g.Tabs["source"].Any(x => x != null && x.Uses == 4), "used tablets are moved to the junk tab untouched: " + low + " " + end);
-            }
-
-            // tablets that stay close up at the start of the tab, and the next run finds nothing to do
-            foreach (int mode in new[] { 0, 1, 2, 3, 4 })
-            {
-                c = Config(Filters()); c.CloseGaps = mode != 1;
-                FakeTabletGame g = Game(c, 140, 50 + mode); g.StaleHover = mode == 4;
-                if (mode == 2) g.MoveMs = 200;       // the game needs longer between two clicks
-                if (mode == 3) g.MoveMs = 100000000; // moving does not work at all
+                c = Config(Abyss()); c.List.Gaps = lose % 2 == 0 ? TabletLayout.Auto : TabletLayout.One;
+                int count = 90 + lose % 3 * 27;
+                FakeTabletGame g = Game(c, count, lose); g.LoseClosing = lose;
                 var lines = new List<string>();
-                string bad = "", end = "";
-                int crafted = 0, before = 0;
-                for (int run = 0; run < 2; run++)
-                {
-                    g.Closing = false; before = g.Tabs["source"].Count(x => x != null);
-                    var r = new TabletRunner(c, mods, g, lines.Add);
-                    r.OnProgress = p => { if (p.StartsWith("Closing")) g.Closing = true; };
-                    r.OnSortUntil = s => c.SortUntil = s;
-                    end += Try(r, true, true); bad += Wrong(c, g, 140); crafted = r.Crafted;
-                }
-                FakeTabletGame.Item[] tab = g.Tabs["source"];
-                int stay = tab.Count(x => x != null);
-                bool tidy = Array.FindLastIndex(tab, x => x != null) == stay - 1;
-                Check(end + bad == "" && crafted == 0 && stay == before && stay > 60 && tidy == (mode != 1 && mode != 3) && (mode != 3 || lines.Any(l => l.Contains("could not be closed"))),
-                    "closing gaps, case " + mode + ": " + stay + " tablets stay, " + (tidy ? "no gaps" : "gaps left") + " " + end + bad);
+                TabletRunner r = Runner(c, g, lines.Add);
+                string end = Try(r, true, true), bad = Wrong(c, g, count, end == "");
+                if (end != "" && !end.StartsWith("Some tablets did not move") || bad != "") Check(false, "moving, every " + lose + ". click lost: " + end + " " + bad);
+                if (lose > 30 && end != "") Check(false, "moving gave up with every " + lose + ". click lost");
             }
-
-            for (int lose = 4; lose < 60; lose++)
+            Check(fails == 0, "a lost click while moving never leaves a tablet on the cursor");
+            foreach (int ms in new[] { 200, 100000000 })
             {
-                c = Config(Filters());
-                FakeTabletGame g = Game(c, 100, lose); g.LoseClosing = lose;
-                var r = new TabletRunner(c, mods, g, delegate { }); r.OnProgress = p => g.Closing = p.StartsWith("Closing");
-                string end = Try(r, true, true), bad = Wrong(c, g, 100);
-                if (end + bad != "") Check(false, "closing gaps, every " + lose + ". click lost: " + end + bad);
+                c = Config(Abyss());
+                FakeTabletGame g = Game(c, 100, 5); g.MoveMs = ms;
+                TabletRunner r = Runner(c, g);
+                string end = Try(r, true, true), bad = Wrong(c, g, 100, false);
+                Check(bad == "" && (ms == 200 ? end == "" : end.StartsWith("Some tablets did not move")), "the game needs " + ms + " ms between two clicks: " + end + bad);
             }
-            Check(fails == 0, "a lost click while closing gaps never leaves a tablet on the cursor");
 
             // stopped anywhere, then started again
             for (int stop = 20; stop < 700; stop += 23)
             {
-                c = Config(Filters());
+                c = Config(Abyss());
                 FakeTabletGame g = Game(c, 60, stop); g.StopAtClick = stop;
-                var r = new TabletRunner(c, mods, g, delegate { }); r.OnProgress = p => g.Closing = p.StartsWith("Closing"); r.OnSortUntil = s => c.SortUntil = s;
-                Try(r, true, true);
+                Try(Runner(c, g), true, true);
                 if (g.Shift) Check(false, "Shift still down after a stop");
-                g.StopAtClick = int.MaxValue; g.HeldOrb = null;
+                g.StopAtClick = int.MaxValue; g.HeldOrb = null; g.Closing = false;
+                // the player puts the tablet on the cursor back
                 if (g.OnCursor != null) { g.Tabs["source"][Array.IndexOf(g.Tabs["source"], null)] = g.OnCursor; g.OnCursor = null; }
-                // the player puts stranded tablets back
-                for (int i = 0; i < 60; i++) if (g.Inv[i] != null && g.Inv[i].Orb == null && g.Inv[i].Id < 90000) { g.Tabs["source"][Array.IndexOf(g.Tabs["source"], null)] = g.Inv[i]; g.Inv[i] = null; }
                 g.Open = "source";
-                r = new TabletRunner(c, mods, g, delegate { }); r.OnProgress = p => g.Closing = p.StartsWith("Closing"); r.OnSortUntil = s => c.SortUntil = s;
-                string end = Try(r, true, true), bad = Wrong(c, g, 60);
-                if (end != "" && !end.StartsWith("No tablet") || bad != "") Check(false, "restart after click " + stop + ": " + end + " " + bad);
+                string end = Try(Runner(c, g), true, true), bad = Wrong(c, g, 60);
+                if (end != "" || bad != "") Check(false, "restart after click " + stop + ": " + end + " " + bad);
             }
             Check(fails == 0, "a run stopped at any point can be started again");
+
+            // sorting alone uses no currency, crafting alone moves nothing
+            c = Config(Abyss()); FakeTabletGame s1 = Game(c, 80, 11);
+            TabletRunner only = Runner(c, s1);
+            Check(Try(only, false, true) == "" && only.Used == 0 && s1.Tabs["source"].Count(x => x != null) == 80 && s1.OnCursor == null, "sort only: no currency, " + only.Totals());
+            s1 = Game(c, 80, 12); only = new TabletRunner(c, mods, s1, delegate { });
+            Check(Try(only, true, false) == "" && Wrong(c, s1, 80, false) == "" && only.Groups.Sum(x => x.Count) == 80, "craft only: nothing moves, " + only.Totals());
 
             RollTests();
 
             // small batches: the limit counts tablets with work left, so a second run takes the next ones
-            c = Config(Filters()); c.StoneLimit = 5;
+            c = Config(Abyss()); c.StoneLimit = 5;
             FakeTabletGame h = Game(c, 40, 3);
             for (int i = 0; i < 12; i++)
             {
-                var r = new TabletRunner(c, mods, h, delegate { }); r.OnProgress = p => h.Closing = p.StartsWith("Closing"); r.OnSortUntil = s => c.SortUntil = s;
+                TabletRunner r = Runner(c, h);
                 string e = Try(r, true, true);
-                if (i == 0) Check(e == "" && r.Crafted <= 5 && r.Crafted > 0, "the limit holds: " + r.Totals());
+                if (i == 0) Check(e == "" && r.Crafted <= 5 && r.Crafted > 0 && r.Left > 0, "the limit holds: " + r.Totals());
             }
             Check(Wrong(c, h, 40) == "", "repeated limited runs finish the tab " + Wrong(c, h, 40));
 
-            c = Config(Filters()); h = Game(c, 60, 4); h.Bank[TabletOrbs.Augment].Count = 7;
-            string msg = Try(new TabletRunner(c, mods, h, delegate { }), true, true);
+            c = Config(Abyss()); h = Game(c, 60, 4); h.Bank[TabletOrbs.Augment].Count = 7;
+            string msg = Try(Runner(c, h), true, true);
             Check(msg == "Out of currency: Orb of Augmentation." && !h.Shift && h.Tabs["source"].Count(x => x != null) == 60, "stops when a currency runs out: " + msg);
-            c = Config(Filters()); h = Game(c, 60, 4); h.MaxPerAffix = 1;
-            msg = Try(new TabletRunner(c, mods, h, delegate { }), true, true);
+            c = Config(Abyss()); h = Game(c, 60, 4); h.MaxPerAffix = 1;
+            msg = Try(Runner(c, h), true, true);
             Check(msg.Contains("atlas passives"), "explains missing atlas passives: " + msg);
-            c = Config(Filters()); h = Game(c, 60, 4); h.FullAfter = 1;
-            msg = Try(new TabletRunner(c, mods, h, delegate { }), true, true);
-            Check(msg.Contains("probably full"), "stops when a target tab is full: " + msg);
-            c = Config(Filters()); h = Game(c, 60, 4); h.Tabs["source"][9] = new FakeTabletGame.Item { Orb = "Exalted Orb", Count = 1 };
-            msg = Try(new TabletRunner(c, mods, h, delegate { }), true, true);
+            c = Config(Abyss()); h = Game(c, 60, 4); h.Tabs["source"][70] = new FakeTabletGame.Item { Orb = "Exalted Orb", Count = 1 };
+            msg = Try(Runner(c, h), true, true);
             Check(msg.Contains("not a tablet") && h.Order.Count == 0, "stops before any craft when something else is in the tab: " + msg);
 
             Console.WriteLine(fails == 0 ? "ALL PASSED" : fails + " FAILED");

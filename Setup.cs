@@ -8,6 +8,7 @@
 
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.Drawing;
 using System.Linq;
 
@@ -87,6 +88,30 @@ namespace AutoCraft
         }
     }
 
+    // One finished run, for the numbers on the home page.
+    public class RunNote
+    {
+        public string When { get; set; }
+        public string What { get; set; }        // "way" or "tab"
+        public int Count { get; set; }
+        public int Orbs { get; set; }
+
+        public DateTime Time() { DateTime t; return DateTime.TryParse(When, CultureInfo.InvariantCulture, DateTimeStyles.None, out t) ? t : DateTime.MinValue; }
+
+        public static string Ago(DateTime t, DateTime now)
+        {
+            int days = (now.Date - t.Date).Days;
+            return days <= 0 ? "today" : days == 1 ? "yesterday" : days < 7 ? days + " days ago" : "on " + t.ToString("d MMM", CultureInfo.InvariantCulture);
+        }
+
+        // Scrolls are not orbs. Only the newest runs are kept, so the settings stay small.
+        public static void Add(List<RunNote> all, string what, int count, IDictionary<string, int> used, DateTime now)
+        {
+            all.Add(new RunNote { When = now.ToString("yyyy-MM-ddTHH:mm:ss"), What = what, Count = count, Orbs = used.Where(u => !u.Key.StartsWith("Scroll")).Sum(u => u.Value) });
+            if (all.Count > 200) all.RemoveRange(0, all.Count - 200);
+        }
+    }
+
     public class AppSettings
     {
         public TabRef Currency { get; set; }
@@ -100,9 +125,20 @@ namespace AutoCraft
         public bool OnTop { get; set; }
         public bool LookForUpdates { get; set; }
         public string LastRun { get; set; }
+        public string LastAt { get; set; }                 // its page in the menu
+        public List<RunNote> Runs { get; set; }            // oldest first, for the numbers on the home page
+        public bool MenuHidden { get; set; }
         public string League { get; set; }                 // for prices, as on the trade site
         public bool InChaos { get; set; }                  // show prices in Chaos Orbs instead of Divine Orbs; everything is saved in Divine Orbs
+        public string PriceUnit { get; set; }              // of the market page: chaos, divine or exalted
+        public List<string> Pins { get; set; }             // items of the market page whose prices stay in the menu
         public List<string> Leagues { get; set; }          // from the currency exchange feed
+        public string BookView { get; set; }              // the mod book: list, tiers or levels
+        public bool BookSide { get; set; }                // the mod book: tiers on the side instead of in the list
+        public int BookLevel { get; set; }                // the mod book: item level, 0 = all
+        public bool PriceTotal { get; set; }               // price check: elemental resistance as one total
+        public bool PriceImplicit { get; set; }            // and the implicit is part of it
+        public List<string> PriceExact { get; set; }       // price check: groups of modifiers searched as they are, not as "any element"
         public List<string> Seen { get; set; }             // guides that were shown, see HubGuide.cs
 
         public AppSettings()
@@ -113,7 +149,9 @@ namespace AutoCraft
             BagFirst = new Pt(); BagLast = new Pt();
             DepositClick = d.DepositClick; CopyHotkey = d.CopyHotkey;
             ActionDelayMs = d.ActionDelayMs; TabWaitMs = d.TabWaitMs;
-            LookForUpdates = true; LastRun = ""; League = ""; Leagues = new List<string>(); Seen = new List<string>();
+            LookForUpdates = true; LastRun = ""; LastAt = ""; Runs = new List<RunNote>(); League = ""; Leagues = new List<string>(); BookView = "list"; BookLevel = 82; PriceExact = new List<string>(); PriceTotal = true; PriceImplicit = true;
+            PriceUnit = "chaos"; Pins = new List<string> { "Currency/CurrencyModValues", "Currency/CurrencyAddModToRare" };
+            Seen = new List<string>();
         }
 
         public bool ByHand(string currency) { Pt p; return Slots.TryGetValue(currency, out p) && p.Set; }

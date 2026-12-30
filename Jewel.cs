@@ -35,7 +35,9 @@ namespace AutoCraft
         public List<JewelTier> Tiers { get; set; }
         public List<string> Groups { get; set; } // an item has at most one modifier of a group
 
-        public JewelMod() { Groups = new List<string>(); }
+        public List<string> Tags { get; set; }   // the game's own: "Life", "Attack", ..., they decide for example which catalyst helps
+
+        public JewelMod() { Groups = new List<string>(); Tags = new List<string>(); }
 
         List<string> norm;
         public string Id() { return Affix + ": " + Text; }

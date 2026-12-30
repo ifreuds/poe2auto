@@ -120,7 +120,7 @@ namespace AutoCraft
             return "https://pathofexile2.com/trade/search/poe2/" + Uri.EscapeDataString(league) + "/" + Convert.ToBase64String(to.ToArray()).TrimEnd('=').Replace('+', '-').Replace('/', '_');
         }
 
-        static Dictionary<string, object> Obj(params object[] namesAndValues)
+        internal static Dictionary<string, object> Obj(params object[] namesAndValues)
         {
             var d = new Dictionary<string, object>();
             for (int i = 0; i < namesAndValues.Length; i += 2) d[(string)namesAndValues[i]] = namesAndValues[i + 1];
@@ -133,19 +133,18 @@ namespace AutoCraft
                 yield return min <= 0 ? Obj("id", "explicit.stat_" + id) : Obj("id", "explicit.stat_" + id, "value", m.Lower ? Obj("max", -min) : Obj("min", min));
         }
 
-        // Rare (or magic) tablets, buyout only, with what the filter asks for and at least this many uses left.
-        public static object Tablets(TabletFilter f, TabletMods mods, int minUses, bool magic = false)
+        // One unique, buyout only.
+        public static object Unique(string name, string type) { return Obj("status", Obj("option", "securable"), "name", name, "type", type, "stats", new[] { Obj("type", "and", "filters", new object[0]) }); }
+
+        // Tablets of one kind, buyout only, with all of these modifiers and at least this many uses left. rarity: normal, magic or rare.
+        public static object Tablets(string type, IEnumerable<WantedMod> wanted, TabletMods mods, int minUses, string rarity)
         {
             var stats = new List<object> { Obj("type", "and", "filters", new[] { Obj("id", "pseudo.pseudo_number_of_uses_remaining", "value", Obj("min", minUses)) }) };
-            var wanted = f.Wanted.Where(w => mods.Get(w.Mod) != null).Select(w => new { Mod = mods.Get(w.Mod), w.Min }).ToList();
-            Action<bool?, int> count = (prefix, need) => stats.Add(Obj("type", "count", "value", Obj("min", need), "filters", wanted.Where(w => prefix == null || w.Mod.IsPrefix == prefix).SelectMany(w => Stat(w.Mod, w.Min)).ToArray()));
-            if (f.Pair) { count(true, 1); count(false, 1); }
-            if (wanted.Count > 0 && (!f.Pair || f.Needed > 2)) count(null, Math.Min(f.Needed, wanted.Count));
-            object[] never = f.Never.Select(n => mods.Get(n)).Where(m => m != null).SelectMany(m => Stat(m, 0)).ToArray();
-            if (never.Length > 0) stats.Add(Obj("type", "not", "filters", never));
+            // a modifier with two numbers on the site has to match one of them only, so each modifier is its own group
+            foreach (WantedMod w in wanted) { TabletMod m = mods.Get(w.Mod); if (m != null) stats.Add(Obj("type", "count", "value", Obj("min", 1), "filters", Stat(m, w.Min).ToArray())); }
             Dictionary<string, object> q = Obj("status", Obj("option", "securable"), "stats", stats,
-                "filters", Obj("type_filters", Obj("filters", Obj("category", Obj("option", "map.tablet"), "rarity", Obj("option", magic ? "magic" : "rare")))));
-            if (f.Type != "Any") q["type"] = f.Type + " Tablet";
+                "filters", Obj("type_filters", Obj("filters", Obj("category", Obj("option", "map.tablet"), "rarity", Obj("option", rarity)))));
+            q["type"] = type + " Tablet";
             return q;
         }
     }

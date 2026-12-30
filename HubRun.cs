@@ -72,6 +72,7 @@ namespace AutoCraft
         public bool Tablets, Finished, Error;
         public string End = "", Time = "";
         public int Count, Left;
+        public TabletOutcome Outcome; // tablets only
         public Dictionary<string, int> Sorted = new Dictionary<string, int>(), Used = new Dictionary<string, int>();
         public string Text() { return Count + (Tablets ? " tablet" : " waystone") + (Count == 1 ? "" : "s") + " in " + Time; }
     }
@@ -203,7 +204,11 @@ namespace AutoCraft
             if (mt != null) materials = new Materials(mt);
             else if (problem == null) problem = "materials.json is missing. Keep the .json files next to AutoCraft.exe.";
             library = Read<GearLibrary>("gear-library.json", ref problem) ?? library;
+            Dictionary<string, string> ts = Read<Dictionary<string, string>>("trade-stats.json", ref problem);
+            if (ts != null) tradeStats = new TradeStats(ts);
+            else if (problem == null) problem = "trade-stats.json is missing. Keep the .json files next to AutoCraft.exe.";
             if (demo) return problem;
+            priceNotes = Read<List<PriceNote>>("price-notes.json", ref problem) ?? priceNotes;
             JewelConfig jc = Read<JewelConfig>("jewel.json", ref problem);
             if (jc != null) jewel = jc;
             else { string old_ = null; jewel.TakeOver(Read<AppConfig>("config.json", ref old_), jewelMods); }
@@ -276,9 +281,9 @@ namespace AutoCraft
         {
             if (handle == IntPtr.Zero) return;
             string taken = "";
-            for (int i = 1; i <= 4; i++) // F6, F8, F9, F7
+            for (int i = 1; i <= 5; i++) // F6, F8, F9, F7, F10
             {
-                uint key = i == 1 ? 0x75u : i == 2 ? 0x77u : i == 3 ? 0x78u : 0x76u;
+                uint key = i == 1 ? 0x75u : i == 2 ? 0x77u : i == 3 ? 0x78u : i == 4 ? 0x76u : 0x79u;
                 Native.UnregisterHotKey(handle, i);
                 if (on && !Native.RegisterHotKey(handle, i, 0, key)) taken += (taken.Length > 0 ? ", " : "") + "F" + (key - 0x6F);
             }
@@ -293,9 +298,10 @@ namespace AutoCraft
             if (id == 1) CaptureNow();
             else if (id == 3) stopFlag = true;
             else if (id == 4) Snapshot();
+            else if (id == 5) PriceCheck();
             else if (id == 2 && !running)
             {
-                if (page == "craft") Start(mode != 2, mode != 1); else if (page == "jewel") StartJewel(); else Flash("Open a crafter first", "", Ui.Amber);
+                if (page == "craft" && view != "odds" && !(Tablets && (tab.List == null || view == "lists"))) Start(mode != 2, mode != 1); else if (page == "jewel") StartJewel(); else if (page == "mods") ReadItem(); else Flash("Open a crafter first", "", Ui.Amber);
             }
             return IntPtr.Zero;
         }
@@ -360,6 +366,7 @@ namespace AutoCraft
             bool tablets = kind == "tab";
             List<string> missing = tablets ? tab.MissingSetup(craft, sort, tabMods) : way.Missing(craft, sort);
             if (missing.Count > 0) { view = "craft"; last = null; Render(); Flash(Problem(missing[0]).Item1, "", Ui.Amber); return; }
+            if (tablets && tab.List.Seen != tab.List.Stamp()) { view = "plan"; last = null; Render(); Flash("A price has changed. Look at the plan first.", "", Ui.Amber); return; }
             // the worker gets its own copy, so edits during a run cannot affect it
             WaystoneConfig run = tablets ? ser.Deserialize<TabletConfig>(ser.Serialize(tab)) : ser.Deserialize<WaystoneConfig>(ser.Serialize(way));
             TrimLogs();
@@ -368,17 +375,20 @@ namespace AutoCraft
             Log("=== START: " + (craft && sort ? "craft and sort" : craft ? "craft only" : "sort only") + " (AutoCraft " + Version + ") ===");
             last = null;
             var r = new RunResult { Tablets = tablets };
-            TabletConfig keepTab = tab; WaystoneConfig keepWay = way;
+            WaystoneConfig keepWay = way;
+            TabletList list = tablets ? tab.List : null;
+            TabletRunner tr = null;
+            Dictionary<string, double> cost = tablets ? OrbCost() : null;
+            if (tablets) { ((TabletConfig)run).Plan = MakePlan((TabletConfig)run); view = "craft"; }
             Go(run, run.GridSlot(0), game =>
             {
                 if (tablets)
                 {
-                    var x = new TabletRunner((TabletConfig)run, tabMods, game, Log);
+                    TabletRunner x = tr = new TabletRunner((TabletConfig)run, tabMods, game, Log);
                     x.OnProgress = s => Progress(s, true);
                     x.OnRoll = KeepRoll;
-                    x.OnSortUntil = slot => OnUi(delegate { keepTab.SortUntil = slot; Save(); });
                     try { x.Run(craft, sort); }
-                    finally { r.Count = craft ? x.Crafted : x.Sorted; r.Left = x.Left; r.Sorted = x.SortedTo; r.Used = x.UsedBy; Log("Total: " + x.Totals()); }
+                    finally { r.Count = craft ? x.Crafted : x.Sorted; r.Left = x.Left; r.Used = x.UsedBy; Log("Total: " + x.Totals()); }
                 }
                 else
                 {
@@ -392,8 +402,11 @@ namespace AutoCraft
             }, (end, error, time) =>
             {
                 r.End = end ?? "All done"; r.Finished = end == null; r.Error = error; r.Time = Duration(time);
+                if (tr != null && tr.Holding) r.End += (r.End.EndsWith(".") ? "" : ".") + " Your cursor may hold a tablet: put it in an empty slot of the tab.";
+                if (tr != null && r.Finished) list.Last = r.Outcome = Outcome((TabletConfig)run, tr, cost, r.Time);
                 last = r;
-                if (r.Count > 0) app.LastRun = r.Text();
+                if (r.Count > 0) { app.LastRun = r.Text(); app.LastAt = tablets ? "tab" : "way"; }
+                if (r.Count > 0 || r.Used.Count > 0) RunNote.Add(app.Runs, tablets ? "tab" : "way", craft ? r.Count : 0, r.Used, DateTime.Now);
                 Save();
                 Flash(r.Finished ? "All done, " + r.Count + (tablets ? " tablets" : " waystones") : r.End, r.Finished ? r.Time : "Stopped", r.Finished ? Ui.Ember : Ui.Amber);
             });

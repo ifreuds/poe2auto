@@ -12,20 +12,24 @@ import sys
 from PIL import Image
 
 # Not made here: way-tab.jpg and craft-key.jpg, cut by hand from screenshots of the game, without tab names and stack counts.
+MENU = 232  # the menu on the left of every page picture is left out
+
 # guide picture: page picture, left, top, width. The height is always half the width.
 CUTS = {
     "way-setup": ("04-setup-folder", 370, 180, 800),
     "way-sort": ("14-sorting", 0, 66, 1000),
     "way-run": ("18-running", 190, 190, 800),
-    "tab-start": ("21-start-priced", 20, 75, 1150),
-    "tab-goals": ("21-goals-half", 370, 160, 800),
-    "tab-sort": ("22-tablets-price", 370, 275, 800),
-    "tab-run": ("25-tablets-running", 190, 190, 800),
+    "tab-start": ("21-tab-lists", 20, 75, 1150),
+    "tab-goals": ("22-tab-prices-ticked", 20, 335, 800),
+    "tab-sort": ("23-tab-plan", 345, 300, 830),
+    "tab-run": ("25-tab-where", 20, 78, 1150),
     "roll-start": ("30-gear-start", 30, 110, 1120),
     "roll-mods": ("32-jewel-roll", 375, 160, 800),
     "roll-hit": ("36-jewel-hit", 180, 66, 860),
-    "mods": ("62-library", 375, 75, 800),
-    "mods-ways": ("63-library-0", 0, 200, 1060),
+    "mods-find": ("61-book", 20, 70, 1140),
+    "mods": ("62-book-ring", 20, 165, 1140),
+    "mods-levels": ("63-book-levels", 20, 165, 1140),
+    "mods-ways": ("66-book-other-0", 20, 165, 1140),
     "log": ("40-jewel-log", 0, 62, 1000),
     "craft-list": ("70-craft-list-empty", 0, 62, 1140),
     "craft-guess": ("72-craft-guess", 300, 72, 880),
@@ -41,6 +45,7 @@ def main():
     os.makedirs(out, exist_ok=True)
     for name, (page, x, y, w) in CUTS.items():
         im = Image.open(os.path.join(pages, page + ".png")).convert("RGB")
+        x += MENU
         box = (x, y, x + w, y + w // 2)
         if box[2] > im.width or box[3] > im.height:
             raise SystemExit("%s does not fit into %s" % (name, page))

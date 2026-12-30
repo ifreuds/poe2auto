@@ -422,6 +422,81 @@ namespace AutoCraft
             return i;
         }
 
+        // ---------- weapons, turned and zoomed in on the part that tells what they are ----------
+
+        class Cut { public double Turn, Share, X, Y; public bool Whole; } // degrees; height as a share of the turned picture; place of the cut, 0 = left or top, 1 = right or bottom
+
+        static Cut Zoom(double turn, double share) { return new Cut { Turn = turn, Share = share, X = 1 }; }
+        static Cut All(double turn) { return new Cut { Turn = turn, Share = 1, X = 0.5, Y = 0.5, Whole = true }; }
+
+        static readonly Dictionary<string, Cut> Cuts = new Dictionary<string, Cut> // by GearKind.Type
+        {
+            { "One-hand mace", Zoom(22, 0.78) }, { "One-hand sword", All(30) }, { "One-hand axe", Zoom(18, 0.8) }, { "Spear", Zoom(38, 0.62) }, { "Dagger", All(38) }, { "Flail", new Cut { Share = 0.8, X = 1, Y = 1 } }, { "Sceptre", Zoom(22, 0.8) }, { "Wand", All(34) },
+            { "Two-hand mace", Zoom(24, 0.76) }, { "Two-hand sword", All(30) }, { "Two-hand axe", Zoom(26, 0.76) }, { "Quarterstaff", Zoom(38, 0.66) }, { "Bow", new Cut { Turn = 28, Share = 0.97, X = 0.5, Y = 0.5 } }, { "Crossbow", Zoom(22, 0.86) }, { "Staff", Zoom(38, 0.64) }
+        };
+
+        public static bool Zooms(string type) { return Cuts.ContainsKey(type); }
+
+        // The picture of a base, 4 wide and 3 high for weapons, for places where it stands for its type. Others stay as they are.
+        public static Image Gear(string art, string type, double height)
+        {
+            Image i = Art(art, height);
+            Cut c;
+            if (!Cuts.TryGetValue(type, out c)) return i;
+            i.Tag = c; i.Width = height * 4 / 3;
+            if (i.Source != null) i.Source = Part(art, (BitmapSource)i.Source, c);
+            return i;
+        }
+
+        static readonly Dictionary<string, BitmapSource> Parts = new Dictionary<string, BitmapSource>();
+
+        static BitmapSource Part(string name, BitmapSource b, Cut c)
+        {
+            const int Wide = 280, High = 210;
+            BitmapSource done;
+            string key = name + "/" + c.Turn + "/" + c.Share;
+            if (Parts.TryGetValue(key, out done)) return done;
+            // turned, twice as large so that it stays sharp
+            double w = b.PixelWidth * 2, h = b.PixelHeight * 2;
+            var m = Matrix.Identity;
+            m.Rotate(c.Turn);
+            Rect box = Rect.Transform(new Rect(0, 0, w, h), m);
+            m.Translate(-box.X, -box.Y);
+            BitmapSource turned = Paint((int)Math.Ceiling(box.Width), (int)Math.Ceiling(box.Height), b, new Rect(0, 0, w, h), m);
+            // what is really there, without the empty edge
+            int tw = turned.PixelWidth, th = turned.PixelHeight, left = tw, top = th, right = 0, bottom = 0;
+            var px = new byte[tw * th * 4];
+            turned.CopyPixels(px, tw * 4, 0);
+            for (int y = 0; y < th; y++)
+                for (int x = 0; x < tw; x++)
+                    if (px[(y * tw + x) * 4 + 3] > 40) { left = Math.Min(left, x); right = Math.Max(right, x + 1); top = Math.Min(top, y); bottom = Math.Max(bottom, y + 1); }
+            if (right <= left) return b;
+            double iw = right - left, ih = bottom - top, cutH = ih * c.Share * 1.1;
+            if (c.Whole) cutH = Math.Max(cutH, iw * 1.1 * 0.75);
+            double cutW = cutH * 4 / 3, edge = cutH * 0.05, canvasW = Math.Max(cutW, iw + 2 * edge), canvasH = c.Whole ? Math.Max(cutH, ih + 2 * edge) : ih + 2 * edge;
+            double atX = (canvasW > cutW ? edge : (canvasW - iw) / 2) - (canvasW - cutW) * c.X, atY = (canvasH - ih) / 2 - (canvasH - cutH) * c.Y, scale = High / cutH;
+            BitmapSource cut = Paint(Wide, High, turned, new Rect((atX - left) * scale, (atY - top) * scale, tw * scale, th * scale), Matrix.Identity);
+            // the game's weapons are dark
+            px = new byte[Wide * High * 4];
+            cut.CopyPixels(px, Wide * 4, 0);
+            for (int i = 0; i < px.Length; i += 4) for (int j = 0; j < 3; j++) px[i + j] = (byte)Math.Min(px[i + 3], px[i + j] * 1.35);
+            done = BitmapSource.Create(Wide, High, 96, 96, PixelFormats.Pbgra32, null, px, Wide * 4);
+            done.Freeze();
+            return Parts[key] = done;
+        }
+
+        static BitmapSource Paint(int w, int h, BitmapSource b, Rect at, Matrix turn)
+        {
+            var g = new DrawingGroup();
+            RenderOptions.SetBitmapScalingMode(g, BitmapScalingMode.HighQuality);
+            using (DrawingContext d = g.Open()) { d.PushTransform(new MatrixTransform(turn)); d.DrawImage(b, at); d.Pop(); }
+            var v = new DrawingVisual();
+            using (DrawingContext d = v.RenderOpen()) d.DrawDrawing(g);
+            var r = new RenderTargetBitmap(w, h, 96, 96, PixelFormats.Pbgra32);
+            r.Render(v);
+            return r;
+        }
+
         // For the pictures of the pages: waits until these are there. Returns how many are missing.
         public static int ArtNow(IEnumerable<string> arts)
         {
@@ -435,7 +510,7 @@ namespace AutoCraft
             List<WeakReference> l;
             BitmapSource b = Load(name);
             if (b == null || !Waiting.TryGetValue(name, out l)) return;
-            foreach (WeakReference r in l) { var i = r.Target as Image; if (i != null) i.Source = b; }
+            foreach (WeakReference r in l) { var i = r.Target as Image; if (i != null) i.Source = i.Tag is Cut ? Part(name, b, (Cut)i.Tag) : b; }
             Waiting.Remove(name);
         }
 

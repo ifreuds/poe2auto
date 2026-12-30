@@ -21,7 +21,6 @@ namespace AutoCraft
         public string Id = "", Text = "", Small = "", Group = "", Tip = "", Off = "", Mark = ""; // Off = why it can't be used: the row is muted. Mark = something good to know
         // // Small = second line, Group = heading above
         public bool Prefix;
-        public Func<FrameworkElement> Look, Right, More; // a picture on the left, something at the right end, and what opens below with the arrow
     }
 
     public partial class Hub : Window
@@ -53,19 +52,12 @@ namespace AutoCraft
                             ModChoice c = x;
                             bool on = isOn(c.Id);
                             string used = taken(c.Id);
-                            bool rich = c.Look != null;
                             var words2 = Ui.Col(Ui.Text(c.Text, 16, c.Off.Length > 0 ? Ui.Quiet : Ui.Ink), c.Off.Length > 0 ? Ui.Text(c.Off, 14, Ui.Amber) : null, c.Mark.Length > 0 ? Ui.Text(c.Mark, 14, Ui.Ember) : null, c.Off.Length > 0 ? null : used.Length > 0 ? Ui.Text(used, 14, Ui.Amber) : c.Small.Length > 0 ? Ui.Hint(c.Small) : null);
                             words2.VerticalAlignment = VerticalAlignment.Center;
-                            FrameworkElement look = rich ? c.Look() : null;
-                            if (look != null && c.Off.Length > 0) look.Opacity = 0.4;
-                            FrameworkElement tick = on ? Ui.Line(Ui.Check, 20, Ui.Ember).At(8) : null;
-                            Button b = Ui.ListRow(rich ? Ui.Columns(new double[] { 44, 0, 78, 28 }, look, words2.At(0, 6, 0, 6), c.Off.Length > 0 || c.Right == null ? null : c.Right(), tick) : Ui.Columns(new double[] { 0, 28 }, words2.At(0, 6, 0, 6), tick), on, () => { if (c.Off.Length > 0 && !isOn(c.Id)) return; toggle(c.Id); Save(); fill(); }, 46);
+                            Button b = Ui.ListRow(Ui.Columns(new double[] { 0, 28 }, words2.At(0, 6, 0, 6), on ? Ui.Line(Ui.Check, 20, Ui.Ember).At(8) : null), on, () => { if (c.Off.Length > 0 && !isOn(c.Id)) return; toggle(c.Id); Save(); fill(); }, 46);
                             if (c.Tip.Length > 0) b.ToolTip = c.Tip;
                             System.Windows.Automation.AutomationProperties.SetName(b, c.Text + (on ? ", picked" : ""));
-                            if (c.More == null) { p.Children.Add(b.At(0, 0, 0, 2)); continue; }
-                            bool open = modsOpen.Contains(c.Id);
-                            p.Children.Add(Ui.Split(b, Ui.Icon(open ? "M6,14.5 L12,8.5 L18,14.5" : "M6,9.5 L12,15.5 L18,9.5", (open ? "Hide" : "Show") + " the tiers of " + c.Text, () => { if (!modsOpen.Remove(c.Id)) modsOpen.Add(c.Id); fill(); })).At(0, 0, 0, 2));
-                            if (open) p.Children.Add(c.More().At(56, 0, 52, 10));
+                            p.Children.Add(b.At(0, 0, 0, 2));
                         }
                     }
                     if (p.Children.Count == 0) p.Children.Add(Ui.Text(find.Trim().Length > 0 ? "Nothing found" : "None", 16, Ui.Dim).At(14, 6));
