@@ -140,7 +140,6 @@ namespace AutoCraft
             bool search = find.Trim().Length > 1; // one letter would find nearly everything
             Func<string, bool> fits = s => !search || words.All(w => s.IndexOf(w, StringComparison.OrdinalIgnoreCase) >= 0);
             var p = new StackPanel();
-            if (!search && modSection < 0 && Seen() != null) p.Children.Add(ItemSheet(Seen()).At(0, 0, 8, 20));
             if (search || modSection < 0)
             {
                 GearOdds pool = GearOdds.Pool(jewelMods, library, jewel.Kind, jewel.Level(), "", new List<JewelWanted>());

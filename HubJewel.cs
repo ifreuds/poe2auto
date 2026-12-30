@@ -716,7 +716,7 @@ namespace AutoCraft
             {
                 string text = s.Length > 2 ? s.Substring(2) : s;
                 bool good = r.IsHit() && text == r.Hit;
-                mods.Children.Add(Ui.Columns(new double[] { 70, 0 }, Ui.Hint(s.StartsWith("P") ? "Prefix" : "Suffix"), Ui.Text(text, 16, good ? Ui.Ember : Ui.Ink, good)).At(0, 3));
+                mods.Children.Add(Ui.Columns(new double[] { 40, 64, 0 }, ModLook.Tag(text, 28), Ui.Text(s.StartsWith("P") ? "Prefix" : "Suffix", 14, SideColor(s.StartsWith("P"))), Ui.Text(text, 16, good ? Ui.Ember : Ui.Ink, good)).At(0, 3));
             }
             p.Children.Add(Ui.Box(mods, 18, Ui.Raised, 14).At(0, 0, 10, 10));
             Button go = Ui.Second(craft != null ? "Open in the crafting log" : "Keep crafting, log the steps", () => CraftFrom(r));

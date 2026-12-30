@@ -141,6 +141,10 @@ Rolls one item with Chaos Orbs and stops the moment a modifier you want lands. A
 5. The top of the page shows the **expected cost** of a hit, in orbs and in Divine Orbs. Every modifier shows its own odds.
 6. Choose the orb and how many it may use, then press **F8**.
 
+**Prices** are all shown in one unit. The two coins at the top right switch between divine and chaos.
+
+**Weights** are shown for every modifier and every tier: the weight itself, the total on that side, and the chance among prefixes or suffixes only and among all modifiers. `~` marks an estimate from a similar item type. Click a modifier, or the arrow next to it when you pick one, to see its tiers.
+
 **The odds** come from community weights on poe2db, because the game does not publish any. For swords, axes, claws, flails, shields, traps and Str/Dex/Int armour nobody has, so the app takes them from similar items and says that it is an estimate. A modifier without any weight shows "not available". The calculation follows the rules of a Chaos Orb: it takes away one random modifier that is not fractured, then adds one that fits the free side, the item level and the groups already on the item. Greater and Perfect orbs leave out tiers below modifier level 35 and 50, but never the best tier an item can have.
 
 **Modifiers** is the library: the normal modifiers of the type with all tiers, item levels and weights, and what comes from essences, alloys, bones (desecrated), bloodmarks, runes, corruption and more. Only the normal ones can be picked for rolling.
