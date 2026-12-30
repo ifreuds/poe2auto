@@ -135,10 +135,15 @@ The modifier list is `tablet-mods.json`, from the game data of version 1.0.1.2.2
 Rolls one item with Chaos Orbs and stops the moment a modifier you want lands. A Chaos Orb takes one random modifier away and adds a new one.
 
 1. Put a rare item in the big slot in the middle of the **currency tab**. The app never leaves that tab.
-2. Click the item at the top left to choose what you roll: jewellery, armour, off-hands or weapons. Armour is split into Str, Dex, Int and their mixes, and wands and staves by their element, because each has its own modifiers. The list shows every base with its picture, level, stats and implicit. Any base of the type works.
-3. **Add prefix** or **Add suffix** opens the list of modifiers this item can have, prefixes on the left and suffixes on the right.
-4. Move the slider to ask for a better tier, or open **Show all tiers** and click one. T1 is the best, and every tier shows the item level it needs. One hit is enough to stop.
-5. Choose the orb and how many it may use, then press **F8**.
+2. On the start page, choose **Read the item in the game** (or press F8): it opens the currency tab, copies the item in that slot and knows its base, item level and modifiers. Or choose **Choose a base**: pick type and base from the list and type the item level. Armour is split into Str, Dex, Int and their mixes, and wands and staves by their element, because each has its own modifiers.
+3. **Add prefix** or **Add suffix** opens the list of modifiers for this type. What your item can't roll is muted, with the reason next to it.
+4. Move the slider to ask for a better tier, or open **Show all tiers** and click one. T1 is the best. One hit is enough to stop.
+5. The top of the page shows the **expected cost** of a hit, in orbs and in Divine Orbs. Every modifier shows its own odds.
+6. Choose the orb and how many it may use, then press **F8**.
+
+**The odds** come from community weights on poe2db, because the game does not publish any. For swords, axes, claws, flails, shields, traps and Str/Dex/Int armour nobody has, so the app takes them from similar items and says that it is an estimate. A modifier without any weight shows "not available". The calculation follows the rules of a Chaos Orb: it takes away one random modifier that is not fractured, then adds one that fits the free side, the item level and the groups already on the item. Greater and Perfect orbs leave out tiers below modifier level 35 and 50, but never the best tier an item can have.
+
+**Modifiers** is the library: the normal modifiers of the type with all tiers, item levels and weights, and what comes from essences, alloys, bones (desecrated), bloodmarks, runes, corruption and more. Only the normal ones can be picked for rolling.
 
 **It stops when** a wanted modifier lands (it looks twice), the orbs run out, the limit is reached, you press F9, or something is wrong:
 
@@ -146,11 +151,11 @@ Rolls one item with Chaos Orbs and stops the moment a modifier you want lands. A
 - If nothing changes, it counts the orbs. That tells a lost click from a roll that gave exactly the same modifier and value. It goes on after the first and the second time, and stops at the third in a row.
 - It uses nothing if the item is of another type, not rare, corrupted, too low in item level for all your picks, or already has what you want.
 
-**The log** keeps every item: base, orbs used, time, how it ended, and the exchange rate at that moment. Type what an item costs and what it sells for, and it shows profit or loss per item and on average. Going on with the same item continues its entry. Hits without a price are left out of the profit until you add one.
+**The log** keeps every item: base, orbs used, time, how it ended, the exchange rate at that moment, and how many orbs the odds expected. After a run, type the base cost and the price and choose **Not sold yet**, **Sold** or **Kept or junk**. Until then the entry says "Input missing" and is left out of the profit. Going on with the same item continues its entry.
 
 The rate comes from the public data of the in-game currency exchange, once per hour. Click the rate at the top right to choose your league or type your own rate. The league is shared with the other crafters. A private league has no public rate, so type it.
 
-Settings are in `jewel.json`, the log in `jewel-log.json`. Both stay on this PC. Types, bases and modifiers are in `gear-data.json`, from the game data of version 1.0.1.2.2. After a game update, make it again with `tools/make-gear-data.py`. Pictures of bases are downloaded when a page shows them and kept in `icons`.
+Settings are in `jewel.json`, the log in `jewel-log.json`. Both stay on this PC. Types, bases and modifiers are in `gear-data.json`, from the game data of version 1.0.1.2.2. After a game update, make it again with `tools/make-gear-data.py`. Weights and the other modifiers are in `gear-library.json`, made with `tools/make-gear-library.py` from poe2db. That file is under CC BY-NC-SA 3.0, like its source. Pictures of bases are downloaded when a page shows them and kept in `icons`.
 
 The older window for amulets still opens with `AutoCraft.exe /gear`.
 

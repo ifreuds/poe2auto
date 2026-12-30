@@ -18,7 +18,8 @@ namespace AutoCraft
 {
     public class ModChoice
     {
-        public string Id = "", Text = "", Small = "", Group = "", Tip = ""; // Small = second line, Group = heading above
+        public string Id = "", Text = "", Small = "", Group = "", Tip = "", Off = "", Mark = ""; // Off = why it can't be used: the row is muted. Mark = something good to know
+        // // Small = second line, Group = heading above
         public bool Prefix;
     }
 
@@ -51,9 +52,9 @@ namespace AutoCraft
                             ModChoice c = x;
                             bool on = isOn(c.Id);
                             string used = taken(c.Id);
-                            var words2 = Ui.Col(Ui.Text(c.Text), used.Length > 0 ? Ui.Text(used, 14, Ui.Amber) : c.Small.Length > 0 ? Ui.Hint(c.Small) : null);
+                            var words2 = Ui.Col(Ui.Text(c.Text, 16, c.Off.Length > 0 ? Ui.Quiet : Ui.Ink), c.Off.Length > 0 ? Ui.Text(c.Off, 14, Ui.Amber) : null, c.Mark.Length > 0 ? Ui.Text(c.Mark, 14, Ui.Ember) : null, c.Off.Length > 0 ? null : used.Length > 0 ? Ui.Text(used, 14, Ui.Amber) : c.Small.Length > 0 ? Ui.Hint(c.Small) : null);
                             words2.VerticalAlignment = VerticalAlignment.Center;
-                            Button b = Ui.ListRow(Ui.Columns(new double[] { 0, 28 }, words2.At(0, 6, 0, 6), on ? Ui.Line(Ui.Check, 20, Ui.Ember).At(8) : null), on, () => { toggle(c.Id); Save(); fill(); }, 46);
+                            Button b = Ui.ListRow(Ui.Columns(new double[] { 0, 28 }, words2.At(0, 6, 0, 6), on ? Ui.Line(Ui.Check, 20, Ui.Ember).At(8) : null), on, () => { if (c.Off.Length > 0 && !isOn(c.Id)) return; toggle(c.Id); Save(); fill(); }, 46);
                             if (c.Tip.Length > 0) b.ToolTip = c.Tip;
                             System.Windows.Automation.AutomationProperties.SetName(b, c.Text + (on ? ", picked" : ""));
                             p.Children.Add(b.At(0, 0, 0, 2));

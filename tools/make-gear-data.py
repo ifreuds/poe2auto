@@ -59,7 +59,7 @@ def families(ids):
     r = []
     for (affix, group, text), tiers in fam.items():
         tiers.sort(key=lambda x: -x['Level'])
-        r.append(dict(Affix=affix, Text=text, Tiers=tiers))
+        r.append(dict(Affix=affix, Text=text, Groups=list(group), Tiers=tiers))
     return r
 
 
