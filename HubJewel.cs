@@ -269,15 +269,9 @@ namespace AutoCraft
             if (GearOdds.Room(BaseNow(jewel.Kind), m.IsPrefix()) == 0) return "Can't roll: this base takes no " + m.Affix;
             JewelItem it = Seen();
             JewelRoll fixed_ = it == null ? null : it.Mods.FirstOrDefault(r => r.Kind == "fractured" && r.Mod != null && r.Mod.Groups.Any(g => m.Groups.Contains(g)));
-            if (fixed_ != null) return "Can't roll: the fractured " + fixed_.Text + " blocks it";
+            if (fixed_ != null) return "Can't roll: the fractured modifier blocks it";
             if (it != null && it.Corrupted) return "Can't roll: the item is corrupted";
             return "";
-        }
-
-        string OnNow(JewelMod m)
-        {
-            JewelRoll r = Seen() == null ? null : Seen().Mods.FirstOrDefault(x => x.Mod == m);
-            return r == null ? "" : "On the item now: " + r;
         }
 
         static readonly Brush Blue = Ui.Hex("#a3a3ff"), Gold = Ui.Hex("#f2dc7e"), Green = Ui.Hex("#8fd694"), Ice = Ui.Hex("#9cc9f0");

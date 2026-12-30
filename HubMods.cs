@@ -28,7 +28,7 @@ namespace AutoCraft
 
         // ---------- the table: one line per modifier, prefixes left and suffixes right ----------
 
-        static readonly double[] Cells = { 0, 44, 38, 62, 52, 48 }; // modifier, tiers, item level, weight, % of its side, % of all
+        static readonly double[] Cells = { 0, 38, 34, 56, 50, 44 }; // modifier, tiers, item level, weight, % of its side, % of all
 
         static TextBlock Cell(string s, Brush color, double size = 14, bool bold = false)
         {
@@ -68,14 +68,16 @@ namespace AutoCraft
 
         FrameworkElement ModRow(JewelMod m, GearOdds pool, Func<JewelMod, bool> isOn, Action<JewelMod> pick)
         {
-            string why = WhyNot(m), on = OnNow(m), key = m.Id();
+            JewelRoll has = Seen() == null ? null : Seen().Mods.FirstOrDefault(r => r.Mod == m);
+            string why = WhyNot(m), on = has == null ? "" : "On the item: " + (has.Tier > 0 ? "T" + has.Tier : "yes") + (has.Kind.Length > 0 ? ", " + has.Kind : ""), key = m.Id();
             bool picked = isOn != null && isOn(m), off = why.Length > 0;
             GearOdds.Line x = pool.Of(m);
             List<int> can = x == null ? new List<int>() : x.Tiers;
             bool known = x != null && !x.Missing && x.All > 0;
             Brush color = off ? Ui.Quiet : Ui.Ink;
-            var words = Ui.Col(NameAndTags(m.Text, m.Tags, off ? Ui.Quiet : Ui.Ink, off, picked), off ? Ui.Text(why, 13, Ui.Amber) : null, on.Length > 0 ? Ui.Text(on, 13, Ui.Ember) : null);
-            Grid line = TableLine(words.At(0, 0, 8), can.Count == 0 || can.Count == m.Tiers.Count ? m.Tiers.Count.ToString() : can.Count + "/" + m.Tiers.Count, m.Tiers[can.Count > 0 ? can[0] - 1 : m.Tiers.Count - 1].Level.ToString(),
+            var words = Ui.Col(NameAndTags(m.Text, m.Tags, off ? Ui.Quiet : Ui.Ink, off), off ? Ui.Text(why, 13, Ui.Amber) : null, on.Length > 0 ? Ui.Text(on, 13, Ui.Ember) : null);
+            FrameworkElement what = picked ? Ui.Columns(new double[] { 24, 0 }, Ui.Line(Ui.Check, 16, Ui.Ember).At(0, 0, 8), words) : (FrameworkElement)words;
+            Grid line = TableLine(what.At(0, 0, 6), can.Count == 0 || can.Count == m.Tiers.Count ? m.Tiers.Count.ToString() : can.Count + "/" + m.Tiers.Count, m.Tiers[can.Count > 0 ? can[0] - 1 : m.Tiers.Count - 1].Level.ToString(),
                 known ? (x.Borrowed ? "~" : "") + Weigh(x.All) : "-", known && !off ? Part(x.All, pool.Sum(m.IsPrefix())) : "", known && !off ? Part(x.All, pool.Sum()) : "", color, off && can.Count == 0 ? Ui.Amber : null);
             ((FrameworkElement)line.Children[3]).ToolTip = !known ? "Nobody has published a weight for all of its tiers." : x.Borrowed ? "An estimate, taken from a similar item type" : null;
             var tiers = new ContentControl { Focusable = false };
@@ -120,11 +122,10 @@ namespace AutoCraft
         static string Shares(GearOdds pool, JewelMod m, double w) { return Part(w, pool.Sum(m.IsPrefix())) + " of " + Side(m) + ", " + Part(w, pool.Sum()) + " of all"; }
 
         // The text of a modifier and its tags behind it.
-        static FrameworkElement NameAndTags(string text, List<string> tags, Brush color, bool off, bool bold = false)
+        static FrameworkElement NameAndTags(string text, List<string> tags, Brush color, bool off)
         {
             var w = new WrapPanel { VerticalAlignment = VerticalAlignment.Center };
-            if (bold) w.Children.Add(Ui.Line(Ui.Check, 16, Ui.Ember).At(0, 0, 6));
-            w.Children.Add(Ui.Text(text, 14, color, bold).At(0, 1, 8, 1));
+            w.Children.Add(Ui.Text(text, 14, color).At(0, 1, 8, 1));
             foreach (string s in tags)
             {
                 Border t = ModTags.Chip(s);
@@ -178,13 +179,13 @@ namespace AutoCraft
             if (modSection >= 0 && library.Borrowed.TryGetValue(kind, out from)) how += " There is no list for exactly this type, so it is the one of similar items. A few may not fit.";
             if (modSection < 0 && jewelMods.For(kind).Any(m => library.Weight(kind, m, 1) < 0)) how += " Weights for this type are estimates from similar items.";
             fill();
-            var panel = Ui.Box(Page(Ui.Hint(how).At(10, 0, 0, 12), rows), 16, null, 16);
-            var foot = Ui.Text("Weights and special modifiers: poe2db.tw (CC BY-NC-SA 3.0). They are community estimates, the game does not publish any.", 13, Ui.Dim).At(214, 8, 0, 0);
-            var g = Page(bar.At(24, 4, 24, 14), Ui.Columns(new double[] { 180, 12, 0 }, Keep("library-left", left), null, panel).At(24, 0, 24, 0));
+            var panel = Ui.Box(Page(Ui.Hint(how).At(10, 0, 0, 12), rows), 14, null, 16);
+            var foot = Ui.Text("Weights and special modifiers: poe2db.tw (CC BY-NC-SA 3.0). They are community estimates, the game does not publish any.", 13, Ui.Dim);
+            var g = Page(bar.At(24, 4, 24, 14), Ui.Columns(new double[] { 172, 10, 0 }, Keep("library-left", left), null, panel).At(24, 0, 24, 0));
             var whole = new Grid();
             whole.RowDefinitions.Add(new RowDefinition()); whole.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
             Grid.SetRow(foot, 1);
-            whole.Children.Add(g); whole.Children.Add(foot.At(216, 8, 24, 14));
+            whole.Children.Add(g); whole.Children.Add(foot.At(206, 8, 24, 14));
             return whole;
         }
 
@@ -268,7 +269,7 @@ namespace AutoCraft
             if (!Colors.TryGetValue(tag, out c)) c = Rest;
             TextBlock t = Ui.Text(tag, 12, c);
             t.TextWrapping = TextWrapping.NoWrap;
-            return new Border { Background = Ui.Raised, CornerRadius = new CornerRadius(4), Padding = new Thickness(5, 0, 5, 1), Margin = new Thickness(0, 2, 4, 2), Child = t, VerticalAlignment = VerticalAlignment.Center };
+            return new Border { Background = Ui.Hover, CornerRadius = new CornerRadius(4), Padding = new Thickness(5, 0, 5, 1), Margin = new Thickness(0, 2, 4, 2), Child = t, VerticalAlignment = VerticalAlignment.Center };
         }
     }
 }
