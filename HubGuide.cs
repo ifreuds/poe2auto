@@ -40,7 +40,7 @@ namespace AutoCraft
                 new Slide("roll-mods.jpg", "Pick what you want", "One hit is enough to stop. The slider asks for a better tier, and the app shows what it costs on average."),
                 new Slide("roll-hit.jpg", "Press F8 and let it roll", "It stops on a hit, when the orbs run out, or at your limit. Every item goes to the rolling log.") } },
             { "mods", new[] {
-                new Slide("mods.jpg", "Everything your item can get", "All modifiers with their tiers and weights. What this item can't get is grey and says why."),
+                new Slide("mods.jpg", "Everything your item can get", "Every modifier with its weight and chance. Click one to see its tiers. What this item can't get is grey and says why."),
                 new Slide("mods-ways.jpg", "Not only chaos orbs", "Essences, alloys, bones, runes and corruption have their own lists on the left.") } },
             { "log", new[] {
                 new Slide("log.jpg", "Every rolled item is here", "Type the base cost and the price when you know them. Items without prices wait and do not count yet.") } },
