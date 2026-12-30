@@ -157,7 +157,7 @@ namespace AutoCraft
             page = "craft"; take("28-sorting-small");
             page = "settings"; settingsAt = "currency"; take("28-settings-small");
             root.Width = 1180; root.Height = 740;
-            DemoJewel(take);
+            DemoJewel(take, n => shot(n, this));
             var s2 = new Strip(System.Windows.Forms.Screen.PrimaryScreen.Bounds);
             s2.Say("Exalting, 310 of 524", "F9 stops", "Exalted Orb", 0.59); s2.Show(); shot("29-strip", s2);
             // a run stops when another window covers a slot, so the strip must be invisible to the mouse
@@ -179,7 +179,7 @@ namespace AutoCraft
             return m.Kinds.Select(k => m.Bases(k.Id)[0]).Concat(m.Bases("Gloves Str Dex")).Concat(m.Bases("Bow")).Concat(new[] { "Heavy Belt", "Prismatic Ring", "Stellar Amulet", "Solar Amulet" }.Select(n => m.Base(n))).Select(b => b.Art).ToList();
         }
 
-        void DemoJewel(Action<string> take)
+        void DemoJewel(Action<string> take, Action<string> shotAsIs)
         {
             app.Currency.Tab = new Pt(750, 104);
             app.League = "Conquerors of Wraeclast";
@@ -195,7 +195,10 @@ namespace AutoCraft
             jewel.Cost["Amulet"] = 0.5;
             jewelPick = null; jewel.Bases["Amulet"] = "Solar Amulet"; take("32-jewel-roll");
             tiersOpen.Add("suffix: #% increased Critical Damage Bonus"); take("32-jewel-tiers"); tiersOpen.Clear();
-            jewelPick = "gear"; take("50-gear-amulet");
+            jewelPick = "gear"; Render();
+            // these pictures are not there yet, so they come the way a player gets them
+            for (int i = 0; i < 100 && jewelMods.Bases("Amulet").Any(b => Icons.Picture(b.Art) == null); i++) { System.Threading.Thread.Sleep(150); Dispatcher.Invoke((Action)(() => { }), System.Windows.Threading.DispatcherPriority.ApplicationIdle); }
+            shotAsIs("50-gear-amulet");
             UseKind("Gloves Str Dex"); jewel.Bases["Gloves Str Dex"] = "Ringmail Gauntlets"; take("51-gear-gloves");
             jewelPick = "mods"; take("52-gear-gloves-modifiers");
             want("Gloves Str Dex", "#% increased Attack Speed", 2, 5); want("Gloves Str Dex", "+# to maximum Life", 0, 0);

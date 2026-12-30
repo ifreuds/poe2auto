@@ -146,6 +146,7 @@ namespace AutoCraft
             Func<string, GearBase> any = k => mods.Bases(k)[0];
             Func<string, string, string, bool> has = (k, affix, text) => mods.Get(k, affix + ": " + text) != null;
             Check(has("Gloves Str", "prefix", "#% increased Armour") && !has("Gloves Dex", "prefix", "#% increased Armour") && has("Gloves Dex", "prefix", "#% increased Evasion Rating") && has("Gloves Str Int", "prefix", "#% increased Armour and Energy Shield"), "armour, evasion and energy shield only on the right gloves");
+            Check(mods.Base("Grasping Mail").Kind == "Body armour Grasping" && has("Body armour Grasping", "prefix", "#% increased Rarity of Items found") && has("Body armour Grasping", "suffix", "+# to Strength") && !has("Body armour Str Dex Int", "prefix", "#% increased Rarity of Items found"), "Grasping Mail also has the ring modifiers");
             Check(has("Boots Int", "prefix", "#% increased Movement Speed") && !has("Gloves Int", "prefix", "#% increased Movement Speed"), "movement speed only on boots");
             Check(mods.Base("Superior Hewn Mask").Kind == "Helmet Dex Int" && mods.Base("Runeforged Stocky Mitts").Kind == "Gloves Str" && mods.Base("Iron Ring").Kind == "Ring" && mods.Base("Volatile Wand").Kind == "Wand Fire", "bases are found by name");
             Check(mods.KindOf("Gloves", "Brand New Gloves", "Gloves Dex") == "Gloves Dex" && mods.KindOf("Stackable Currency", "Chaos Orb", "Ring") == "", "a base newer than the list counts as the wanted type");

@@ -87,6 +87,10 @@ for cls, name, group in TYPES:
         if b['name'] in SKIP or 'UNUSED' in b['name'] or not attr and 'armour' in tags:
             print('left out:', cls, b['name'])
             continue
+        extra = {t for i in b['implicits'] for t in mods.get(i, {}).get('adds_tags', [])}  # Grasping Mail: 'Can roll Ring Modifiers'
+        if 'ring' in extra and cls in SPLIT:
+            attr = 'Grasping'
+        tags |= extra
         if cls not in SPLIT:
             attr = next((n for t, n in ELEMENT.items() if t in tags), 'Cannon' if 'cannon' in tags else 'Any') if cls in ('Wand', 'Staff', 'Crossbow') else ''
         l = found.setdefault((attr, pool(tags)), [])
@@ -94,7 +98,7 @@ for cls, name, group in TYPES:
             l.append(b)
     if not found:
         raise SystemExit('no bases for ' + cls)
-    order = ['', 'Any', 'Cannon'] + list(ATTR.values()) + list(ELEMENT.values())
+    order = ['', 'Any', 'Cannon'] + list(ATTR.values()) + ['Grasping'] + list(ELEMENT.values())
     assert len({a for a, _ in found}) == len(found), cls + ': one variant with two modifier lists'
     if cls == 'Crossbow': found = OrderedDict(((('Normal' if a == 'Any' else a), i), l) for (a, i), l in found.items())
     for (attr, ids), l in sorted(found.items(), key=lambda x: order.index(x[0][0].replace('Normal', 'Any'))):
