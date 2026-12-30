@@ -177,7 +177,7 @@ namespace AutoCraft
         {
             var m = new JewelMods(DemoGear());
             var all = new JavaScriptSerializer { MaxJsonLength = int.MaxValue }.Deserialize<List<Material>>(File.ReadAllText(Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "materials.json")));
-            return all.Where(x => x.Group == "Orbs" || x.Group == "Omens" || x.Name.Contains("Collarbone") || x.Name.Contains("the Abyss")).Select(x => x.Art).Concat(m.Kinds.Select(k => m.Bases(k.Id)[0]).Concat(m.Bases("Gloves Str Dex")).Concat(m.Bases("Bow")).Concat(new[] { "Greatsword", "Heavy Belt", "Prismatic Ring", "Stellar Amulet", "Solar Amulet" }.Select(n => m.Base(n))).Select(b => b.Art)).ToList();
+            return all.Where(x => x.Group == "Essences" || x.Group == "Alloys" || x.Name.EndsWith("Rune") || x.Name.StartsWith("Bloodvial") || x.Group == "Orbs" || x.Group == "Omens" || x.Name.Contains("Collarbone") || x.Name.Contains("the Abyss")).Select(x => x.Art).Concat(m.Kinds.Select(k => m.Bases(k.Id)[0]).Concat(m.Bases("Gloves Str Dex")).Concat(m.Bases("Bow")).Concat(new[] { "Greatsword", "Heavy Belt", "Prismatic Ring", "Stellar Amulet", "Solar Amulet" }.Select(n => m.Base(n))).Select(b => b.Art)).ToList();
         }
 
         void DemoJewel(Action<string> take, Action<string> shotAsIs)
@@ -214,8 +214,8 @@ namespace AutoCraft
             want("Two-hand sword", "#% increased Attack Speed", 2); want("Two-hand sword", "Adds # to # Physical Damage", 1); want("Two-hand sword", "#% increased Physical Damage", 2);
             take("60-sword-roll");
             tiersOpen.Add("suffix: #% increased Attack Speed"); take("60-sword-tiers"); tiersOpen.Clear();
-            jewelPick = "mods"; take("61-sword-picker"); jewelPick = null;
-            jewelView = "mods"; modsOpen.Add("prefix: #% increased Physical Damage"); take("62-library");
+            jewelPick = "mods"; modsOpen.Add("prefix: Adds # to # Fire Damage"); take("61-sword-picker"); modsOpen.Clear(); jewelPick = null;
+            jewelView = "mods"; modsOpen.Add("prefix: #% increased Physical Damage"); modsOpen.Add("prefix: Adds # to # Fire Damage"); take("62-library");
             for (int i = 0; i < library.Sections.Count; i++) if (library.For(jewel.Kind).Any(e => e.Section == i)) { modSection = i; take("63-library-" + i); }
             modSection = -1; find = "attack speed"; take("64-library-search"); find = "";
             UseKind("Wand Fire"); jewel.Now().Add(new JewelWanted { Mod = jewelMods.For("Wand Fire").First(m => library.Weight("Wand Fire", m, 1) == 0).Id() }); modSection = 0; take("65-library-wand"); modSection = -1;
