@@ -289,7 +289,7 @@ namespace AutoCraft
                     changing = p;
                     draft = ser.Deserialize<TabletPrice>(ser.Serialize(p));
                     all();
-                }, double.NaN);
+                }, 40);
                 AutomationProperties.SetName(row, "Change " + Brief(p.Mods));
                 rows.Children.Add(Ui.Columns(new double[] { 0, 36 }, row, Ui.Icon(Ui.Cross, "Remove " + Brief(p.Mods), () =>
                 {
