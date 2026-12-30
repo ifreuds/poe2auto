@@ -135,7 +135,7 @@ namespace AutoCraft
         {
             CommitName();
             commitName = null;
-            body.Child = page == "home" ? Home() : page == "settings" ? Settings() : page == "jewel" ? Gear() : Crafter();
+            body.Child = page == "home" ? Home() : page == "settings" ? Settings() : page == "jewel" ? Gear() : page == "price" ? Page(TopBar("Price check", null, null), PricePage()) : Crafter();
             if (loaded && !demo) Dispatcher.BeginInvoke((Action)GuideFirstTime, DispatcherPriority.Background);
         }
 

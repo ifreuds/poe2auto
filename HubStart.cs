@@ -52,14 +52,14 @@ namespace AutoCraft
         {
             w.UpdateLayout();
             w.Dispatcher.Invoke((Action)(() => { }), DispatcherPriority.ApplicationIdle);
-            bool strip = w is Strip;
+            bool strip = w is Strip || w is PriceWindow;
             var what = strip ? (FrameworkElement)w.Content : (FrameworkElement)((Canvas)w.Content).Children[0];
             double edge = strip ? 20 : 0;
             var v = new DrawingVisual();
             double wide = what.ActualWidth + 2 * edge, high = what.ActualHeight + 2 * edge;
             using (DrawingContext d = v.RenderOpen())
             {
-                d.DrawRectangle(w is Strip ? Ui.Track : w.Background, null, new Rect(0, 0, wide, high));
+                d.DrawRectangle(strip ? Ui.Track : w.Background, null, new Rect(0, 0, wide, high));
                 d.DrawRectangle(new VisualBrush(what) { Stretch = Stretch.None, ViewboxUnits = BrushMappingMode.Absolute, Viewbox = new Rect(-edge, -edge, wide, high) }, null, new Rect(0, 0, wide, high));
             }
             var b = new RenderTargetBitmap((int)wide, (int)high, 96, 96, PixelFormats.Pbgra32);
@@ -192,7 +192,7 @@ namespace AutoCraft
             page = "craft"; take("28-sorting-small");
             page = "settings"; settingsAt = "currency"; take("28-settings-small");
             root.Width = 1180; root.Height = 740;
-            DemoJewel(take, n => shot(n, this));
+            DemoJewel(take, n => shot(n, this), shot);
             var s2 = new Strip(System.Windows.Forms.Screen.PrimaryScreen.Bounds);
             s2.Say("Exalting, 310 of 524", "F9 stops", "Exalted Orb", 0.59); s2.Show(); shot("29-strip", s2);
             // a run stops when another window covers a slot, so the strip must be invisible to the mouse
@@ -215,7 +215,7 @@ namespace AutoCraft
             return all.Where(x => x.Group == "Essences" || x.Group == "Alloys" || x.Name.EndsWith("Rune") || x.Name.StartsWith("Bloodvial") || x.Group == "Orbs" || x.Group == "Omens" || x.Name.Contains("Collarbone") || x.Name.Contains("the Abyss")).Select(x => x.Art).Concat(m.Kinds.Select(k => m.Bases(k.Id)[0]).Concat(m.Bases("Gloves Str Dex")).Concat(m.Bases("Bow")).Concat(new[] { "Greatsword", "Heavy Belt", "Prismatic Ring", "Stellar Amulet", "Solar Amulet" }.Select(n => m.Base(n))).Select(b => b.Art)).ToList();
         }
 
-        void DemoJewel(Action<string> take, Action<string> shotAsIs)
+        void DemoJewel(Action<string> take, Action<string> shotAsIs, Action<string, Window> shot)
         {
             app.Currency.Tab = new Pt(750, 104);
             app.League = "Conquerors of Wraeclast";
@@ -291,6 +291,7 @@ namespace AutoCraft
             logKind = "Armour"; logDays = 1; take("42-jewel-log-none"); logKind = ""; logDays = 0;
             jewelView = "roll"; root.Width = 1120; root.Height = 600; take("43-jewel-small"); root.Width = 1180; root.Height = 740;
             DemoCraft(take);
+            DemoPrice(take, shot, sword);
             foreach (string id in Guide.Pages.Keys) for (int i = 0; i < Guide.Pages[id].Length; i++) { guideAt = id; slide = i; ShowSlide(); take("90-guide-" + id + "-" + (i + 1)); }
             CloseGuide();
             jewelView = "roll";

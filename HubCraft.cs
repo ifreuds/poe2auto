@@ -577,31 +577,7 @@ namespace AutoCraft
         // ---------- snapshot, F7 ----------
 
         // One key press reads the item under the mouse once.
-        void Snapshot()
-        {
-            if (running || demo || snapping) return;
-            POINT c;
-            if (!Native.GetCursorPos(out c)) return;
-            snapping = true;
-            var cfg = new WaystoneConfig();
-            app.Apply(cfg, new string[0], GameScreen());
-            IntPtr own = handle;
-            var at = new System.Drawing.Point(c.X, c.Y);
-            new Thread(() =>
-            {
-                string text = null, problem = null;
-                Inp.Humanize = false;
-                try
-                {
-                    var game = new RealGame(cfg, () => false);
-                    game.Attach(at, own, own);
-                    text = game.Read(at, ReadMode.Normal) ?? game.Read(at, ReadMode.Normal);
-                }
-                catch (StopRun) { problem = "Hover the item in the game, then press F7"; }
-                catch (Exception ex) { problem = "Could not read the item: " + ex.Message; }
-                OnUi(delegate { snapping = false; Snapped(text, problem); });
-            }) { IsBackground = true }.Start();
-        }
+        void Snapshot() { ReadUnderMouse("F7", (text, problem, at) => Snapped(text, problem)); }
 
         void Snapped(string text, string problem)
         {
