@@ -11,6 +11,8 @@ waystones.jsonl
 waystone.log
 tablet.json*
 tablet.log
+tablet-rolls.json*
+tablet-odds.json*
 jewel.json*
 jewel-log.json*
 craft-log.json*

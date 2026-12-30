@@ -37,7 +37,7 @@ namespace AutoCraft
             {
                 int missing = Icons.Download(n => { });
                 missing += Icons.ArtNow(Hub.DemoArts());
-                File.WriteAllText(Path.Combine(dir, "icons.txt"), missing + " icons missing");
+                File.WriteAllText(Path.Combine(dir, "icons.txt"), missing + " icons missing, " + Hub.OddsCheck());
                 var a = new Application { ShutdownMode = ShutdownMode.OnExplicitShutdown };
                 var h = new Hub(true) { Left = 0, Top = 0, WindowStartupLocation = WindowStartupLocation.Manual };
                 h.Show();
@@ -72,6 +72,13 @@ namespace AutoCraft
 
     public partial class Hub
     {
+        // Is the page with the tablet estimates still there and readable? Says only how many it found.
+        internal static string OddsCheck()
+        {
+            try { return TabletOdds.Download(TabletMods.Load(File.ReadAllText(Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "tablet-mods.json")))).Weights.Count + " tablet estimates found"; }
+            catch (Exception e) { return "tablet estimates not available: " + e.Message; }
+        }
+
         // Walks through the pages the way a player would.
         internal void Demo(Action<string, Window> shot)
         {
@@ -135,6 +142,34 @@ namespace AutoCraft
             tab.Goal("Breach").Mode = TabletGoal.Alchemy; take("21-goals-alchemy"); tab.Goal("Breach").Mode = TabletGoal.Check;
             goalType = "Ritual"; picking = "good"; take("21-goals-pick"); picking = null;
             view = "sort"; take("22-tablets-empty");
+            // made-up rolls and estimates, only for the picture
+            view = "odds"; oddsState = "failed"; take("22-odds-none");
+            var dice = new Random(5);
+            foreach (string t in new[] { "Ritual", "Breach" })
+                for (int i = 0; i < (t == "Ritual" ? 180 : 40); i++)
+                {
+                    List<TabletMod> side = tabMods.For(t).Where(m => m.IsPrefix == (i % 2 == 0)).ToList();
+                    tabRolls.Add(new TabletRoll { Type = t, Orb = TabletOrbs.Transmute, Got = new List<RollGot> { new RollGot { Mod = side[Math.Min(dice.Next(side.Count), dice.Next(side.Count))].Text, Prefix = i % 2 == 0 } } });
+                }
+            tabOdds = new TabletOdds { Patch = "sample", Read = "2026-12-01" };
+            foreach (TabletMod m in tabMods.All) tabOdds.Weights[m.Text] = 100 * dice.Next(1, 10);
+            take("22-odds-rolls"); goalType = "Breach"; take("22-odds-rough"); rollWay = TabletRolls.Later; take("22-odds-later");
+            log.Clear(); for (int i = 1; i <= 3000; i++) log.AppendLine("[10:00:00] " + i + ": +25(20-29) to maximum Life; +12(10-15)% to Fire Resistance; +31(28-33) to Strength; Adds 2 to 5 Fire Damage; +8 to Spirit");
+            view = "craft"; details = true; last = new RunResult { Tablets = true, Finished = true, Count = 200, Time = "21 min" };
+            var clock = System.Diagnostics.Stopwatch.StartNew(); take("22-odds-details"); Console.WriteLine("details of 3000 lines: " + clock.ElapsedMilliseconds + " ms");
+            if (clock.ElapsedMilliseconds > 4000) throw new Exception("the details of a long run are slow: " + clock.ElapsedMilliseconds + " ms");
+            details = false; last = null; log.Clear();
+            rollWay = TabletRolls.First; goalType = "Ritual"; tabOdds = null; tabRolls = new TabletRolls(); view = "sort";
+            // the starter setup, from the good modifiers to the filled lists
+            string before = ser.Serialize(tab);
+            view = "goals"; StartOf("Ritual"); picking = "start"; take("21-start-first");
+            TabletStart start = StartOf("Ritual");
+            start.Mods.Add(new StartMod { Mod = "Favours Deferred at Ritual Altars in Map reappear (25-40)% sooner" });
+            for (int i = 0; i < 3; i++) { start.Mods[i].Price = new[] { 40, 25, 8 }[i]; start.Mods[i].PriceDate = DateTime.Now.ToString("yyyy-MM-dd"); start.Mods[i].League = app.League; }
+            take("21-start-priced");
+            SubmitStart(start); take("22-start-result");
+            if (tab.Filters.Count != 6 || tab.Goal("Ritual").Good.Count != 3) throw new Exception("the starter setup made " + tab.Filters.Count + " filters");
+            toast.Child = null; tab = ser.Deserialize<TabletConfig>(before); picked = 0; view = "sort"; picking = null;
             tab.Filters.Add(new TabletFilter { Type = "Ritual", Target = "Ritual top", Price = 35, Coin = TabletConfig.Chaos, PriceDate = DateTime.Now.ToString("yyyy-MM-dd"), League = app.League, Need = 2, Wanted = { new WantedMod { Mod = omens, Min = 65 }, new WantedMod { Mod = again, Min = 2 } } });
             tab.Filters.Add(new TabletFilter { Type = "Ritual", Target = "Ritual rest" });
             tab.Filters.Add(new TabletFilter { Type = "Breach", Target = "Breach", Price = 2, Coin = TabletConfig.Divine, Wanted = { new WantedMod { Mod = rare } } });

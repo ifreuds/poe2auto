@@ -172,7 +172,7 @@ namespace AutoCraft
         DispatcherTimer stripTimer;
         Step now = new Step();
         RunResult last;
-        readonly StringBuilder log = new StringBuilder();
+        readonly LogTail log = new LogTail();
 
         // ---------- files ----------
 
@@ -218,6 +218,8 @@ namespace AutoCraft
             TabletConfig c = Read<TabletConfig>("tablet.json", ref problem);
             if (c != null) { tab = c; old.Add(c); }
             tab.Upgrade(tabMods);
+            LoadRolls(ref problem);
+            tabOdds = Read<TabletOdds>(OddsFile, ref problem);
             app = Read<AppSettings>("settings.json", ref problem);
             if (app != null)
             {
@@ -245,7 +247,7 @@ namespace AutoCraft
             CommitName();
             ApplyShared();
             if (demo) return;
-            try { Write("settings.json", app); Write("waystone.json", way); Write("tablet.json", tab); Write("jewel.json", jewel); Write("jewel-log.json", rolled); Write("craft-log.json", crafts); if (prices.Time.Length > 0) Write("prices.json", prices); }
+            try { Write("settings.json", app); Write("waystone.json", way); Write("tablet.json", tab); SaveRolls(); Write("jewel.json", jewel); Write("jewel-log.json", rolled); Write("craft-log.json", crafts); if (prices.Time.Length > 0) Write("prices.json", prices); }
             catch (Exception ex) { Toast("Could not save your settings: " + ex.Message, null, null); }
         }
 
@@ -344,7 +346,7 @@ namespace AutoCraft
         {
             string line = "[" + DateTime.Now.ToString("HH:mm:ss") + "] " + s;
             try { File.AppendAllText(FilePath(logFile), DateTime.Now.ToString("yyyy-MM-dd ") + line + Environment.NewLine, Encoding.UTF8); } catch { }
-            lock (log) log.AppendLine(line);
+            log.AppendLine(line);
         }
 
         string logFile = "waystone.log";
@@ -360,8 +362,9 @@ namespace AutoCraft
             if (missing.Count > 0) { view = "craft"; last = null; Render(); Flash(Problem(missing[0]).Item1, "", Ui.Amber); return; }
             // the worker gets its own copy, so edits during a run cannot affect it
             WaystoneConfig run = tablets ? ser.Deserialize<TabletConfig>(ser.Serialize(tab)) : ser.Deserialize<WaystoneConfig>(ser.Serialize(way));
+            TrimLogs();
             logFile = tablets ? "tablet.log" : "waystone.log";
-            lock (log) log.Clear();
+            log.Clear();
             Log("=== START: " + (craft && sort ? "craft and sort" : craft ? "craft only" : "sort only") + " (AutoCraft " + Version + ") ===");
             last = null;
             var r = new RunResult { Tablets = tablets };
@@ -372,6 +375,7 @@ namespace AutoCraft
                 {
                     var x = new TabletRunner((TabletConfig)run, tabMods, game, Log);
                     x.OnProgress = s => Progress(s, true);
+                    x.OnRoll = KeepRoll;
                     x.OnSortUntil = slot => OnUi(delegate { keepTab.SortUntil = slot; Save(); });
                     try { x.Run(craft, sort); }
                     finally { r.Count = craft ? x.Crafted : x.Sorted; r.Left = x.Left; r.Sorted = x.SortedTo; r.Used = x.UsedBy; Log("Total: " + x.Totals()); }

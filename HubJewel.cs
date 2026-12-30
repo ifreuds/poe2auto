@@ -590,7 +590,8 @@ namespace AutoCraft
             TabRef tabAt = ser.Deserialize<TabRef>(ser.Serialize(app.Currency));
             System.Drawing.Point orbAt = app.Slot(run.Orb, screen).P, itemAt = app.Slot(Layout.Item.Name, screen).P;
             logFile = "jewel.log";
-            lock (log) log.Clear();
+            TrimLogs();
+            log.Clear();
             Log("=== START: " + jewelMods.Name(run.Kind) + ", " + run.Orb + ", limit " + run.Limit + " (AutoCraft " + Version + ") ===");
             foreach (JewelWanted w in run.Now()) { JewelMod m = jewelMods.Get(run.Kind, w.Mod); if (m != null) Log("Stops on " + m.Affix + " " + w.Title(m)); }
             result = null; resultText = ""; rolls = 0; jewelPick = null; jewelView = "roll"; runOdds = null;
@@ -655,8 +656,7 @@ namespace AutoCraft
             p.Children.Add(Ui.Ghost(details ? "Hide details" : "Show details", () => { details = !details; Render(); }).At(0, 14));
             if (details)
             {
-                string text;
-                lock (log) text = log.ToString();
+                string text = log.Text(logFile);
                 p.Children.Add(Ui.Box(new TextBox { Text = text, IsReadOnly = true, Background = Ui.None, Foreground = Ui.Dim, BorderThickness = new Thickness(0), FontSize = 14, TextWrapping = TextWrapping.Wrap }, 20).At(0, 12));
             }
             return Ui.Scroll(p.At(24, 24, 24, 40));

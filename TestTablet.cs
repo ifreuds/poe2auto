@@ -272,6 +272,48 @@ namespace AutoCraft
             return g.HeldOrb == null && !g.Shift ? "" : "currency still held";
         }
 
+        // What the runner writes down, against the log of the same run and against what the tablets really have.
+        static void RollTests()
+        {
+            var c = Config(Filters()); FakeTabletGame g = Game(c, 120, 9);
+            var kept = new List<TabletRoll>(); var log = new List<string> { "2026-12-30 [10:00:00] === START: craft only ===" };
+            var r = new TabletRunner(c, mods, g, s => log.Add("2026-12-30 [10:00:01] " + s)); r.OnRoll = kept.Add;
+            string e = Try(r, true, false);
+            Check(e == "" && kept.Count == r.Used && kept.Count > 100, "rolls: one record per orb, " + kept.Count + " " + e);
+            Check(kept.All(x => x.Orb == Orbs.Wisdom || x.Got.Count == (x.Orb == Orbs.Alchemy ? 4 : 1) || x.Orb == TabletOrbs.Transmute && x.Got.Count == 2), "rolls: each orb added what it should");
+            Check(kept.Where(x => x.Orb == Orbs.Alchemy).All(x => x.Had.Count == 0 && x.Got.Count(y => y.Prefix) == 2), "rolls: alchemy starts over");
+            Func<TabletRoll, string> say = x => x.Type + x.Orb + string.Join("|", x.Had.ToArray()) + "+" + string.Join("|", x.Got.Select(y => y.Mod + y.Prefix).ToArray());
+            List<TabletRoll> old = TabletRolls.FromLog(log, mods);
+            Check(old.Count > kept.Count * 0.9 && old.All(x => kept.Any(k => say(k) == say(x))), "rolls: read from an old log, " + old.Count + " of " + kept.Count);
+            var sum = new TabletRolls(); foreach (TabletRoll x in kept) for (int i = 0; i < 50; i++) sum.Add(x);
+            string saved = new System.Web.Script.Serialization.JavaScriptSerializer().Serialize(sum);
+            sum = new System.Web.Script.Serialization.JavaScriptSerializer().Deserialize<TabletRolls>(saved);
+            Check(TabletMods.Types.Sum(t => sum.Count(t)) == 50 * kept.Count(x => x.Orb != Orbs.Wisdom)
+                && TabletMods.Types.Sum(t => sum.Got(t, TabletRolls.Alchemy, true).Values.Sum()) == 100 * kept.Count(x => x.Orb == Orbs.Alchemy), "rolls: counted, saved and read");
+            Check(saved.Length < 150000, "rolls: " + 50 * kept.Count + " orbs take " + saved.Length / 1024 + " KB");
+
+            // the size limit of the logs
+            string file = Path.GetTempFileName();
+            File.WriteAllLines(file, Enumerable.Range(1, 5000).Select(i => "line " + i).ToArray());
+            Check(!LogFile.Trim(file, 1000000) && LogFile.Trim(file, 20000), "log: cut only over the limit");
+            string[] rest = File.ReadAllLines(file); File.Delete(file);
+            Check(rest.Last() == "line 5000" && rest.Length > 900 && rest[0] == "line " + (5001 - rest.Length), "log: the newest whole lines stay, " + rest.Length);
+            var tail = new LogTail(); for (int i = 1; i <= 3000; i++) tail.AppendLine("roll " + i);
+            Check(tail.Text("jewel.log").Split('\n').Length == LogTail.Most + 1 && tail.Text("jewel.log").EndsWith("roll 3000"), "log: the page shows the last lines only");
+
+            double[] l = TabletRolls.Likely(10, 100);
+            Check(Math.Abs(l[0] - 0.055) < 0.001 && Math.Abs(l[1] - 0.174) < 0.001, "rolls: likely range");
+
+            // the shape of the POE2_HTC file with made-up weights
+            Func<TabletMod, int, string> one = (m, w) => "{\"id\":\"Tablets/x\",\"type\":\"" + m.Affix + "\",\"text\":\"" + System.Text.RegularExpressions.Regex.Replace(m.Text, "\\(\\d+-\\d+\\)", "#") + "\",\"tiers\":[{\"weight\":" + w + "}]}";
+            string other = "{\"id\":\"Rings/x\",\"type\":\"prefix\",\"text\":\"y\",\"tiers\":[{\"weight\":5}]}";
+            TabletOdds all = TabletOdds.From("{\"mods\":[" + other + "," + string.Join(",", mods.All.Select(m => one(m, 10)).ToArray()) + "]}", "1", mods);
+            Check(all.Weights.Count == mods.All.Count && all.Total(mods, "Ritual", true) == 10 * mods.For("Ritual").Count(m => m.IsPrefix), "estimates: every modifier is found by its words");
+            TabletOdds some = TabletOdds.From("{\"mods\":[" + one(mods.All[0], 10) + "]}", "1", mods);
+            Check(some.Total(mods, "Ritual", true) == 0, "estimates: no chance when a weight is missing");
+            Check(TabletOdds.Rough("Breach", false) && !TabletOdds.Rough("Breach", true) && !TabletOdds.Rough("Ritual", false), "estimates: rough ones are marked");
+        }
+
         public static int Main()
         {
             mods = TabletMods.Load(File.ReadAllText(Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "tablet-mods.json")));
@@ -355,6 +397,28 @@ namespace AutoCraft
             var ser = new System.Web.Script.Serialization.JavaScriptSerializer();
             TabletConfig back = ser.Deserialize<TabletConfig>(ser.Serialize(c)); back.Upgrade(mods);
             Check(ser.Serialize(back) == ser.Serialize(c), "saving and loading changes nothing");
+
+            // the starter setup
+            c = Config(Filters()); c.PriceIn = TabletConfig.Chaos;
+            const string Omens = "Ritual Favours in Map have (35-70)% increased chance to be Omens", Again = "Ritual Altars in Map allow rerolling Favours (1-3) additional times", Sooner = "Favours Deferred at Ritual Altars in Map reappear (25-40)% sooner";
+            Func<string, int, double, string, StartMod> sm = (mod, min, price, date) => new StartMod { Mod = mod, Min = min, Price = price, PriceDate = date, League = "L" };
+            var start = new TabletStart { Type = "Ritual", Mods = { sm(Sooner, 0, 0, ""), sm(Omens, 60, 40, "2026-12-30"), sm(Again, 2, 25, "2026-12-28") } };
+            c.Goal("Ritual").Good.Add(W(Brimming, 0, false));
+            c.Submit(start, mods);
+            Func<string, TabletFilter> by = key => c.Filters.FirstOrDefault(f => f.StartKey == key);
+            string both = TabletFilter.KeyOf(new[] { Omens, Again });
+            Check(c.Filters.Count == 3 + 4 && by(both).Price == 65 && by(both).PriceFrom == TabletFilter.Sum && by(both).Need == 2 && by(both).PriceDate == "2026-12-28" && by(Omens).Price == 40 && by(Sooner).Price == 0, "starter: one filter for each suffix and one for the priced pair");
+            Check(c.Goal("Ritual").Good.Count == 4 && c.Goal("Ritual").Good.First(w => w.Mod == Omens).Min == 60 && c.Goal("Ritual").Good.Any(w => w.Mod == Brimming) && c.Goal("Abyss").Good.Count == 2, "starter: the suffixes are good modifiers, the prefix and the other types stay");
+            Check(c.Filters.All(f => f.Possible(mods)) && by(both).Target != by(Omens).Target && by(Omens).Target == by(Again).Target, "starter: every filter is possible, 2 tabs");
+            Func<string[], TabletFilter> goes = texts => { var x = new FakeTabletGame.Item { Type = "Ritual", Rarity = "Rare" }; foreach (string t in texts) { x.Mods.Add(mods.Get(t)); x.Rolls.Add(mods.Get(t).Highest); } return c.Best(Parsed(x), mods); };
+            Check(goes(new[] { Exp, Gold, Omens, Again }) == by(both) && goes(new[] { Exp, Gold, Omens, Shrine }) == by(Omens) && goes(new[] { Exp, Gold, Sooner, Again }) == by(Again), "starter: tablets go to the pair or to the best single one");
+            by(both).Price = 200; by(both).PriceFrom = ""; by(Again).Wanted.Add(W(Brimming, 0, false)); TabletFilter own = by(Again);
+            start.Mods[1].Price = 50; start.Mods.RemoveAt(0); c.Submit(start, mods);
+            Check(c.Filters.Count == 3 + 4 && by(both).Price == 200 && by(Omens).Price == 50 && by(Sooner) == null && c.Filters.Contains(own) && own.Wanted.Count == 2 && c.Filters.Any(f => f.Key == Again && f.StartKey == Again), "starter again: typed prices and changed filters stay, the rest follows");
+            start.Mods.RemoveAt(0); c.Submit(start, mods);
+            Check(c.Filters.Any(f => f.StartKey == both) && !c.Filters.Any(f => f.Key == Omens), "starter: a removed suffix goes, a pair with a typed price stays");
+            start.Mods.Clear(); foreach (TabletMod m in mods.For("Ritual").Where(m => !m.IsPrefix)) start.Mods.Add(sm(m.Text, 0, 1 + start.Mods.Count, "2026-12-30"));
+            Check(start.Pairs(mods).Count <= 10 && start.Pairs(mods)[0].Sum(m => m.Price) == start.Mods.Count * 2 - 1, "starter: pairs of the 5 most valuable ones only");
 
             // the link to the trade site
             Check(mods.All.All(m => m.Trade != null && m.Trade.Count > 0), "every modifier has its number on the trade site");
@@ -451,6 +515,8 @@ namespace AutoCraft
                 if (end != "" && !end.StartsWith("No tablet") || bad != "") Check(false, "restart after click " + stop + ": " + end + " " + bad);
             }
             Check(fails == 0, "a run stopped at any point can be started again");
+
+            RollTests();
 
             // small batches: the limit counts tablets with work left, so a second run takes the next ones
             c = Config(Filters()); c.StoneLimit = 5;

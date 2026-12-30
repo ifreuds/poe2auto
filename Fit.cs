@@ -37,7 +37,7 @@ namespace AutoCraft
                 return l;
             }
 
-            public bool Hidden { get { return Text.IndexOf("nrevealed", StringComparison.OrdinalIgnoreCase) >= 0 || Kind.Contains("unrevealed"); } }
+            public bool Hidden { get { return Text.IndexOf("nrevealed", StringComparison.OrdinalIgnoreCase) >= 0 || Kind.Contains("unrevealed") || Regex.IsMatch(Text, "^Desecrated (Prefix|Suffix)$"); } }
             public bool Marked { get { return Regex.IsMatch(Text, "(Forge|Blood)mark", RegexOptions.IgnoreCase); } }
         }
 
@@ -272,8 +272,8 @@ namespace AutoCraft
             }
             if (came != null && came.Marked)
             {
-                bool blood = came.Text.IndexOf("blood", StringComparison.OrdinalIgnoreCase) >= 0;
-                foreach (Material m in materials.All.Where(x => x.Group == "Forgemarks" && x.Does.Contains(blood ? "Bloodmark" : "Forgemark") && Here(x))) Add("marks a modifier", false, One(m.Name));
+                string mark = Regex.Match(came.Text, "((Greater|Perfect|Upgrading) )?(Forge|Blood)mark", RegexOptions.IgnoreCase).Value; // "a Forgemark", "a Greater Forgemark"
+                foreach (Material m in materials.All.Where(x => x.Group == "Forgemarks" && Regex.IsMatch(x.Does, "\\ban? " + mark + "\\b", RegexOptions.IgnoreCase) && Here(x))) Add("marks a modifier", false, One(m.Name));
                 return;
             }
             bool made = Came.Any(l => l.Kind.Contains("crafted"));
