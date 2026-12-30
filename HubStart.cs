@@ -214,8 +214,8 @@ namespace AutoCraft
             want("Two-hand sword", "#% increased Attack Speed", 2); want("Two-hand sword", "Adds # to # Physical Damage", 1); want("Two-hand sword", "#% increased Physical Damage", 2);
             take("60-sword-roll");
             tiersOpen.Add("suffix: #% increased Attack Speed"); take("60-sword-tiers"); tiersOpen.Clear();
-            jewelPick = "mods"; take("61-sword-picker"); jewelPick = null;
-            jewelView = "mods"; modsOpen.Add("prefix: #% increased Physical Damage"); take("62-library");
+            jewelPick = "mods"; modsOpen.Add("prefix: #% increased Physical Damage"); take("61-sword-picker"); modsOpen.Clear(); jewelPick = null;
+            jewelView = "mods"; modsOpen.Add("prefix: #% increased Physical Damage"); take("62-library"); JewelItem was = seen; seen = null; take("62-library-weights"); seen = was;
             for (int i = 0; i < library.Sections.Count; i++) if (library.For(jewel.Kind).Any(e => e.Section == i)) { modSection = i; take("63-library-" + i); }
             modSection = -1; find = "attack speed"; take("64-library-search"); find = "";
             UseKind("Wand Fire"); jewel.Now().Add(new JewelWanted { Mod = jewelMods.For("Wand Fire").First(m => library.Weight("Wand Fire", m, 1) == 0).Id() }); modSection = 0; take("65-library-wand"); modSection = -1;

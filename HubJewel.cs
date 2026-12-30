@@ -289,42 +289,42 @@ namespace AutoCraft
             if (it == null) return null;
             GearBase b = jewelMods.Base(it.Base) ?? BaseNow(it.Kind);
             Brush rarity = it.Rarity == "Rare" ? Gold : it.Rarity == "Magic" ? Blue : it.Rarity == "Unique" ? Ui.Amber : Ui.Ink;
-            var head = Ui.Col(Ui.Text(it.Name.Length > 0 ? it.Name : it.Base, 22, rarity, true), it.Name.Length > 0 ? Ui.Text(it.Base, 16, rarity) : null,
+            var head = Ui.Col(Ui.Text(it.Name.Length > 0 ? it.Name : it.Base, 26, rarity, true), it.Name.Length > 0 ? Ui.Text(it.Base, 18, rarity) : null,
                 Ui.Hint(jewelMods.Name(it.Kind) + ", item level " + it.Level + (it.Requires.Length > 0 ? ". Requires " + it.Requires : "")).At(0, 4, 0, 4));
             foreach (string s in it.Stats)
             {
                 int at = s.IndexOf(": ");
-                var line = new TextBlock { FontSize = 14, Foreground = Ui.Dim, TextWrapping = TextWrapping.Wrap };
+                var line = new TextBlock { FontSize = 16, Foreground = Ui.Dim, TextWrapping = TextWrapping.Wrap };
                 line.Inlines.Add(new Run(s.Substring(0, at + 2)));
                 line.Inlines.Add(new Run(s.Substring(at + 2)) { Foreground = Ui.Ink, FontWeight = FontWeights.SemiBold });
                 head.Children.Add(line.At(0, 1));
             }
-            foreach (string s in it.Fixed) head.Children.Add(Ui.Text(s, 14, Blue).At(0, 3));
+            foreach (string s in it.Fixed) head.Children.Add(Ui.Text(s, 16, Blue).At(0, 3));
             string state = it.Corrupted ? "Corrupted" : it.Mirrored ? "Mirrored" : it.Unidentified ? "Unidentified" : "";
             if (state.Length > 0) head.Children.Add(Ui.Text(state, 14, Ui.Ember, true).At(0, 4));
             Func<bool, UIElement> side = prefix =>
             {
                 List<JewelRoll> l = it.Mods.Where(x => x.IsPrefix == prefix).ToList();
                 int room = it.Rarity == "Rare" ? GearOdds.Room(b, prefix) : 0;
-                var p = Ui.Col(Ui.Hint((prefix ? "Prefix" : "Suffix") + (room > 0 ? ", " + l.Count + " of " + room : "")).At(0, 0, 0, 4));
+                var p = Ui.Col(Ui.Text((prefix ? "Prefix" : "Suffix") + (room > 0 ? ", " + l.Count + " of " + room : ""), 14, SideColor(prefix), true).At(0, 0, 0, 4));
                 foreach (JewelRoll r in l) p.Children.Add(SheetRow(r));
                 if (l.Count == 0) p.Children.Add(Ui.Text("None", 16, Ui.Quiet).At(0, 4));
                 return p;
             };
             var line2 = new Border { Height = 1, Background = Ui.Track }.At(0, 14, 0, 14);
-            return Ui.Box(Ui.Col(Ui.Columns(new double[] { 116, 0 }, Icons.Art(b.Art, 100, true).At(-8), head), line2, Ui.Columns(new double[] { 0, 24, 0 }, side(true), null, side(false))), 20, Ui.Raised, 14).At(0, 0, 0, 24);
+            return Ui.Box(Ui.Col(Ui.Columns(new double[] { 166, 0 }, Icons.Art(b.Art, 150, true).At(-10), head), line2, Ui.Columns(new double[] { 0, 24, 0 }, side(true), null, side(false))), 20, Ui.Raised, 14).At(0, 0, 0, 24);
         }
 
         static FrameworkElement SheetRow(JewelRoll r)
         {
             var tier = Ui.Text(r.Tier > 0 ? "T" + r.Tier : "T?", 14, r.Tier == 1 ? Ui.Amber : Ui.Ink, true).Center();
-            var badge = new Border { Background = Ui.Picked, CornerRadius = new CornerRadius(6), Width = 36, Height = 24, Child = tier, HorizontalAlignment = HorizontalAlignment.Left, VerticalAlignment = VerticalAlignment.Top };
+            var badge = new Border { Background = Ui.Picked, CornerRadius = new CornerRadius(6), Width = 36, Height = 24, Child = tier, HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Top };
             string kind = r.Kind.Length > 0 ? char.ToUpperInvariant(r.Kind[0]) + r.Kind.Substring(1) : "";
             var words = new StackPanel();
             foreach (string s in r.Text.Split(new[] { " / " }, StringSplitOptions.None)) words.Children.Add(Ui.Text(s, 16, Blue));
             if (kind.Length > 0) words.Children.Add(Ui.Text(kind, 14, r.Kind.Contains("fractured") ? Ui.Amber : r.Kind.Contains("desecrated") ? Green : Ice, true));
             if (r.Range.Length > 0) words.Children.Add(Ui.Hint("Can be " + r.Range));
-            return Ui.Columns(new double[] { 46, 0 }, badge, words).At(0, 5, 0, 7);
+            return Ui.Columns(new double[] { 44, 0, 44 }, ModLook.Tag(r.Text, 34).Top(), words, badge).At(0, 6, 0, 8);
         }
 
         // The base that was picked or rolled last, or else the best normal one.
@@ -419,7 +419,7 @@ namespace AutoCraft
             oddsSee.Clear();
             Func<string, FrameworkElement> side = affix =>
             {
-                var p = Ui.Col(Ui.Text(affix == "prefix" ? "Prefix" : "Suffix", 18, null, true).At(2, 0, 0, 10));
+                var p = Ui.Col(Ui.Text(affix == "prefix" ? "Prefix" : "Suffix", 18, SideColor(affix == "prefix"), true).At(2, 0, 0, 10));
                 foreach (JewelWanted w in jewel.Now().ToList())
                 {
                     JewelMod m = jewelMods.Get(jewel.Kind, w.Mod);
@@ -443,6 +443,7 @@ namespace AutoCraft
             int n = m.Tiers.Count;
             string why = WhyNot(m);
             List<int> can = GearOdds.TiersAt(m, jewel.Level(), jewel.Orb);
+            GearOdds pool = GearOdds.Pool(jewelMods, library, jewel.Kind, jewel.Level(), jewel.Orb, new List<JewelWanted>());
             int best = can.Count > 0 ? can[0] : 1; // better ones need a higher item level
             var tier = Ui.Text("", 14, null, true);
             var table = new StackPanel();
@@ -462,7 +463,10 @@ namespace AutoCraft
                     JewelTier x = m.Tiers[i];
                     bool comes = can.Contains(at);
                     Brush color = comes && at <= low ? Ui.Ink : Ui.Quiet;
-                    Button row = Ui.ListRow(Ui.Columns(new double[] { 36, 0, 62 }, Ui.Text("T" + at, 14, color, true), Ui.Text(x.Text, 14, color), Ui.Text("level " + x.Level, 14, comes ? color : Ui.Amber)), at == low, () => { w.MaxTier = at == n ? 0 : at; Changed(); }, 32);
+                    double part = library.Weight(jewel.Kind, m, at);
+                    var weight = Ui.Text(part == 0 ? "no weight" : (part < 0 ? "~" : "") + Weigh(part), 14, color, part != 0).Top();
+                    weight.HorizontalAlignment = HorizontalAlignment.Right;
+                    Button row = Ui.ListRow(Ui.Columns(new double[] { 36, 0, 70 }, Ui.Text("T" + at, 14, color, true).Top(), Ui.Col(Ui.Text(x.Text, 14, color), Ui.Text("Item level " + x.Level + (comes && part != 0 ? ". " + Shares(pool, m, Math.Abs(part)) : ""), 13, comes ? Ui.Dim : Ui.Amber)), weight).At(0, 4, 4, 4), at == low, () => { w.MaxTier = at == n ? 0 : at; Changed(); }, 32);
                     row.Padding = new Thickness(8, 0, 4, 0);
                     row.ToolTip = "\"" + x.Name + "\", item level " + x.Level + ". " + (comes ? "Click to stop on T" + at + (at > 1 ? " or better." : ".") : jewel.Level() > 0 && x.Level > jewel.Level() ? "Your item has level " + jewel.Level() + ", so it can't roll this tier." : "A " + jewel.Orb + " does not roll this tier.");
                     table.Children.Add(row);
@@ -481,7 +485,7 @@ namespace AutoCraft
             UIElement slide = n < 2 || n - best < 1 ? null : new Bar("Tier", 0, n - best, 1, n - Math.Max(best, w.Lowest(m)), v => { w.MaxTier = v == 0 ? 0 : n - v; see(); SeeOdds(); }).At(0, 2, 8);
             bool open = tiersOpen.Contains(m.Id());
             Button tiers = Ui.Ghost(open ? "Hide tiers" : "Show all " + n + " tiers", () => { if (!tiersOpen.Remove(m.Id())) tiersOpen.Add(m.Id()); Render(); });
-            var card = Ui.Box(Ui.Col(Ui.Split(Ui.Text(m.Text), Ui.Icon(Ui.Cross, "Remove", () => { jewel.Now().Remove(w); Changed(); })), tier, slide, range.At(0, 0, 8, 4), chance.At(0, 0, 8, 2), n < 2 ? null : tiers.At(-12), table.At(-8, 0, 0, 8)), 0, Ui.Raised, 14);
+            var card = Ui.Box(Ui.Col(Ui.Split(Ui.Columns(new double[] { 42, 0 }, ModLook.Tag(m.Text, 32), Ui.Text(m.Text)), Ui.Icon(Ui.Cross, "Remove", () => { jewel.Now().Remove(w); Changed(); })), tier, slide, range.At(0, 0, 8, 4), chance.At(0, 0, 8, 2), n < 2 ? null : tiers.At(-12), table.At(-8, 0, 0, 8)), 0, Ui.Raised, 14);
             card.Padding = new Thickness(16, 4, 6, 12);
             if (why.Length > 0) { tier.Opacity = 0.5; range.Opacity = 0.5; }
             return card.At(0, 0, 0, 10);
@@ -495,14 +499,13 @@ namespace AutoCraft
             {
                 List<int> can = GearOdds.TiersAt(m, jewel.Level(), jewel.Orb);
                 JewelTier top = m.Tiers[can.Count > 0 ? can[0] - 1 : 0];
-                string s = (can.Count > 0 && can[0] > 1 ? "best now T" + can[0] + " " : "best ") + top.Text + " from item level " + top.Level + ", " + (m.Tiers.Count == 1 ? "1 tier" : m.Tiers.Count + " tiers"), share = ShareText(pool, m);
-                return char.ToUpperInvariant(s[0]) + s.Substring(1) + (share.Length > 0 ? ", " + share + " of all " + m.Affix + "es" : "");
+                string s = (can.Count > 0 && can[0] > 1 ? "best now T" + can[0] + " " : "best ") + top.Text + " from item level " + top.Level + ", " + (m.Tiers.Count == 1 ? "1 tier" : m.Tiers.Count + " tiers"), weight = WeightText(pool, m);
+                return char.ToUpperInvariant(s[0]) + s.Substring(1) + (weight.Length > 0 ? "\n" + weight : "");
             };
             List<ModChoice> all = jewelMods.For(jewel.Kind).Select(m => new ModChoice
             {
-                Off = WhyNot(m), Mark = OnNow(m),
-                Id = m.Id(), Text = m.Text, Prefix = m.Affix == "prefix", Small = small(m),
-                Tip = string.Join("\n", m.Tiers.Select((t, i) => "T" + (i + 1) + "  " + t.Text + ", item level " + t.Level).ToArray())
+                Off = WhyNot(m), Mark = OnNow(m), Look = () => ModLook.Tag(m.Text, 34), Right = () => ShareView(pool, m), More = () => TierLines(m, pool, WhyNot(m).Length > 0),
+                Id = m.Id(), Text = m.Text, Prefix = m.Affix == "prefix", Small = small(m)
             }).ToList();
             return PickPage(ModPicker(Ui.Text(jewelMods.Name(jewel.Kind) + " modifiers", 24, null, true), all, id => now.Any(w => w.Mod == id), id => "",
                 id => { if (now.RemoveAll(w => w.Mod == id) == 0) now.Add(new JewelWanted { Mod = id }); },
@@ -680,7 +683,7 @@ namespace AutoCraft
             return g;
         }
 
-        static Brush Gain(double v) { return v < -0.005 ? Ui.Amber : Ui.Ink; }
+        static Brush Gain(double v) { return v < -0.005 ? Ui.Amber : v > 0.005 ? Green : Ui.Ink; }
 
         // Everything about one item. Prices can be changed later, for example after it was sold.
         FrameworkElement RecordView(JewelRecord r, bool inLog)

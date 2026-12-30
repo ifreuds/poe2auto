@@ -84,6 +84,12 @@ namespace AutoCraft
         public int Unknown, Tiers;                // tiers that can come on the sides that matter, and how many have no weight
         public bool Estimated;                    // the numbers are mostly from similar item types
 
+        // All weights of one side, or of both together.
+        public double Sum(bool prefix) { return Lines.Where(l => l.Mod.IsPrefix() == prefix).Sum(l => l.All); }
+        public double Sum() { return Lines.Sum(l => l.All); }
+        public bool Rounded(bool prefix) { return Lines.Any(l => l.Mod.IsPrefix() == prefix && (l.Missing || l.Borrowed)); } // the sum is not exact
+        public Line Of(JewelMod m) { return Lines.FirstOrDefault(l => l.Mod == m); }
+
         public bool Known { get { return Chance > 0; } }
         public double Rolls { get { return Chance > 0 ? 1 / Chance : 0; } }
         public bool Rough { get { return Unknown * 10 > Tiers; } }   // more than one in ten has no weight
