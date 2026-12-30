@@ -150,7 +150,7 @@ namespace AutoCraft
                 yours.ToolTip = all == 0 ? "Nothing rolled yet" : c + " of " + all + ". The real chance is most likely between " + Percent(range[0]) + " and " + Percent(range[1]) + ".";
                 TextBlock guess = right(total > 0 ? "~" + Percent(w / total) : "-", 16, Ui.Ink, false);
                 guess.ToolTip = total <= 0 ? "No estimate" : "Estimate of POE2_HTC: weight about " + Weigh(w) + " of " + Weigh(total) + (rough ? ". Rough: worked out from tablets for sale, not from counted tabRolls." : ".");
-                string below = (all > 0 ? "Rolled " + c + (c == 1 ? " time" : " times") : "") + (w > 0 ? (all > 0 ? ", weight" : "Weight") + " about " + Weigh(w) : "");
+                string below = (all > 0 ? c + " rolled" : "") + (w > 0 ? (all > 0 ? ", weight ~" : "Weight ~") + Weigh(w) : "");
                 p.Children.Add(Ui.Columns(cols, Ui.Col(Ui.Text(x.Text, 14), below.Length > 0 ? Ui.Hint(below) : null), null, yours, null, guess).At(0, 7, 0, 7));
             }
             return p.At(0, 0, 12);

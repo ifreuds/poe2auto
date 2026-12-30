@@ -37,7 +37,7 @@ namespace AutoCraft
             {
                 int missing = Icons.Download(n => { });
                 missing += Icons.ArtNow(Hub.DemoArts());
-                File.WriteAllText(Path.Combine(dir, "icons.txt"), missing + " icons missing");
+                File.WriteAllText(Path.Combine(dir, "icons.txt"), missing + " icons missing, " + Hub.OddsCheck());
                 var a = new Application { ShutdownMode = ShutdownMode.OnExplicitShutdown };
                 var h = new Hub(true) { Left = 0, Top = 0, WindowStartupLocation = WindowStartupLocation.Manual };
                 h.Show();
@@ -72,6 +72,13 @@ namespace AutoCraft
 
     public partial class Hub
     {
+        // Is the page with the tablet estimates still there and readable? Says only how many it found.
+        internal static string OddsCheck()
+        {
+            try { return TabletOdds.Download(TabletMods.Load(File.ReadAllText(Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "tablet-mods.json")))).Weights.Count + " tablet estimates found"; }
+            catch (Exception e) { return "tablet estimates not available: " + e.Message; }
+        }
+
         // Walks through the pages the way a player would.
         internal void Demo(Action<string, Window> shot)
         {
