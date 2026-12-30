@@ -49,12 +49,12 @@ namespace AutoCraft
 
         FrameworkElement Gear()
         {
-            var tabs = Ui.Seg(jewelView, v => { jewelView = v; jewelPick = null; find = ""; result = null; resultText = ""; Go("jewel"); }, "roll", "Roll", "log", "Log").Center();
+            var tabs = Ui.Seg(jewelView, v => { jewelView = v; jewelPick = null; find = ""; result = null; resultText = ""; Go("jewel"); }, "roll", "Roll", "log", "Rolling log", "craft", "Crafting log").Center();
             tabs.IsEnabled = !running;
             Button rate = Ui.Ghost(RateText(), () => { jewelView = "roll"; result = null; resultText = ""; jewelPick = jewelPick == "rate" ? null : "rate"; find = ""; FetchRates(false); Go("jewel"); });
             rate.HorizontalAlignment = HorizontalAlignment.Right;
             rate.IsEnabled = !running;
-            return Page(TopBar("Gear rolling", tabs, rate), running ? Rolling() : jewelView == "log" ? LogPage() : result != null || resultText.Length > 0 ? JewelResult() : jewelPick == "mods" ? JewelPicker() : jewelPick == "gear" ? GearPage() : RollPage());
+            return Page(TopBar("Gear rolling", tabs, rate), running ? Rolling() : jewelView == "log" ? LogPage() : jewelView == "craft" ? CraftPage() : result != null || resultText.Length > 0 ? JewelResult() : jewelPick == "mods" ? JewelPicker() : jewelPick == "gear" ? GearPage() : RollPage());
         }
 
         // ---------- roll ----------
@@ -440,6 +440,8 @@ namespace AutoCraft
                 mods.Children.Add(Ui.Columns(new double[] { 70, 0 }, Ui.Hint(s.StartsWith("P") ? "Prefix" : "Suffix"), Ui.Text(text, 16, good ? Ui.Ember : Ui.Ink, good)).At(0, 3));
             }
             p.Children.Add(Ui.Box(mods, 18, Ui.Raised, 14).At(0, 0, 10, 10));
+            Button go = Ui.Second(crafts.Any(c => c.Of(r)) ? "Open in the crafting log" : "Keep crafting, log the steps", () => CraftFrom(r));
+            p.Children.Add(go.At(0, 4, 0, 14));
             if (!inLog) return p;
             TextBox note = Ui.Input(r.Note, s => r.Note = s);
             note.LostFocus += delegate { Save(); };

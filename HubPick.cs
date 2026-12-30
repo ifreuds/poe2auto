@@ -196,6 +196,7 @@ namespace AutoCraft
             if (!app.Leagues.Contains("Standard")) app.Leagues.Add("Standard"); // too few trades some hours
             if (app.League.Length == 0) app.League = app.Leagues[0];
             UseRates();
+            TakePrices(true);
             Save();
         }
 

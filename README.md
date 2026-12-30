@@ -152,6 +152,17 @@ The rate comes from the public data of the in-game currency exchange, once per h
 
 Settings are in `jewel.json`, the log in `jewel-log.json`. Both stay on this PC. Types, bases and modifiers are in `gear-data.json`, from the game data of version 1.0.1.2.2. After a game update, make it again with `tools/make-gear-data.py`. Pictures of bases are downloaded when a page shows them and kept in `icons`.
 
+### Crafting log
+
+Gear rolling > Crafting log keeps what happens to an item after rolling. Start a new item, or press "Keep crafting, log the steps" on a rolled one, which brings its base cost and orbs along.
+
+- Click the materials you use, then "Log this step". Omens that fit the orb are offered, and the last combinations can be logged again with one click.
+- F7 copies the item under the mouse in the game, once per press. With picked materials it logs the step too. The step then shows which modifiers came and went. This is optional.
+- Prices come from the in-game currency exchange when a step is logged, and can be typed over. "Other cost" is for everything else.
+- "Spent so far" is the item, the rolling and all steps together. Set the price and the status (for sale, sold, kept, failed) to see the profit.
+
+The log is in `craft-log.json`, the last known prices in `prices.json`, both only on this PC. The list of materials, `materials.json`, comes from the game data; make it again with `tools/make-materials.py`.
+
 The older window for amulets still opens with `AutoCraft.exe /gear`.
 
 ## Rebuilding from source

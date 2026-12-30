@@ -176,7 +176,8 @@ namespace AutoCraft
         internal static List<string> DemoArts()
         {
             var m = new JewelMods(DemoGear());
-            return m.Kinds.Select(k => m.Bases(k.Id)[0]).Concat(m.Bases("Gloves Str Dex")).Concat(m.Bases("Bow")).Concat(new[] { "Heavy Belt", "Prismatic Ring", "Stellar Amulet", "Solar Amulet" }.Select(n => m.Base(n))).Select(b => b.Art).ToList();
+            var all = new JavaScriptSerializer { MaxJsonLength = int.MaxValue }.Deserialize<List<Material>>(File.ReadAllText(Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "materials.json")));
+            return all.Where(x => x.Group == "Orbs" || x.Group == "Omens" || x.Name.Contains("Collarbone") || x.Name.Contains("the Abyss")).Select(x => x.Art).Concat(m.Kinds.Select(k => m.Bases(k.Id)[0]).Concat(m.Bases("Gloves Str Dex")).Concat(m.Bases("Bow")).Concat(new[] { "Heavy Belt", "Prismatic Ring", "Stellar Amulet", "Solar Amulet" }.Select(n => m.Base(n))).Select(b => b.Art)).ToList();
         }
 
         void DemoJewel(Action<string> take, Action<string> shotAsIs)
@@ -240,7 +241,56 @@ namespace AutoCraft
             logAt = rolled[5]; take("41-jewel-log-item"); logAt = null;
             logKind = "Armour"; logDays = 1; take("42-jewel-log-none"); logKind = ""; logDays = 0;
             jewelView = "roll"; root.Width = 1120; root.Height = 600; take("43-jewel-small"); root.Width = 1180; root.Height = 740;
+            DemoCraft(take);
+            jewelView = "roll";
             if (JewelMissing().Count != 0) throw new Exception("jewellery is not ready to start");
+        }
+
+        // Crafts an amulet from the rolling log the way a player would, with clicks and F7.
+        void DemoCraft(Action<string> take)
+        {
+            var feed = new Market.Rates { League = app.League, Exalted = 360 };
+            foreach (Material m in materials.All) feed.Prices[m.Id] = m.Group == "Orbs" ? 0.004 : 0.03;
+            Action<string, double> price = (n, v) => feed.Prices[materials.Named(n).Id] = v;
+            price("Perfect Exalted Orb", 1.9); price("Orb of Annulment", 0.31); price("Omen of Dextral Exaltation", 0.62); price("Omen of Sinistral Annulment", 9.4); price("Ancient Collarbone", 3.1); price("Divine Orb", 1);
+            feed.Prices.Remove(materials.Named("Mirror of Kalandra").Id);
+            prices.Take(feed, materials, new DateTime(2026, 12, 31, 1, 14, 0));
+            jewelView = "craft"; take("60-craft-list-empty");
+            Action<string> press = name => { UpdateLayout(); Button b = Buttons(this).FirstOrDefault(x => System.Windows.Automation.AutomationProperties.GetName(x) == name || Texts(x).Any(t => t.Text == name)); if (b == null) throw new Exception("no button " + name); b.RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent)); };
+            CraftFrom(rolled[5]);
+            if (crafts.Count != 1 || Math.Abs(craftAt.Spent() - 0.5 - 74 / 16.6) > 1e-9) throw new Exception("the rolled item did not bring its cost");
+            take("61-craft-start");
+            Func<string, string, string, string, string> block = (affix, name, tier, line) => "{ " + affix + " Modifier \"" + name + "\" (Tier: " + tier + ") }\n" + line + "\n";
+            string head = "Item Class: Amulets\nRarity: Rare\nDusk Loop\nSolar Amulet\n--------\nItem Level: 82\n--------\n";
+            string life = block("Prefix", "Rotund", "3", "+124 to maximum Life"), spirit = block("Prefix", "Countess'", "2", "+45 to Spirit"), skill = block("Suffix", "of the Sharpshooter", "1", "+3 to Level of all Projectile Skills"), cold = block("Suffix", "of the Yeti", "4", "+22% to Cold Resistance"), crit = block("Suffix", "of Destruction", "1", "39% increased Critical Damage Bonus");
+            press("Orb of Annulment"); press("Log this step, 0.31 div");
+            Snapped(head + life + spirit + skill, null);
+            if (craftAt.Steps.Count != 1 || craftAt.Steps[0].After == null) throw new Exception("F7 did not add the item to the step");
+            press("Perfect Exalted Orb"); take("62-craft-omens");
+            press("With Omen of Dextral Exaltation"); take("63-craft-tray");
+            Snapped(head + life + spirit + skill + crit, null);
+            if (craftAt.Steps.Count != 2 || tray.Count != 0 || Math.Abs(craftAt.Steps[1].Cost() - 2.52) > 1e-9) throw new Exception("F7 did not log the picked materials");
+            take("64-craft-steps");
+            Snapped(head + life + spirit.Replace("+45", "+50") + skill + crit, null);
+            take("65-craft-open-step");
+            press("Divine Orb"); press("Log this step, 1 div");
+            if (craftAt.Steps.Count != 3 || craftAt.Steps[2].Uses.Count != 1) throw new Exception("the open step did not get its material");
+            int before = craftAt.Steps.Count;
+            press("Log again: Orb of Annulment");
+            if (craftAt.Steps.Count != before + 1) throw new Exception("one click did not log the step again");
+            Snapped(head.Replace("Solar", "Stellar") + life, null);
+            if (craftAt.Steps.Count != before + 1) throw new Exception("another item got into the log");
+            matFind = "essence abyss"; take("66-craft-search"); matFind = "";
+            matGroup = "Omens"; take("67-craft-group-omens"); matGroup = "Orbs";
+            editing = craftAt.Steps[1]; tray = editing.Uses.Select(u => u.Copy()).ToList(); take("68-craft-edit"); editing = null; tray.Clear();
+            press("Other cost"); tray[0].Name = "Bought the base again"; press("Mirror of Kalandra"); take("69-craft-other-cost"); tray.Clear();
+            craftAt.Worth = 20; craftAt.Status = CraftRecord.ForSale; take("70-craft-for-sale");
+            craftAt.Status = CraftRecord.Sold;
+            scrolled["craft-" + craftAt.Start] = 2000; take("71-craft-sold"); scrolled.Clear();
+            crafts.Insert(0, new CraftRecord { Start = "2026-12-30T20:00:00", Name = "Prismatic Ring", Kind = "Ring", Cost = 2.5, Status = CraftRecord.Failed });
+            crafts.Insert(0, new CraftRecord { Start = "2026-12-30T19:00:00", Name = "Heavy Belt", Kind = "Belt", Cost = 0.02 });
+            OpenCraft(craftAt); root.Width = 1120; root.Height = 600; press("Perfect Exalted Orb"); take("72-craft-small"); root.Width = 1180; root.Height = 740;
+            craftAt = null; tray.Clear(); take("73-craft-list");
         }
 
         // Drags the first rule below the third one with the real mouse, then clicks a row.

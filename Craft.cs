@@ -1,0 +1,335 @@
+// The crafting log: what was used on an item after rolling, step by step, what that cost and what the item looked like.
+// Materials and their prices, the steps, reading a copied item, and the totals. The pages are in HubCraft.cs.
+//
+// C# 5 only: build.bat uses the compiler that ships with Windows.
+
+using System;
+using System.Collections.Generic;
+using System.Globalization;
+using System.Linq;
+using System.Text.RegularExpressions;
+
+namespace AutoCraft
+{
+    // ---------------- materials ----------------
+
+    // A line of materials.json, made by tools/make-materials.py from the game data.
+    public class Material
+    {
+        public string Id { get; set; }          // as in the exchange feed, without "Metadata/Items/"
+        public string Name { get; set; }
+        public string Group { get; set; }
+        public string Does { get; set; }
+        public List<string> With { get; set; }  // an omen: how the ids start that it works with
+        public string Art { get; set; }
+
+        public Material() { Id = ""; Name = ""; Group = ""; Does = ""; Art = ""; With = new List<string>(); }
+
+        // "adds only suffix modifiers"
+        public string Effect()
+        {
+            int at = Does.IndexOf(" will ");
+            return at < 0 ? Does : Does.Substring(at + 6);
+        }
+    }
+
+    public class Materials
+    {
+        public const string OtherId = "other";   // a cost that is not a material, with a name and price typed by hand
+        public readonly List<Material> All;
+        readonly Dictionary<string, Material> byId;
+
+        public Materials(List<Material> all) { All = all; byId = all.ToDictionary(m => m.Id); }
+
+        public Material Get(string id) { Material m; return byId.TryGetValue(id ?? "", out m) ? m : null; }
+        public Material Named(string name) { return All.FirstOrDefault(m => m.Name == name); }
+        public List<string> Groups() { return All.Select(m => m.Group).Distinct().ToList(); }
+
+        // Omens that act on something in the list and are not in it yet.
+        public List<Material> OmensFor(IEnumerable<CraftUse> uses)
+        {
+            List<string> ids = uses.Select(u => u.Id).ToList();
+            return All.Where(m => m.With.Count > 0 && !ids.Contains(m.Id) && m.With.Any(w => ids.Any(i => i.StartsWith(w)))).ToList();
+        }
+
+        public List<Material> Search(string text)
+        {
+            string[] words = (text ?? "").Split(new[] { ' ' }, StringSplitOptions.RemoveEmptyEntries);
+            Func<string, bool> all = s => words.All(w => s.IndexOf(w, StringComparison.OrdinalIgnoreCase) >= 0);
+            return All.Where(m => all(m.Name)).Concat(All.Where(m => !all(m.Name) && all(m.Name + " " + m.Does))).ToList();
+        }
+    }
+
+    // The last known price of every material in one league. Some are not traded every hour, so older prices stay.
+    public class PriceBook
+    {
+        public class Price { public double Div { get; set; } public string Time { get; set; } }
+
+        public string League { get; set; }
+        public double Exalted { get; set; }  // per Divine Orb
+        public string Time { get; set; }
+        public Dictionary<string, Price> Prices { get; set; }
+
+        public PriceBook() { League = ""; Time = ""; Prices = new Dictionary<string, Price>(); }
+
+        public void Take(Market.Rates r, Materials materials, DateTime now)
+        {
+            if (r.League != League) { League = r.League; Prices = new Dictionary<string, Price>(); Exalted = 0; }
+            Time = now.ToString("yyyy-MM-ddTHH:mm:ss");
+            if (r.Exalted > 0) Exalted = r.Exalted;
+            foreach (KeyValuePair<string, double> p in r.Prices)
+                if (p.Value > 0 && materials.Get(p.Key) != null) Prices[p.Key] = new Price { Div = p.Value, Time = Time };
+        }
+
+        public double Of(string id) { Price p; return Prices.TryGetValue(id ?? "", out p) ? p.Div : 0; } // 0 = unknown
+
+        // "12.4 div", or "35 ex" when it is less than a tenth of a Divine Orb
+        public string Say(double div)
+        {
+            Func<double, string> n = v => v.ToString(v >= 100 ? "0" : v >= 10 ? "0.#" : "0.##", CultureInfo.InvariantCulture);
+            if (div <= 0) return "0 div";
+            if (div >= 0.1 || Exalted <= 0) return (div < 0.005 ? "<0.01" : n(div)) + " div";
+            double ex = div * Exalted;
+            return (ex < 0.05 ? "<0.1" : ex.ToString(ex >= 10 ? "0" : "0.#", CultureInfo.InvariantCulture)) + " ex";
+        }
+    }
+
+    // ---------------- what the item looks like ----------------
+
+    public class CraftShot
+    {
+        public string Time { get; set; }
+        public string Base { get; set; }
+        public string Kind { get; set; }       // GearKind.Id, or "" for example for a jewel
+        public string Class { get; set; }
+        public string Rarity { get; set; }
+        public int Level { get; set; }
+        public bool Corrupted { get; set; }
+        public List<string> Mods { get; set; } // "P T1 +159 to maximum Life", as in the rolling log
+        public string Text { get; set; }       // everything the game copied
+
+        public CraftShot() { Time = ""; Base = ""; Kind = ""; Class = ""; Rarity = ""; Text = ""; Mods = new List<string>(); }
+
+        // Null when the text is not an item that can be crafted.
+        public static CraftShot Read(string text, JewelMods mods, DateTime now)
+        {
+            if (text == null || !text.Contains("Item Class: ") || !text.Contains("Rarity: ") || text.Contains("Stack Size: ")) return null;
+            JewelItem it = JewelItem.Parse(text, mods);
+            if (it.Rarity == "Currency" || it.Rarity == "Gem") return null;
+            string name = it.Base, kind = it.Kind;
+            if (name.StartsWith("Superior ")) name = name.Substring(9);
+            if (mods.Base(name) == null)
+            {
+                // the name of a magic item is around its base: "Glowing Solar Amulet of the Fox"
+                GearBase b = mods.Kinds.SelectMany(k => mods.Bases(k.Id)).Where(x => Regex.IsMatch(name, "(^|\\s)" + Regex.Escape(x.Name) + "(\\s|$)")).OrderByDescending(x => x.Name.Length).FirstOrDefault();
+                if (b != null) { name = b.Name; kind = b.Kind; }
+            }
+            var s = new CraftShot { Time = now.ToString("yyyy-MM-ddTHH:mm:ss"), Base = name, Kind = kind, Class = it.ItemClass, Rarity = it.Rarity, Level = it.Level, Corrupted = it.Corrupted, Text = text.Replace("\r\n", "\n").Trim() };
+            s.Mods = CraftParser.Parse(text).Select(b => mods.Find(kind, b)).Select(r => (r.IsPrefix ? "P " : "S ") + r).ToList();
+            return s;
+        }
+
+        static string Plain(string name) { foreach (string s in new[] { "Superior ", "Runeforged ", "Runemastered " }) if (name.StartsWith(s)) name = name.Substring(s.Length); return name; }
+
+        public bool SameItem(CraftShot o) { return Base.Length == 0 || o.Base.Length == 0 || Plain(Base) == Plain(o.Base); }
+        public bool SameState(CraftShot o) { return Text.Length > 0 && o.Text.Length > 0 ? Text == o.Text : Mods.Count > 0 && Mods.SequenceEqual(o.Mods); }
+    }
+
+    // What a step did to the modifiers.
+    public class CraftDiff
+    {
+        public List<string> Gone = new List<string>(), Came = new List<string>();
+        public List<string[]> Changed = new List<string[]>(); // the same modifier with another value: before, after
+        public List<string> Other = new List<string>();       // "Now rare", "Corrupted"
+
+        static string Key(string mod) { return mod.Substring(0, 1) + CraftParser.Normalize(Regex.Replace(mod, "^[PS] (T\\d+ )?", "")); }
+
+        public static CraftDiff Of(CraftShot before, CraftShot after)
+        {
+            var d = new CraftDiff { Came = after.Mods.ToList() };
+            if (before == null) return d;
+            foreach (string m in before.Mods) if (!d.Came.Remove(m)) d.Gone.Add(m);
+            foreach (string g in d.Gone.ToList())
+            {
+                string c = d.Came.FirstOrDefault(x => Key(x) == Key(g));
+                if (c == null) continue;
+                d.Gone.Remove(g); d.Came.Remove(c); d.Changed.Add(new[] { g, c });
+            }
+            if (before.Rarity.Length > 0 && after.Rarity.Length > 0 && before.Rarity != after.Rarity) d.Other.Add("Now " + after.Rarity.ToLowerInvariant());
+            if (after.Corrupted && !before.Corrupted) d.Other.Add("Corrupted");
+            if (before.Base.Length > 0 && after.Base.Length > 0 && before.Base != after.Base) d.Other.Add("Now " + after.Base);
+            return d;
+        }
+
+        public bool Empty { get { return Gone.Count + Came.Count + Changed.Count + Other.Count == 0; } }
+    }
+
+    // ---------------- the log ----------------
+
+    public class CraftUse
+    {
+        public string Id { get; set; }
+        public string Name { get; set; }
+        public int Count { get; set; }
+        public double Each { get; set; }   // Divine Orbs at that time, 0 = unknown
+        public bool Typed { get; set; }    // the price was typed by hand
+
+        public CraftUse() { Id = ""; Name = ""; Count = 1; }
+        public double Total() { return Count * Each; }
+        public CraftUse Copy() { return new CraftUse { Id = Id, Name = Name, Count = Count, Each = Each, Typed = Typed }; }
+    }
+
+    public class CraftStep
+    {
+        public string Time { get; set; }
+        public List<CraftUse> Uses { get; set; }
+        public CraftShot After { get; set; }   // null = no snapshot
+
+        public CraftStep() { Time = ""; Uses = new List<CraftUse>(); }
+        public double Cost() { return Uses.Sum(u => u.Total()); }
+        public string Say() { return CraftRecord.Say(Uses); }
+    }
+
+    public class CraftRecord
+    {
+        public const string Crafting = "", ForSale = "unsold", Sold = "sold", Kept = "kept", Failed = "failed"; // the first four as in the rolling log
+
+        public string Start { get; set; }
+        public string Name { get; set; }
+        public string Kind { get; set; }
+        public string League { get; set; }
+        public double Cost { get; set; }        // of the item itself, in Divine Orbs
+        public string RolledStart { get; set; } // JewelRecord.Start when it came from the rolling log
+        public string RollOrb { get; set; }
+        public int RollCount { get; set; }
+        public double RollCost { get; set; }
+        public CraftShot First { get; set; }
+        public List<CraftStep> Steps { get; set; }
+        public string Status { get; set; }
+        public double Worth { get; set; }
+        public string Note { get; set; }
+
+        public CraftRecord() { Start = ""; Name = ""; Kind = ""; League = ""; RolledStart = ""; RollOrb = ""; Status = ""; Note = ""; Steps = new List<CraftStep>(); }
+
+        public double Spent() { return Cost + RollCost + Steps.Sum(s => s.Cost()); }
+        public double Profit() { return Status == Failed ? -Spent() : Worth - Spent(); }
+        public bool Done() { return Status == Failed || Status == Sold && Worth > 0; } // counts for the profit
+        public int NoPrice() { return Steps.Sum(s => s.Uses.Count(u => u.Each <= 0)); }
+        public DateTime Time() { DateTime t; return DateTime.TryParse(Start, CultureInfo.InvariantCulture, DateTimeStyles.None, out t) ? t : DateTime.MinValue; }
+
+        public CraftShot Before(CraftStep s)
+        {
+            for (int i = (s == null ? Steps.Count : Steps.IndexOf(s)) - 1; i >= 0; i--) if (Steps[i].After != null) return Steps[i].After;
+            return First;
+        }
+
+        public CraftShot Now() { return Before(null); }
+
+        // "2 Orbs of Annulment"-style plurals are too irregular in this game, so the number stands in front with an x.
+        public static string Say(IEnumerable<CraftUse> uses) { return string.Join(" + ", uses.Select(u => (u.Count > 1 ? u.Count + " x " : "") + (u.Name.Length > 0 ? u.Name : "Other cost")).ToArray()); }
+
+        // ---------- changes ----------
+
+        static string Stamp(DateTime t) { return t.ToString("yyyy-MM-ddTHH:mm:ss"); }
+
+        // Writes the materials down. A snapshot that came before its materials gets them.
+        public CraftStep Log(List<CraftUse> uses, DateTime now)
+        {
+            CraftStep s = Steps.LastOrDefault();
+            if (s == null || s.Uses.Count > 0) Steps.Add(s = new CraftStep { Time = Stamp(now) });
+            s.Uses = uses.Select(u => u.Copy()).ToList();
+            return s;
+        }
+
+        public enum Snap { First, Logged, Attached, Open, Same, OtherItem }
+
+        // The item was copied in the game. tray = materials that are picked but not written down yet.
+        public Snap Take(CraftShot shot, List<CraftUse> tray, DateTime now)
+        {
+            CraftShot old = Now();
+            if (old != null && !old.SameItem(shot)) return Snap.OtherItem;
+            if (old == null && Steps.Count == 0 && tray.Count == 0) { SetFirst(shot); return Snap.First; }
+            CraftStep last = Steps.LastOrDefault();
+            if (old != null && old.SameState(shot))
+            {
+                // the rolling log keeps only the modifiers, so the full text is filled in
+                if (old.Text.Length > 0) return Snap.Same;
+                if (old == First) SetFirst(shot); else last.After = shot;
+                return Snap.First;
+            }
+            if (tray.Count > 0) { Log(tray, now).After = shot; return Snap.Logged; }
+            if (last == null) { if (old.Text.Length == 0 && old.Mods.Count == 0) { SetFirst(shot); return Snap.First; } }
+            else if (last.After == null) { last.After = shot; return Snap.Attached; }
+            Steps.Add(new CraftStep { Time = Stamp(now), After = shot });
+            return Snap.Open; // the item changed, but nobody said by what
+        }
+
+        void SetFirst(CraftShot shot)
+        {
+            First = shot;
+            if (shot.Base.Length > 0) Name = shot.Base;
+            if (shot.Kind.Length > 0) Kind = shot.Kind;
+        }
+
+        // ---------- the rolling log ----------
+
+        public static CraftRecord From(JewelRecord r, DateTime now)
+        {
+            var c = new CraftRecord { Start = Stamp(now), Name = r.Base, Kind = r.Kind, League = r.League, RolledStart = r.Start, Cost = r.Cost, First = new CraftShot { Time = r.Start, Base = r.Base, Kind = r.Kind, Rarity = "Rare", Level = r.Level, Mods = r.Mods.ToList() } };
+            c.Sync(r);
+            return c;
+        }
+
+        public bool Of(JewelRecord r) { return RolledStart.Length > 0 && RolledStart == r.Start && First != null && First.Kind == r.Kind; }
+
+        // The item may have been rolled further since then.
+        public void Sync(JewelRecord r)
+        {
+            RollOrb = r.Orb; RollCount = r.Spent; RollCost = r.SpentDivine;
+            if (Cost <= 0) Cost = r.Cost;
+            if (Steps.Count == 0 && First != null && First.Text.Length == 0) First.Mods = r.Mods.ToList();
+        }
+    }
+
+    public static class CraftLog
+    {
+        static string Key(IEnumerable<CraftUse> uses) { return string.Join("|", uses.Select(u => u.Count + "x" + u.Id).OrderBy(s => s, StringComparer.Ordinal).ToArray()); }
+
+        // What was used together lately, the newest first, so that it takes one click to log it again.
+        public static List<List<CraftUse>> Recent(IEnumerable<CraftRecord> log, int most)
+        {
+            var seen = new HashSet<string>();
+            return log.SelectMany(r => r.Steps).Where(s => s.Uses.Count > 0 && s.Uses.All(u => u.Id != Materials.OtherId)).OrderByDescending(s => s.Time, StringComparer.Ordinal).Where(s => seen.Add(Key(s.Uses))).Take(most).Select(s => s.Uses.Select(u => u.Copy()).ToList()).ToList();
+        }
+
+        // The materials used most, for the first page of the list.
+        public static List<string> Often(IEnumerable<CraftRecord> log, int most)
+        {
+            return log.SelectMany(r => r.Steps).SelectMany(s => s.Uses).Where(u => u.Id != Materials.OtherId).GroupBy(u => u.Id).OrderByDescending(g => g.Count()).ThenBy(g => g.Key, StringComparer.Ordinal).Take(most).Select(g => g.Key).ToList();
+        }
+    }
+
+    public class CraftTotals
+    {
+        public int Items, Sold, Failed, Open, ForSale, Kept, NoWorth;
+        public double SpentDone, Earned, SpentOpen, Asking;
+        public double Profit { get { return Earned - SpentDone; } }
+
+        public static CraftTotals Of(IEnumerable<CraftRecord> l)
+        {
+            var t = new CraftTotals();
+            foreach (CraftRecord r in l)
+            {
+                t.Items++;
+                if (r.Status == CraftRecord.Crafting) t.Open++;
+                else if (r.Status == CraftRecord.ForSale) { t.ForSale++; t.Asking += r.Worth; }
+                else if (r.Status == CraftRecord.Kept) t.Kept++;
+                else if (r.Status == CraftRecord.Failed) t.Failed++;
+                else { t.Sold++; if (r.Worth <= 0) t.NoWorth++; }
+                if (r.Done()) { t.SpentDone += r.Spent(); if (r.Status != CraftRecord.Failed) t.Earned += r.Worth; }
+                else if (r.Status == CraftRecord.Crafting || r.Status == CraftRecord.ForSale) t.SpentOpen += r.Spent();
+            }
+            return t;
+        }
+    }
+}

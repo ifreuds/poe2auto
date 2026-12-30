@@ -1,3 +1,3 @@
-Gear rolling: chaos orbs now work on armour, off-hands and weapons too, not only jewellery.
-Pick the type like on poe2db: Str, Dex, Int and mixes, each with its own modifiers.
-Every base has its picture, level, stats and implicit. Every modifier can show all its tiers with item levels.
+Crafting log: go on with a rolled item or start a new one, click what you use (omens, annuls, essences, bones...) and see what the craft really costs.
+Live prices for 484 crafting materials from the in-game currency exchange. Suggests omens that fit the orb, and logs the last combinations again with one click.
+F7 saves how the item looks in the game and shows what each step added or removed. It is optional.

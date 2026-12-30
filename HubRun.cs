@@ -199,12 +199,17 @@ namespace AutoCraft
             GearData j = Read<GearData>("gear-data.json", ref problem);
             if (j != null) jewelMods = new JewelMods(j);
             else if (problem == null) problem = "gear-data.json is missing. Keep the .json files next to AutoCraft.exe.";
+            List<Material> mt = Read<List<Material>>("materials.json", ref problem);
+            if (mt != null) materials = new Materials(mt);
+            else if (problem == null) problem = "materials.json is missing. Keep the .json files next to AutoCraft.exe.";
             if (demo) return problem;
             JewelConfig jc = Read<JewelConfig>("jewel.json", ref problem);
             if (jc != null) jewel = jc;
             else { string old_ = null; jewel.TakeOver(Read<AppConfig>("config.json", ref old_), jewelMods); }
             if (jewelMods.Kind(jewel.Kind) == null) jewel.Kind = "Amulet";
             rolled = Read<List<JewelRecord>>("jewel-log.json", ref problem) ?? rolled;
+            crafts = Read<List<CraftRecord>>("craft-log.json", ref problem) ?? crafts;
+            prices = Read<PriceBook>("prices.json", ref problem) ?? prices;
             var old = new List<WaystoneConfig>();
             WaystoneConfig w = Read<WaystoneConfig>("waystone.json", ref problem);
             if (w != null) { way = w; old.Add(w); }
@@ -239,7 +244,7 @@ namespace AutoCraft
             CommitName();
             ApplyShared();
             if (demo) return;
-            try { Write("settings.json", app); Write("waystone.json", way); Write("tablet.json", tab); Write("jewel.json", jewel); Write("jewel-log.json", rolled); }
+            try { Write("settings.json", app); Write("waystone.json", way); Write("tablet.json", tab); Write("jewel.json", jewel); Write("jewel-log.json", rolled); Write("craft-log.json", crafts); if (prices.Time.Length > 0) Write("prices.json", prices); }
             catch (Exception ex) { Toast("Could not save your settings: " + ex.Message, null, null); }
         }
 
@@ -268,9 +273,9 @@ namespace AutoCraft
         {
             if (handle == IntPtr.Zero) return;
             string taken = "";
-            for (int i = 1; i <= 3; i++) // F6, F8, F9
+            for (int i = 1; i <= 4; i++) // F6, F8, F9, F7
             {
-                uint key = i == 1 ? 0x75u : i == 2 ? 0x77u : 0x78u;
+                uint key = i == 1 ? 0x75u : i == 2 ? 0x77u : i == 3 ? 0x78u : 0x76u;
                 Native.UnregisterHotKey(handle, i);
                 if (on && !Native.RegisterHotKey(handle, i, 0, key)) taken += (taken.Length > 0 ? ", " : "") + "F" + (key - 0x6F);
             }
@@ -284,6 +289,7 @@ namespace AutoCraft
             int id = w.ToInt32();
             if (id == 1) CaptureNow();
             else if (id == 3) stopFlag = true;
+            else if (id == 4) Snapshot();
             else if (id == 2 && !running)
             {
                 if (page == "craft") Start(mode != 2, mode != 1); else if (page == "jewel") StartJewel(); else Flash("Open a crafter first", "", Ui.Amber);
