@@ -32,7 +32,7 @@ namespace AutoCraft
         // Goes on with an item from the rolling log. The same item is never added twice.
         void CraftFrom(JewelRecord r)
         {
-            CraftRecord c = crafts.FirstOrDefault(x => x.Of(r));
+            CraftRecord c = CraftOf(r);
             if (c == null) crafts.Add(c = CraftRecord.From(r, DateTime.Now));
             result = null; resultText = "";
             OpenCraft(c);
@@ -88,7 +88,7 @@ namespace AutoCraft
                     Tile("Not earned back", Div(t.SpentOpen), "divine")));
                 if (t.NoWorth > 0) p.Children.Add(Ui.Row(Ui.Dot(Ui.Amber).At(4, 0, 12), Ui.Text(t.NoWorth + (t.NoWorth == 1 ? " sold item has" : " sold items have") + " no price yet, so " + (t.NoWorth == 1 ? "it is" : "they are") + " left out of the profit.", 14)).At(0, 6, 0, 6));
             }
-            List<JewelRecord> from = rolled.Where(r => !crafts.Any(c => c.Of(r))).Reverse().Take(8).ToList();
+            List<JewelRecord> from = rolled.Where(r => !r.Done() && CraftOf(r) == null).Reverse().Take(8).ToList();
             if (from.Count > 0)
             {
                 p.Children.Add(Ui.Text("Go on with a rolled item", 18, null, true).At(0, 18, 0, 8));

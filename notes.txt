@@ -1,3 +1,8 @@
 Crafting log: go on with a rolled item or start a new one, click what you use (omens, annuls, essences, bones...) and see what the craft really costs.
 Live prices for 484 crafting materials from the in-game currency exchange. Suggests omens that fit the orb, and logs the last combinations again with one click.
 F7 saves how the item looks in the game and shows what each step added or removed. It is optional.
+Gear rolling: one click reads your item from the game, with base, item level and modifiers. Or choose a base and type the item level.
+Expected cost for the modifiers you pick, in orbs and divine, and the odds of each one. Item types without published weights use an estimate from similar items.
+New page Modifiers: everything an item can get, with tiers, levels and weights. Also essences, alloys, desecrated, bloodmarks, runes and corruption.
+What your item can't roll is muted and says why. Fractured, desecrated and crafted modifiers are read too.
+Prices are asked after a run, in the log: base cost, price, and not sold, sold or kept. The log compares your orbs with the expected number.

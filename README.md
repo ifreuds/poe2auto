@@ -151,7 +151,7 @@ Rolls one item with Chaos Orbs and stops the moment a modifier you want lands. A
 - If nothing changes, it counts the orbs. That tells a lost click from a roll that gave exactly the same modifier and value. It goes on after the first and the second time, and stops at the third in a row.
 - It uses nothing if the item is of another type, not rare, corrupted, too low in item level for all your picks, or already has what you want.
 
-**The log** keeps every item: base, orbs used, time, how it ended, the exchange rate at that moment, and how many orbs the odds expected. After a run, type the base cost and the price and choose **Not sold yet**, **Sold** or **Kept or junk**. Until then the entry says "Input missing" and is left out of the profit. Going on with the same item continues its entry.
+**The log** keeps every item: base, orbs used, time, how it ended, the exchange rate at that moment, and how many orbs the odds expected. After a run, type the base cost and the price and choose **Not sold yet**, **Sold** or **Kept or junk**. Until then the entry says "Input missing" and is left out of the profit. An item that goes on in the crafting log has its prices there, so it is not asked for or counted twice. Going on with the same item continues its entry.
 
 The rate comes from the public data of the in-game currency exchange, once per hour. Click the rate at the top right to choose your league or type your own rate. The league is shared with the other crafters. A private league has no public rate, so type it.
 

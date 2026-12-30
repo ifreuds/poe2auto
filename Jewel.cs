@@ -542,13 +542,13 @@ namespace AutoCraft
 
     public class JewelTotals
     {
-        public int Items, Hits, Spent, Done, Unsold, Missing, NoRate, OddsSpent;
+        public int Items, Hits, Spent, Done, Unsold, Missing, Moved, NoRate, OddsSpent;
         public double SpentDivine, Cost, Worth, Asked, Profit, OddsHits;
         public double PerItem { get { return Done == 0 ? 0 : Profit / Done; } }
         public double Expected { get { return OddsHits > 0 ? OddsSpent / OddsHits : 0; } } // orbs for one hit
 
-        // Profit only counts what is finished: sold, or kept.
-        public static JewelTotals Of(IEnumerable<JewelRecord> l)
+        // Profit only counts what is finished: sold, or kept. Items that went on in the crafting log have their prices there.
+        public static JewelTotals Of(IEnumerable<JewelRecord> l, Func<JewelRecord, bool> moved = null)
         {
             var t = new JewelTotals();
             foreach (JewelRecord r in l)
@@ -556,7 +556,8 @@ namespace AutoCraft
                 t.Items++; t.Spent += r.Spent; t.SpentDivine += r.SpentDivine; t.OddsSpent += r.OddsSpent; t.OddsHits += r.OddsHits; t.Cost += r.Cost;
                 if (r.IsHit()) t.Hits++;
                 if (r.NoRate()) t.NoRate++;
-                if (r.Now() == JewelRecord.Missing) t.Missing++;
+                if (moved != null && moved(r)) t.Moved++;
+                else if (r.Now() == JewelRecord.Missing) t.Missing++;
                 else if (r.Now() == JewelRecord.Unsold) { t.Unsold++; t.Asked += r.Worth; }
                 else { t.Done++; t.Worth += r.Income(); t.Profit += r.Profit(); }
             }
