@@ -59,7 +59,7 @@ namespace AutoCraft
     {
         public const string Version = "1.10"; // raise with every build that is handed out
 
-        string page = "home", kind = "way", view = "craft"; // page: home / craft / jewel / settings
+        string page = "home", kind = "way", view = "craft"; // page: home / craft / jewel / mods / settings
         int mode;          // 0 craft and sort, 1 craft only, 2 sort only
         int picked;        // rule or filter
         bool more, details;
@@ -135,7 +135,7 @@ namespace AutoCraft
         {
             CommitName();
             commitName = null;
-            body.Child = page == "home" ? Home() : page == "settings" ? Settings() : page == "jewel" ? Gear() : Crafter();
+            body.Child = page == "home" ? Home() : page == "settings" ? Settings() : page == "jewel" ? Gear() : page == "mods" ? Page(TopBar("Mod book", null, null), ModBook()) : Crafter();
             if (loaded && !demo) Dispatcher.BeginInvoke((Action)GuideFirstTime, DispatcherPriority.Background);
         }
 
@@ -182,11 +182,11 @@ namespace AutoCraft
             foreach (GridLength h in new[] { GridLength.Auto, new GridLength(1, GridUnitType.Star), GridLength.Auto }) g.RowDefinitions.Add(new RowDefinition { Height = h });
             Button settings = Ui.Raw(Ui.Row(Ui.Line(Ui.Sliders, 22, Ui.Dim).At(0, 0, 10), Ui.Text("Settings", 16, Ui.Dim)), () => Go("settings"), Ui.None, Ui.Raised, Ui.Hover, 12, 44, 14);
             System.Windows.Automation.AutomationProperties.SetName(settings, "Settings");
-            var top = Ui.Split(Ui.Text("What do you want to craft?", 36, null, true), Ui.Row(UpdateButton(), settings));
+            var top = Ui.Split(Ui.Text("What do you want to craft?", 36, null, true), Ui.Row(UpdateButton(), Ui.Ghost("Mod book", OpenBook), settings));
             var cards = Ui.Columns(new double[] { 0, 20, 0 },
                 Card("Waystones & tablets", "Craft a whole tab, then sort it.", () => Go("craft", "craft"), Icons.Get("Breach Tablet", 96, true).At(0, 0, -14), Icons.Get(Icons.Waystone(15), 126, true), Icons.Get("Delirium Tablet", 96, true).At(-14)),
                 null,
-                Card("Gear rolling", "Roll jewellery, armour or a weapon until it hits.", OpenJewel, Icons.Get("Prismatic Ring", 96, true).At(0, 0, -4), Icons.Art(BaseNow("Body armour Str").Art, 140, true), Icons.Art(BaseNow("Bow").Art, 140, true).At(-8)));
+                Card("Gear rolling", "Roll jewellery, armour or a weapon until it hits.", OpenJewel, Icons.Art(Book.Face(jewelMods, "Ring").Art, 96, true).At(0, 0, -4), Icons.Art(BaseNow("Body armour Str").Art, 140, true), Icons.Art(Book.Face(jewelMods, "Bow").Art, 140, true).At(-8)));
             cards.Margin = new Thickness(0, 28, 0, 24);
             var run = new TextBlock { FontSize = 16, Foreground = Ui.Dim };
             if (!string.IsNullOrEmpty(app.LastRun)) { run.Inlines.Add("Last run: "); run.Inlines.Add(new Run(app.LastRun) { Foreground = Ui.Ink }); }
