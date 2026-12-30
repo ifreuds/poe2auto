@@ -1,3 +1,5 @@
-Gear rolling: chaos orbs now work on armour, off-hands and weapons too, not only jewellery.
-Pick the type like on poe2db: Str, Dex, Int and mixes, each with its own modifiers.
-Every base has its picture, level, stats and implicit. Every modifier can show all its tiers with item levels.
+Gear rolling: one click reads your item from the game, with base, item level and modifiers. Or choose a base and type the item level.
+Expected cost for the modifiers you pick, in orbs and divine, and the odds of each one. Item types without published weights use an estimate from similar items.
+New page Modifiers: everything an item can get, with tiers, levels and weights. Also essences, alloys, desecrated, bloodmarks, runes and corruption.
+What your item can't roll is muted and says why. Fractured, desecrated and crafted modifiers are read too.
+Prices are asked after a run, in the log: base cost, price, and not sold, sold or kept. The log compares your orbs with the expected number.

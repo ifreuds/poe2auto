@@ -199,6 +199,7 @@ namespace AutoCraft
             GearData j = Read<GearData>("gear-data.json", ref problem);
             if (j != null) jewelMods = new JewelMods(j);
             else if (problem == null) problem = "gear-data.json is missing. Keep the .json files next to AutoCraft.exe.";
+            library = Read<GearLibrary>("gear-library.json", ref problem) ?? library;
             if (demo) return problem;
             JewelConfig jc = Read<JewelConfig>("jewel.json", ref problem);
             if (jc != null) jewel = jc;
@@ -408,7 +409,7 @@ namespace AutoCraft
         }
 
         // Everything a run has in common: countdown, keys, errors, and the window that gets out of the way.
-        void Go(WaystoneConfig cfg, System.Drawing.Point aim, Action<RealGame> work, Action<string, bool, TimeSpan> done)
+        void Go(WaystoneConfig cfg, System.Drawing.Point aim, Action<RealGame> work, Action<string, bool, TimeSpan> done, int wait = 3)
         {
             stopFlag = false;
             running = true;
@@ -416,7 +417,7 @@ namespace AutoCraft
             CloseStrip();
             Render();
             strip = new Strip(GameScreen());
-            strip.Say("Starting in 3", "F9 cancels");
+            strip.Say("Starting in " + wait, "F9 cancels");
             strip.Show();
             WindowState = WindowState.Minimized;
             IntPtr own = handle;
@@ -431,7 +432,7 @@ namespace AutoCraft
                 try
                 {
                     try { period = Native.timeBeginPeriod(1) == 0; } catch { }
-                    for (int i = 3; i >= 1; i--) { int n = i; OnUi(delegate { if (strip != null) strip.Say("Starting in " + n, "F9 cancels"); }); game.Pause(1000); }
+                    for (int i = wait; i >= 1; i--) { int n = i; OnUi(delegate { if (strip != null) strip.Say("Starting in " + n, "F9 cancels"); }); game.Pause(1000); }
                     watch.Restart();
                     game.Attach(aim, own, own);
                     work(game);

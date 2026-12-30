@@ -114,11 +114,135 @@ namespace AutoCraft
         static JewelConfig Want(string kind, string text, int tier, int limit = 0)
         {
             var c = new JewelConfig { Kind = kind, Limit = limit };
-            c.Now().Add(new JewelWanted { Mod = M(kind, text).Id(), MaxTier = tier, Worth = 5 });
+            c.Now().Add(new JewelWanted { Mod = M(kind, text).Id(), MaxTier = tier });
             return c;
         }
 
         const string Cold = "+#% to Cold Resistance", Mana = "#% increased Mana Regeneration Rate", Light = "#% increased Mana Regeneration Rate / #% increased Light Radius";
+
+        // An item as the game copies it: one modifier fractured, one desecrated, one from an essence.
+        const string Sword = @"Item Class: Two Hand Swords
+Rarity: Rare
+Rapture Razor
+Greatsword
+--------
+Physical Damage: 293-672 (augmented)
+Fire Damage: 39-67 (fire)
+--------
+Requires: Level 73, 274 (augmented) Str, 98 (augmented) Dex
+--------
+Sockets: S S 
+--------
+Item Level: 80
+--------
+{ Implicit Modifier — Attack }
+25% increased Melee Strike Range with this weapon
+--------
+{ Fractured Prefix Modifier ""Flaring"" (Tier: 1) — Damage, Physical, Attack }
+Adds 38(34-51) to 83(58-86) Physical Damage
+{ Prefix Modifier ""Cruel"" (Tier: 3) — Damage, Physical, Attack }
+146(135-154)% increased Physical Damage
+{ Desecrated Prefix Modifier ""Scorching"" (Tier: 5) — Damage, Elemental, Fire, Attack }
+Adds 39(36-49) to 67(54-74) Fire Damage
+{ Suffix Modifier ""of Devouring"" (Tier: 2) — Mana }
+Gain 28(28-35) Mana per enemy killed
+{ Suffix Modifier ""of Radiance"" (Tier: 1) — Attack }
++48(41-60) to Accuracy Rating
+15% increased Light Radius
+{ Crafted Suffix Modifier ""of the Essence"" (Tier: 1) — Attack }
++3 to Level of all Attack Skills
+--------
+Fractured Item
+";
+
+        static void Odds(JavaScriptSerializer ser)
+        {
+            GearLibrary lib = ser.Deserialize<GearLibrary>(File.ReadAllText("gear-library.json", Encoding.UTF8));
+            JewelItem s = JewelItem.Parse(Sword, mods);
+            foreach (JewelRoll r in s.Mods) Console.WriteLine("      " + (r.IsPrefix ? "P " : "S ") + r + (r.Mod == null ? " ?" : ""));
+            Check(s.Kind == "Two-hand sword" && s.Level == 80 && s.Mods.Count == 6 && s.Mods.Take(5).All(m => m.Mod != null) && string.Join(",", s.Mods.Select(m => m.Kind).ToArray()) == "fractured,,desecrated,,,crafted", "a real sword: all six modifiers, also the fractured, desecrated and crafted one");
+            var e0 = lib.Find(s.Kind, s.Mods[5]);
+            Check(s.Mods[5].Mod == null && e0 != null && e0.Groups.Count > 0, "the essence modifier is no normal one, the library knows it" + (e0 == null ? "" : ": " + e0.Name + ", " + string.Join(",", e0.Groups.ToArray())));
+            var worn = new Game { Kind = "Ring" }; worn.Mods.Add(new Rolled { Mod = M("Ring", Cold), Tier = 4 });
+            Check(JewelItem.Parse(Regex.Replace(worn.Text(), "Suffix Modifier \"[^\"]+\" \\(Tier: 4\\)", "Crafted Suffix Modifier \"of the Essence\" (Tier: 1)"), mods).Mods[0].Tier == 4, "a crafted modifier gets the tier of its value, not the printed one");
+
+            Check(mods.Kinds.All(k => lib.Weights.ContainsKey(k.Id) && mods.For(k.Id).All(m => lib.Weights[k.Id].ContainsKey(m.Id()) && lib.Weights[k.Id][m.Id()].Count == m.Tiers.Count)), "the weights fit the modifier list");
+            Check(mods.Kinds.All(k => lib.For(k.Id).Count > 20) && lib.Extras.All(e => e.Text.Length > 0 && e.Section < lib.Sections.Count), "every type has modifiers from other ways (" + lib.Extras.Count + ")");
+            Check(mods.For("Ring").All(m => m.Groups.Count > 0), "every modifier has its group");
+
+            // by hand: with a full item and one target the chance is half the share on its own side
+            var want = new List<JewelWanted> { new JewelWanted { Mod = M("Ring", Cold).Id(), MaxTier = 1 } };
+            GearOdds o = GearOdds.For(mods, lib, "Ring", mods.Base("Iron Ring"), 82, ChaosOrbs.Normal, want, null);
+            double total = o.Lines.Where(l => !l.Mod.IsPrefix()).Sum(l => l.All), hit = lib.Weight("Ring", M("Ring", Cold), 1);
+            Check(o.Known && o.Chance > hit / total / 2 * 0.7 && o.Chance < hit / total / 2 * 1.4, "odds of T1 cold resistance on a ring: 1 in " + Math.Round(o.Rolls) + ", near half its share of the suffixes (1 in " + Math.Round(2 * total / hit) + ")");
+            Check(GearOdds.For(mods, lib, "Ring", null, 60, ChaosOrbs.Normal, want, null).Chance == 0, "a tier above the item level never comes");
+            Check(GearOdds.For(mods, lib, "Ring", null, 82, ChaosOrbs.Perfect, want, null).Chance > o.Chance * 1.3, "Perfect orbs leave out the low tiers, so good ones come more often");
+            JewelMod light = mods.Get("Ring", "suffix: " + Light);
+            Check(GearOdds.TiersAt(new JewelMod { Tiers = new List<JewelTier> { new JewelTier { Level = 40 }, new JewelTier { Level = 10 } } }, 82, ChaosOrbs.Perfect).SequenceEqual(new[] { 1 }), "the best tier an item can have is never left out");
+            Check(GearOdds.Room(mods.Base("Iron Ring"), true) == 3 && mods.Kinds.SelectMany(k => mods.Bases(k.Id)).Any(b => GearOdds.Room(b, true) == 4 && GearOdds.Room(b, false) == 2), "bases with another number of prefixes");
+
+            // against real rolls, with the same rules played out one by one
+            foreach (var test in new[] { new { kind = "Two-hand sword", text = "#% increased Physical Damage", affix = "prefix", tier = 6, item = s }, new { kind = "Ring", text = Cold, affix = "suffix", tier = 8, item = (JewelItem)null } })
+            {
+                want = new List<JewelWanted> { new JewelWanted { Mod = M(test.kind, test.text, test.affix).Id(), MaxTier = test.tier } };
+                o = GearOdds.For(mods, lib, test.kind, null, 82, ChaosOrbs.Normal, want, test.item);
+                double real = PlayedOut(lib, test.kind, want[0], test.item);
+                Check(Math.Abs(real / o.Rolls - 1) < 0.08, test.kind + ": expected " + Math.Round(o.Rolls, 1) + " orbs, played out " + Math.Round(real, 1));
+            }
+            // a modifier nobody published a weight for
+            JewelMod spell = mods.For("Wand Any").First(m => lib.Weight("Wand Any", m, 1) == 0);
+            want = new List<JewelWanted> { new JewelWanted { Mod = spell.Id() } };
+            o = GearOdds.For(mods, lib, "Wand Any", null, 82, ChaosOrbs.Normal, want, null);
+            Check(!o.Known && o.Each[0] < 0, "no weight: not available (" + spell.Text + ")");
+            want.Add(new JewelWanted { Mod = M("Wand Any", "#% increased Cast Speed").Id() });
+            o = GearOdds.For(mods, lib, "Wand Any", null, 82, ChaosOrbs.Normal, want, null);
+            Check(o.Known && o.Each[0] < 0 && o.Each[1] > 0, "the other targets still get their odds");
+            int all = 0, est = 0; var clock = System.Diagnostics.Stopwatch.StartNew();
+            foreach (GearKind k in mods.Kinds)
+            {
+                JewelMod m = mods.For(k.Id).First(x => !x.IsPrefix() && lib.Weight(k.Id, x, 1) != 0);
+                o = GearOdds.For(mods, lib, k.Id, mods.Bases(k.Id)[0], 82, ChaosOrbs.Normal, new List<JewelWanted> { new JewelWanted { Mod = m.Id() } }, null);
+                if (o.Known) all++; if (o.Estimated) est++;
+            }
+            Check(all == mods.Kinds.Count, "every type has odds, " + est + " of them estimated, " + clock.ElapsedMilliseconds / mods.Kinds.Count + " ms each");
+        }
+
+        // The average number of orbs for a hit, rolled for real.
+        static double PlayedOut(GearLibrary lib, string kind, JewelWanted want, JewelItem from)
+        {
+            var rng = new Random(3);
+            var list = mods.For(kind).SelectMany(m => m.Tiers.Select((t, i) => new { m, tier = i + 1, w = Math.Abs(lib.Weight(kind, m, i + 1)) })).Where(x => x.m.Tiers[x.tier - 1].Level <= 82).ToList();
+            var known = new Dictionary<bool, double>();
+            foreach (bool p in new[] { true, false }) { List<double> l = list.Where(x => x.m.IsPrefix() == p && x.w > 0).Select(x => x.w).OrderBy(x => x).ToList(); known[p] = l[l.Count / 2]; }
+            var pool = list.Select(x => new { x.m, x.tier, w = x.w > 0 ? x.w : known[x.m.IsPrefix()] }).ToList();
+            JewelMod target = mods.Get(kind, want.Mod);
+            long orbs = 0; const int runs = 2500;
+            Func<List<JewelMod>, bool, bool, KeyValuePair<JewelMod, int>> draw = (on, p, q) =>
+            {
+                var can = pool.Where(x => (x.m.IsPrefix() ? p : q) && !on.Any(y => y.Groups.Any(g => x.m.Groups.Contains(g)))).ToList();
+                double at = rng.NextDouble() * can.Sum(x => x.w);
+                foreach (var x in can) { at -= x.w; if (at < 0) return new KeyValuePair<JewelMod, int>(x.m, x.tier); }
+                return new KeyValuePair<JewelMod, int>(can.Last().m, can.Last().tier);
+            };
+            for (int r = 0; r < runs; r++)
+            {
+                var on = from != null ? from.Mods.Select(m => m.Mod ?? new JewelMod { Affix = "suffix", Groups = lib.Find(kind, m).Groups }).ToList() : new List<JewelMod>();
+                if (from == null) while (on.Count < 6)
+                {
+                    KeyValuePair<JewelMod, int> x = draw(on, on.Count < 3, on.Count >= 3);
+                    if (x.Key != target || x.Value > want.MaxTier) on.Add(x.Key);
+                }
+                while (true)
+                {
+                    orbs++;
+                    on.RemoveAt(from != null ? 1 + rng.Next(on.Count - 1) : rng.Next(on.Count)); // the first one of the sword is fractured
+                    KeyValuePair<JewelMod, int> x = draw(on, on.Count(m => m.IsPrefix()) < 3, on.Count(m => !m.IsPrefix()) < 3);
+                    if (x.Key == target && x.Value <= want.MaxTier) break;
+                    on.Add(x.Key);
+                }
+            }
+            return orbs / (double)runs;
+        }
 
         public static int Main()
         {
@@ -233,25 +357,32 @@ namespace AutoCraft
             o = Play(g, Want("Ring", Cold, 1));
             Check(o.X.Result == "ready" && g.Clicks == 0 && !o.Error, "already has it: nothing is used");
 
+            Odds(ser);
+
             // log
             var log = new List<JewelRecord>();
             JewelConfig cfg = Want("Ring", Cold, 1, 30);
-            cfg.PerDivine[ChaosOrbs.Normal] = 15; cfg.Cost["Ring"] = 0.5; cfg.League = "Test";
+            cfg.PerDivine[ChaosOrbs.Normal] = 15; cfg.League = "Test";
             g = new Game().Fill();
             o = Play(g, cfg);
             JewelLog.Add(log, o.X, cfg, mods, new DateTime(2026, 12, 29), 10, o.End);
+            Check(log[0].Now() == JewelRecord.Missing && log[0].Cost == 0 && log[0].Worth == 0, "log: a new entry waits for its prices");
+            log[0].Cost = 0.5; log[0].Status = JewelRecord.Kept;
             Check(log.Count == 1 && log[0].Spent == 30 && Math.Abs(log[0].Profit() + 2.5) < 1e-9 && log[0].Base == "Sapphire Ring", "log: 30 orbs at 15 each and an item for 0.5 is a loss of 2.5 Divine Orbs");
             g.Next = n => n == 45 ? new Rolled { Mod = cold, Tier = 1 } : null;
             cfg.PerDivine[ChaosOrbs.Normal] = 10;
             o = Play(g, cfg);
             JewelLog.Add(log, o.X, cfg, mods, new DateTime(2026, 12, 29), 10, o.End);
+            log[0].Worth = 5; log[0].Status = JewelRecord.Sold;
             Check(log.Count == 1 && log[0].Spent == 45 && log[0].IsHit() && Math.Abs(log[0].Profit() - (5 - 0.5 - 2 - 1.5)) < 1e-9, "log: going on with the same item continues its entry, each part at its own rate");
             g = new Game { Next = n => new Rolled { Mod = cold, Tier = 1 } }.Fill();
-            cfg.Now()[0].Worth = 0;
             o = Play(g, cfg);
             JewelLog.Add(log, o.X, cfg, mods, new DateTime(2026, 12, 29), 10, o.End);
             JewelTotals t2 = JewelTotals.Of(log);
-            Check(log.Count == 2 && t2.Hits == 2 && t2.NoPrice == 1 && t2.Items == 1 && t2.Spent == 46 && Math.Abs(t2.Profit - 1) < 1e-9, "log: a hit without a price is not counted as a loss");
+            Check(log.Count == 2 && t2.Hits == 2 && t2.Missing == 1 && t2.Done == 1 && t2.Items == 2 && t2.Spent == 46 && Math.Abs(t2.Profit - 1) < 1e-9, "log: an entry without prices is not counted as a loss");
+            log[1].Status = JewelRecord.Unsold; log[1].Worth = 3; t2 = JewelTotals.Of(log);
+            Check(t2.Unsold == 1 && t2.Asked == 3 && t2.Missing == 0 && Math.Abs(t2.Profit - 1) < 1e-9, "log: an item that is not sold yet is no profit yet");
+            Check(new JewelRecord { Worth = 2 }.Now() == JewelRecord.Unsold && new JewelRecord().Now() == JewelRecord.Missing && ser.Deserialize<List<JewelRecord>>("[{\"Base\":\"x\",\"Worth\":2,\"Cost\":1}]")[0].Now() == JewelRecord.Unsold, "log: entries of older versions get a status");
             var back = ser.Deserialize<List<JewelRecord>>(ser.Serialize(log));
             Check(back.Count == 2 && back[0].Spent == 45 && back[0].Key == log[0].Key && back[0].Mods.Count == 4, "log: survives saving");
             Check(JewelLog.Add(log, Play(new Game { Orbs = 0 }.Fill(), cfg).X, cfg, mods, DateTime.Now, 1, "") == null && log.Count == 2, "log: a run without orbs is not written down");

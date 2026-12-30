@@ -113,6 +113,7 @@ namespace AutoCraft
     {
         public string Affix;   // "prefix" / "suffix"
         public string Name;    // e.g. Beryl
+        public string Special = ""; // "fractured", "desecrated", "crafted", or "" for a normal one
         public int Tier;       // 0 = unknown
         public List<string> Lines = new List<string>();
         public List<string> Norm = new List<string>();
@@ -129,7 +130,7 @@ namespace AutoCraft
     public static class CraftParser
     {
         static readonly Regex HeaderRe = new Regex(
-            "^\\{\\s*(Prefix|Suffix)\\s+Modifier(?:\\s+\"([^\"]*)\")?(?:\\s*\\(\\s*Tier:\\s*(\\d+)\\s*\\))?",
+            "^\\{\\s*((?:[a-z]+\\s+)*)(Prefix|Suffix)\\s+Modifier(?:\\s+\"([^\"]*)\")?(?:\\s*\\(\\s*Tier:\\s*(\\d+)\\s*\\))?",
             RegexOptions.IgnoreCase);
         static readonly Regex TagRe = new Regex(
             "\\s*\\((augmented|desecrated|fractured|crafted|rune|enchant|implicit|unmet)\\)\\s*$",
@@ -167,9 +168,10 @@ namespace AutoCraft
                 if (m.Success)
                 {
                     cur = new AffixBlock();
-                    cur.Affix = m.Groups[1].Value.ToLowerInvariant();
-                    cur.Name = m.Groups[2].Success ? m.Groups[2].Value : "";
-                    cur.Tier = m.Groups[3].Success ? int.Parse(m.Groups[3].Value) : 0;
+                    cur.Special = m.Groups[1].Value.Trim().ToLowerInvariant();
+                    cur.Affix = m.Groups[2].Value.ToLowerInvariant();
+                    cur.Name = m.Groups[3].Success ? m.Groups[3].Value : "";
+                    cur.Tier = m.Groups[4].Success ? int.Parse(m.Groups[4].Value) : 0;
                     blocks.Add(cur);
                     continue;
                 }
