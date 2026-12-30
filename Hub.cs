@@ -57,7 +57,7 @@ namespace AutoCraft
 
     public partial class Hub : Window
     {
-        public const string Version = "1.8.2"; // raise with every build that is handed out
+        public const string Version = "1.9"; // raise with every build that is handed out
 
         string page = "home", kind = "way", view = "craft"; // page: home / craft / jewel / settings
         int mode;          // 0 craft and sort, 1 craft only, 2 sort only
@@ -93,7 +93,8 @@ namespace AutoCraft
             SizeToContent = SizeToContent.WidthAndHeight;
             root.Width = 1180; root.Height = 740;
             WindowStartupLocation = WindowStartupLocation.CenterScreen;
-            root.Children.Add(body); root.Children.Add(toast);
+            root.Children.Add(body); root.Children.Add(toast); root.Children.Add(guide);
+            PreviewKeyDown += GuideKeys;
             if (demo) { var free = new Canvas(); free.Children.Add(root); Content = free; } // not cut off at the edge of a small screen
             else Content = root;
             if (!demo) Icons.DownloadInBackground(Dispatcher);
@@ -135,6 +136,7 @@ namespace AutoCraft
             CommitName();
             commitName = null;
             body.Child = page == "home" ? Home() : page == "settings" ? Settings() : page == "jewel" ? Gear() : Crafter();
+            if (loaded && !demo) Dispatcher.BeginInvoke((Action)GuideFirstTime, DispatcherPriority.Background);
         }
 
         void Go(string page, string view = null)
@@ -219,9 +221,11 @@ namespace AutoCraft
             return b;
         }
 
+        const string Help = "M12,3.5 A8.5,8.5 0 1 1 11.99,3.5 M9.4,9.6 A2.7,2.7 0 1 1 12,12.4 V13.8 M12,16.8 V16.81";
+
         FrameworkElement TopBar(string title, UIElement middle, UIElement right)
         {
-            var g = Ui.Columns(new double[] { 0, 520, 0 }, Ui.Row(Ui.Icon(Ui.Back, "Home", () => Go("home")).At(0, 0, 6), Ui.Text(title, 22, null, true)), middle, right);
+            var g = Ui.Columns(new double[] { 0, 520, 0 }, Ui.Row(Ui.Icon(Ui.Back, "Home", () => Go("home")).At(0, 0, 6), Ui.Text(title, 22, null, true), GuideNow() == null ? null : Ui.Icon(Help, "How this page works", () => OpenGuide(GuideNow())).At(4)), middle, right);
             return g.At(24, 16, 24, 12);
         }
 
@@ -1171,7 +1175,7 @@ namespace AutoCraft
         FrameworkElement Keys()
         {
             var p = Ui.Col(Ui.Text("Keys and speed", 24, null, true).At(0, 0, 0, 22),
-                Ui.Row(Key("F6", "Save a position"), Key("F7", "Log an item"), Key("F8", "Start"), Key("F9", "Stop at once")).At(0, 0, 0, 26),
+                Ui.Row(Key("F6", "Save a position"), Key("F7", "Save an item to the crafting log"), Key("F8", "Start"), Key("F9", "Stop at once")).At(0, 0, 0, 26),
                 Ui.Text("Copy an item with"), Ui.Hint("The keys that copy an item's text in your game.").At(0, 0, 0, 8),
                 Ui.Seg(app.CopyHotkey, v => { app.CopyHotkey = v; Changed(); }, "Ctrl+Shift+C", "Ctrl+Shift+C", "Ctrl+C", "Ctrl+C", "Ctrl+Alt+C", "Ctrl+Alt+C").At(0, 0, 0, 20),
                 Ui.Text("Move items with"), Ui.Hint("Ctrl+Shift moves them to the open tab, even if another tab has an affinity.").At(0, 0, 0, 8),

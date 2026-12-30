@@ -176,10 +176,11 @@ namespace AutoCraft
         public int Count { get; set; }
         public double Each { get; set; }   // Divine Orbs at that time, 0 = unknown
         public bool Typed { get; set; }    // the price was typed by hand
+        public bool Free { get; set; }     // costs nothing, for example a reveal
 
         public CraftUse() { Id = ""; Name = ""; Count = 1; }
         public double Total() { return Count * Each; }
-        public CraftUse Copy() { return new CraftUse { Id = Id, Name = Name, Count = Count, Each = Each, Typed = Typed }; }
+        public CraftUse Copy() { return new CraftUse { Id = Id, Name = Name, Count = Count, Each = Each, Typed = Typed, Free = Free }; }
     }
 
     public class CraftStep
@@ -187,6 +188,7 @@ namespace AutoCraft
         public string Time { get; set; }
         public List<CraftUse> Uses { get; set; }
         public CraftShot After { get; set; }   // null = no snapshot
+        public bool Auto { get; set; }         // the app filled in the only material that fits
 
         public CraftStep() { Time = ""; Uses = new List<CraftUse>(); }
         public double Cost() { return Uses.Sum(u => u.Total()); }
@@ -217,7 +219,7 @@ namespace AutoCraft
         public double Spent() { return Cost + RollCost + Steps.Sum(s => s.Cost()); }
         public double Profit() { return Status == Failed ? -Spent() : Worth - Spent(); }
         public bool Done() { return Status == Failed || Status == Sold && Worth > 0; } // counts for the profit
-        public int NoPrice() { return Steps.Sum(s => s.Uses.Count(u => u.Each <= 0)); }
+        public int NoPrice() { return Steps.Sum(s => s.Uses.Count(u => u.Each <= 0 && !u.Free)); }
         public DateTime Time() { DateTime t; return DateTime.TryParse(Start, CultureInfo.InvariantCulture, DateTimeStyles.None, out t) ? t : DateTime.MinValue; }
 
         public CraftShot Before(CraftStep s)
@@ -227,6 +229,9 @@ namespace AutoCraft
         }
 
         public CraftShot Now() { return Before(null); }
+
+        // What the rolling log brought counts as step 1.
+        public int Number(CraftStep s) { return Steps.IndexOf(s) + (RollCount > 0 ? 2 : 1); }
 
         // "2 Orbs of Annulment"-style plurals are too irregular in this game, so the number stands in front with an x.
         public static string Say(IEnumerable<CraftUse> uses) { return string.Join(" + ", uses.Select(u => (u.Count > 1 ? u.Count + " x " : "") + (u.Name.Length > 0 ? u.Name : "Other cost")).ToArray()); }

@@ -107,6 +107,48 @@ namespace AutoCraft
             roll.Spent = 45; roll.SpentDivine = 3; c.Sync(roll);
             Check(Near(c.Spent(), 3.5), "rolled further: the cost follows");
 
+            // what could have made a change
+            var lib = ser.Deserialize<GearLibrary>(File.ReadAllText("gear-library.json", Encoding.UTF8));
+            Func<string, string, string, CraftShot> item = (rarity, m, end) => CraftShot.Read(Item(rarity, rarity == "Rare" ? "Dusk Loop\r\nSolar Amulet" : "Solar Amulet", m, end), mods, day);
+            Func<CraftShot, CraftShot, CraftFit> fits = (x, y) => new CraftFit(x, y, mats, mods, lib);
+            Func<CraftFit, string> names = f => string.Join("; ", f.Ways.Select(w => CraftRecord.Say(w.Uses)).ToArray());
+            Action<string, CraftFit, string> gives = (what, f, want) => { string got = names(f); Check(got == want, "fits: " + what + " (" + f.Short() + ") = " + got + (got == want ? "" : "   but should be " + want)); };
+            string topLife = Block("Prefix", 1, "+124(120-134) to maximum Life"), topFire = Block("Suffix", 1, "+43(41-45)% to Fire Resistance"), low = Block("Suffix", 8, "+7(6-10)% to Fire Resistance"), spirit = Block("Prefix", 1, "+48(46-50) to Spirit");
+            CraftShot normal = item("Normal", "", ""), magic1 = item("Magic", life, ""), magic2 = item("Magic", life + topFire, ""), rare2 = item("Rare", life + topFire, ""), rare1 = item("Rare", life, "");
+            gives("normal to magic, low tier", fits(normal, item("Magic", low, "")), "Orb of Transmutation");
+            gives("normal to magic, best tier", fits(normal, item("Magic", topFire, "")), "Orb of Transmutation; Greater Orb of Transmutation; Perfect Orb of Transmutation");
+            gives("magic, 1 to 2 modifiers", fits(magic1, magic2), "Orb of Augmentation; Greater Orb of Augmentation; Perfect Orb of Augmentation");
+            Check(!names(fits(magic1, magic2)).Contains("Regal"), "a Regal Orb never fits while the item stays magic");
+            gives("magic loses one", fits(magic2, magic1), "Orb of Annulment");
+            CraftFit regal = fits(magic1, item("Rare", life + low, ""));
+            Check(names(regal).StartsWith("Regal Orb") && !names(regal).Contains("Augmentation") && !names(regal).Contains("Perfect Regal") && !names(regal).Contains("Exalted"), "fits: magic to rare = " + names(regal));
+            gives("normal to rare with 4", fits(normal, item("Rare", life + spirit + cold + low, "")), "Orb of Alchemy");
+            gives("a slam", fits(rare1, rare2), "Exalted Orb; Greater Exalted Orb; Perfect Exalted Orb");
+            gives("a slam with a low tier", fits(rare1, item("Rare", life + low, "")), "Exalted Orb");
+            gives("two at once", fits(item("Rare", spirit, ""), item("Rare", spirit + topLife + topFire, "")), "Exalted Orb + Omen of Greater Exaltation; Greater Exalted Orb + Omen of Greater Exaltation; Perfect Exalted Orb + Omen of Greater Exaltation; 2 x Exalted Orb; 2 x Greater Exalted Orb; 2 x Perfect Exalted Orb");
+            gives("an annulment", fits(rare2, rare1), "Orb of Annulment");
+            CraftFit one = fits(item("Rare", life + low, ""), item("Rare", life + cold, ""));
+            Check(names(one).StartsWith("Chaos Orb") && names(one).Contains("Orb of Annulment + Exalted Orb") && !names(one).Contains("Regal"), "fits: one for another = " + names(one));
+            CraftFit many = fits(item("Rare", spirit + low, ""), item("Rare", life + topFire + cold, ""));
+            Check(many.Ways.Count > 0 && many.Ways.All(w => w.Several) && many.Ways[0].Uses[0].Name == "Chaos Orb" && many.Ways[0].Uses[0].Count == 2, "fits: a rolling session, at least 2 orbs = " + names(many));
+            gives("new values", fits(item("Rare", life + fire, ""), item("Rare", life + fire2, "")), "Divine Orb");
+            gives("corrupted", fits(rare2, item("Rare", life + topFire, "--------\r\nCorrupted\r\n")), "Vaal Orb");
+            gives("fractured", fits(rare2, item("Rare", life + topFire.Replace("{ Suffix", "{ Fractured Suffix"), "")), "Fracturing Orb");
+            gives("desecrated", fits(rare1, item("Rare", life + topFire.Replace("{ Suffix", "{ Desecrated Suffix"), "")), "Altered Collarbone; Gnawed Collarbone; Preserved Collarbone; Ancient Collarbone");
+            gives("quality on an amulet", fits(rare1, item("Rare", life, "--------\r\nQuality (Life Modifiers): +5% (augmented)\r\n")), "Flesh Catalyst; Vaal Catalysing Infuser");
+            gives("nothing", fits(rare1, rare1), "");
+            gives("identified", fits(item("Magic", "", "--------\r\nUnidentified\r\n"), magic1), "Scroll of Wisdom");
+            LibraryMod ess = lib.For("Amulet").First(e => e.Name == "Lesser Essence of the Body");
+            CraftFit by = fits(item("Magic", low, ""), item("Rare", low + Block("Prefix", 7, "+25(20-29) to maximum Life"), ""));
+            Check(names(by).Contains(ess.Name) && names(by).StartsWith("Regal Orb"), "fits: an essence whose modifier it is = " + names(by));
+            Func<CraftFit, string, string> omens = (f, orb) => string.Join("; ", f.Omens(new[] { use(mats.Named(orb)) }).Select(m => m.Name).ToArray());
+            Check(omens(fits(rare1, rare2), "Exalted Orb") == "Omen of Catalysing Exaltation; Omen of Dextral Exaltation", "a new suffix: " + omens(fits(rare1, rare2), "Exalted Orb"));
+            Check(omens(fits(rare2, rare1), "Orb of Annulment") == "Omen of Dextral Annulment", "a lost suffix: " + omens(fits(rare2, rare1), "Orb of Annulment"));
+            Check(mats.All.Where(m => m.Group == "Bones" && CraftFit.ForItem(m, mods.Kind("Bow"), "Bows")).All(m => m.Name.Contains("Jawbone")) && !CraftFit.ForItem(mats.Named("Armourer's Scrap"), mods.Kind("Bow"), "Bows") && CraftFit.ForItem(mats.Named("Armourer's Scrap"), mods.Kind("Boots Str"), "Boots"), "bones and quality only for their own item types");
+            Check(fits(null, rare1).Ways.Count == 0, "nothing to compare with: nothing is offered");
+            var rolling = new CraftRecord { RollCount = 5 }; rolling.Log(new List<CraftUse> { at(annul, 0.3, 1) }, day);
+            Check(rolling.Number(rolling.Steps[0]) == 2 && new CraftRecord { Steps = { new CraftStep { Uses = { new CraftUse { Free = true } } } } }.NoPrice() == 0, "rolling is step 1, and a free step needs no price");
+
             // totals
             var log = new List<CraftRecord> { new CraftRecord { Cost = 2, Worth = 10, Status = CraftRecord.Sold }, new CraftRecord { Cost = 3, Worth = 9, Status = CraftRecord.Failed }, new CraftRecord { Cost = 4, Worth = 20, Status = CraftRecord.ForSale }, new CraftRecord { Cost = 5 }, new CraftRecord { Cost = 6, Status = CraftRecord.Kept }, new CraftRecord { Cost = 7, Status = CraftRecord.Sold } };
             CraftTotals t = CraftTotals.Of(log);
