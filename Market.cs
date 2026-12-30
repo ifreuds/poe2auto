@@ -133,8 +133,8 @@ namespace AutoCraft
                 yield return min <= 0 ? Obj("id", "explicit.stat_" + id) : Obj("id", "explicit.stat_" + id, "value", m.Lower ? Obj("max", -min) : Obj("min", min));
         }
 
-        // Rare tablets, buyout only, with what the filter asks for and at least this many uses left.
-        public static object Tablets(TabletFilter f, TabletMods mods, int minUses)
+        // Rare (or magic) tablets, buyout only, with what the filter asks for and at least this many uses left.
+        public static object Tablets(TabletFilter f, TabletMods mods, int minUses, bool magic = false)
         {
             var stats = new List<object> { Obj("type", "and", "filters", new[] { Obj("id", "pseudo.pseudo_number_of_uses_remaining", "value", Obj("min", minUses)) }) };
             var wanted = f.Wanted.Where(w => mods.Get(w.Mod) != null).Select(w => new { Mod = mods.Get(w.Mod), w.Min }).ToList();
@@ -144,7 +144,7 @@ namespace AutoCraft
             object[] never = f.Never.Select(n => mods.Get(n)).Where(m => m != null).SelectMany(m => Stat(m, 0)).ToArray();
             if (never.Length > 0) stats.Add(Obj("type", "not", "filters", never));
             Dictionary<string, object> q = Obj("status", Obj("option", "securable"), "stats", stats,
-                "filters", Obj("type_filters", Obj("filters", Obj("category", Obj("option", "map.tablet"), "rarity", Obj("option", "rare")))));
+                "filters", Obj("type_filters", Obj("filters", Obj("category", Obj("option", "map.tablet"), "rarity", Obj("option", magic ? "magic" : "rare")))));
             if (f.Type != "Any") q["type"] = f.Type + " Tablet";
             return q;
         }

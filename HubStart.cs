@@ -135,6 +135,16 @@ namespace AutoCraft
             tab.Goal("Breach").Mode = TabletGoal.Alchemy; take("21-goals-alchemy"); tab.Goal("Breach").Mode = TabletGoal.Check;
             goalType = "Ritual"; picking = "good"; take("21-goals-pick"); picking = null;
             view = "sort"; take("22-tablets-empty");
+            // the starter setup, from the good modifiers to the filled lists
+            string before = ser.Serialize(tab);
+            view = "goals"; StartOf("Ritual"); picking = "start"; take("21-start-first");
+            TabletStart start = StartOf("Ritual");
+            start.Mods.Add(new StartMod { Mod = "Favours Deferred at Ritual Altars in Map reappear (25-40)% sooner" });
+            for (int i = 0; i < 3; i++) { start.Mods[i].Price = new[] { 40, 25, 8 }[i]; start.Mods[i].PriceDate = DateTime.Now.ToString("yyyy-MM-dd"); start.Mods[i].League = app.League; }
+            take("21-start-priced");
+            SubmitStart(start); take("22-start-result");
+            if (tab.Filters.Count != 6 || tab.Goal("Ritual").Good.Count != 3) throw new Exception("the starter setup made " + tab.Filters.Count + " filters");
+            toast.Child = null; tab = ser.Deserialize<TabletConfig>(before); picked = 0; view = "sort"; picking = null;
             tab.Filters.Add(new TabletFilter { Type = "Ritual", Target = "Ritual top", Price = 35, Coin = TabletConfig.Chaos, PriceDate = DateTime.Now.ToString("yyyy-MM-dd"), League = app.League, Need = 2, Wanted = { new WantedMod { Mod = omens, Min = 65 }, new WantedMod { Mod = again, Min = 2 } } });
             tab.Filters.Add(new TabletFilter { Type = "Ritual", Target = "Ritual rest" });
             tab.Filters.Add(new TabletFilter { Type = "Breach", Target = "Breach", Price = 2, Coin = TabletConfig.Divine, Wanted = { new WantedMod { Mod = rare } } });

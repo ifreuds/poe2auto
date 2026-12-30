@@ -223,9 +223,17 @@ namespace AutoCraft
         public double Price { get; set; }   // typed in by the player
         public string Coin { get; set; }    // the currency of the price, "" = TabletConfig.PriceIn
         public string PriceDate { get; set; }
+        public string PriceFrom { get; set; } // "" = looked up for this filter, Magic or Sum = taken over from the starter setup
+        public string StartKey { get; set; }  // "" or the modifiers that the starter setup gave it
         public string League { get; set; }
 
-        public TabletFilter() { Enabled = true; Type = "Any"; Target = ""; Need = 1; Wanted = new List<WantedMod>(); Never = new List<string>(); Coin = ""; PriceDate = ""; League = ""; }
+        public const string Magic = "magic", Sum = "sum";
+
+        // The wanted modifiers as one text. A filter still belongs to the starter setup while this is its StartKey.
+        public string Key { get { return KeyOf(Wanted.Select(w => w.Mod)); } }
+        public static string KeyOf(IEnumerable<string> mods) { return string.Join("|", mods.OrderBy(m => m, StringComparer.Ordinal).ToArray()); }
+
+        public TabletFilter() { Enabled = true; Type = "Any"; Target = ""; Need = 1; Wanted = new List<WantedMod>(); Never = new List<string>(); Coin = ""; PriceDate = ""; PriceFrom = ""; StartKey = ""; League = ""; }
 
         public int Needed { get { return Math.Min(Math.Max(Pair ? 2 : 1, Need), Wanted.Count); } }
 
@@ -253,6 +261,45 @@ namespace AutoCraft
         public string Title() { return Target.Length > 0 ? Target : Type; }
     }
 
+    // ---------------- starter setup ----------------
+
+    // One suffix that is worth something on a magic tablet.
+    public class StartMod
+    {
+        public string Mod { get; set; }
+        public int Min { get; set; }
+        public double Price { get; set; }     // of a magic tablet with it, typed in
+        public string PriceDate { get; set; }
+        public string League { get; set; }
+
+        public StartMod() { Mod = ""; PriceDate = ""; League = ""; }
+    }
+
+    // The quick way to fill both lists for one tablet type: goals and filters are made from priced suffixes.
+    public class TabletStart
+    {
+        public const int PairsOf = 5; // pairs are made of the most valuable ones only, or the list gets too long
+        public string Type { get; set; }
+        public string Coin { get; set; }
+        public List<StartMod> Mods { get; set; }
+
+        public TabletStart() { Type = ""; Coin = ""; Mods = new List<StartMod>(); }
+
+        // Two suffixes of one tablet, the most valuable pair first. A finished tablet has room for exactly two.
+        public List<StartMod[]> Pairs(TabletMods mods)
+        {
+            List<StartMod> top = Mods.Where(m => m.Price > 0).OrderByDescending(m => m.Price).Take(PairsOf).ToList();
+            var all = new List<StartMod[]>();
+            for (int i = 0; i < top.Count; i++)
+                for (int j = i + 1; j < top.Count; j++)
+                {
+                    TabletMod a = mods.Get(top[i].Mod), b = mods.Get(top[j].Mod);
+                    if (a != null && b != null && (a.Group.Length == 0 || a.Group != b.Group)) all.Add(new[] { top[i], top[j] });
+                }
+            return all.OrderByDescending(p => p[0].Price + p[1].Price).ToList();
+        }
+    }
+
     // ---------------- settings and decisions ----------------
 
     public static class TabletOrbs
@@ -272,6 +319,7 @@ namespace AutoCraft
         public int Version { get; set; }     // 0 = written before 1.5, see Upgrade
         public List<TabletGoal> Goals { get; set; }
         public List<TabletFilter> Filters { get; set; }
+        public List<TabletStart> Starts { get; set; }
         public int MinUses { get; set; }     // tablets with fewer uses left are never crafted or sold
         public bool MoveLow { get; set; }    // sorting moves them to LowTab, otherwise they stay
         public string League { get; set; }   // saved with new prices
@@ -283,6 +331,7 @@ namespace AutoCraft
         {
             Goals = new List<TabletGoal>();
             Filters = new List<TabletFilter>();
+            Starts = new List<TabletStart>();
             MinUses = 10;
             League = "";
             StoneLimit = 5;
@@ -315,6 +364,36 @@ namespace AutoCraft
         }
 
         public TabletGoal Goal(string type) { return Goals.FirstOrDefault(g => g.Type == type); }
+
+        // Fills the good modifiers and the filters of one type from its starter setup. It can be done again after a change:
+        // prices typed into a filter stay, and so does everything the player made or changed.
+        public void Submit(TabletStart s, TabletMods mods)
+        {
+            TabletGoal goal = Goal(s.Type);
+            if (goal == null) Goals.Add(goal = new TabletGoal { Type = s.Type });
+            goal.Mode = TabletGoal.Check;
+            goal.Good.RemoveAll(w => { TabletMod m = mods.Get(w.Mod); return m == null || !m.IsPrefix; });
+            if (goal.Good.Count == 0) goal.Pair = false;
+            goal.Good.AddRange(s.Mods.Select(m => new WantedMod { Mod = m.Mod, Min = m.Min }));
+
+            List<TabletFilter> old = Filters.Where(f => f.Type == s.Type && f.StartKey.Length > 0 && f.StartKey == f.Key).ToList();
+            var keep = new List<TabletFilter>();
+            Action<StartMod[], double, string> add = (of, price, from) =>
+            {
+                string key = TabletFilter.KeyOf(of.Select(m => m.Mod));
+                TabletFilter f = old.FirstOrDefault(x => x.StartKey == key);
+                if (f == null) Filters.Add(f = new TabletFilter { Type = s.Type, Target = s.Type + (of.Length > 1 ? " pairs" : ""), StartKey = key, PriceFrom = from });
+                keep.Add(f);
+                f.Wanted = of.Select(m => new WantedMod { Mod = m.Mod, Min = m.Min }).ToList();
+                f.Need = of.Length; f.Pair = false;
+                if (f.Price > 0 && f.PriceFrom.Length == 0) return;
+                f.Price = price; f.PriceFrom = from; f.Coin = s.Coin.Length > 0 ? s.Coin : PriceIn;
+                f.PriceDate = price > 0 ? of.Min(m => m.PriceDate) : ""; f.League = of[0].League; // a pair is as old as its older price
+            };
+            foreach (StartMod[] p in s.Pairs(mods)) add(p, p[0].Price + p[1].Price, TabletFilter.Sum);
+            foreach (StartMod m in s.Mods.OrderByDescending(m => m.Price)) add(new[] { m }, m.Price, TabletFilter.Magic);
+            Filters.RemoveAll(f => old.Contains(f) && !keep.Contains(f) && (f.PriceFrom.Length > 0 || f.Price <= 0));
+        }
 
         public string CoinOf(TabletFilter f) { return string.IsNullOrEmpty(f.Coin) ? PriceIn : f.Coin; }
 
