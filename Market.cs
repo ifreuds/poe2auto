@@ -120,7 +120,7 @@ namespace AutoCraft
             return "https://pathofexile2.com/trade/search/poe2/" + Uri.EscapeDataString(league) + "/" + Convert.ToBase64String(to.ToArray()).TrimEnd('=').Replace('+', '-').Replace('/', '_');
         }
 
-        static Dictionary<string, object> Obj(params object[] namesAndValues)
+        internal static Dictionary<string, object> Obj(params object[] namesAndValues)
         {
             var d = new Dictionary<string, object>();
             for (int i = 0; i < namesAndValues.Length; i += 2) d[(string)namesAndValues[i]] = namesAndValues[i + 1];
