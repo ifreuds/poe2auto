@@ -133,6 +133,9 @@ namespace AutoCraft
                 yield return min <= 0 ? Obj("id", "explicit.stat_" + id) : Obj("id", "explicit.stat_" + id, "value", m.Lower ? Obj("max", -min) : Obj("min", min));
         }
 
+        // One unique, buyout only.
+        public static object Unique(string name, string type) { return Obj("status", Obj("option", "securable"), "name", name, "type", type, "stats", new[] { Obj("type", "and", "filters", new object[0]) }); }
+
         // Rare (or magic) tablets, buyout only, with what the filter asks for and at least this many uses left.
         public static object Tablets(TabletFilter f, TabletMods mods, int minUses, bool magic = false)
         {

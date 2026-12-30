@@ -100,6 +100,7 @@ namespace AutoCraft
             if (!demo) Icons.DownloadInBackground(Dispatcher);
             string problem = Load();
             if (app.LookForUpdates) LookForUpdate(false);
+            if (!demo) LoadList();
             foreach (TabRef t in new[] { app.Currency, way.Source, tab.Source }) if (t.Folder.Set) lastFolder = t.Folder;
             loaded = true;
             ApplyShared();
@@ -135,7 +136,7 @@ namespace AutoCraft
         {
             CommitName();
             commitName = null;
-            body.Child = page == "home" ? Home() : page == "settings" ? Settings() : page == "jewel" ? Gear() : Crafter();
+            body.Child = page == "home" ? Home() : page == "settings" ? Settings() : page == "jewel" ? Gear() : page == "market" ? Page(TopBar("Market prices", null, null), MarketPage()) : Crafter();
             if (loaded && !demo) Dispatcher.BeginInvoke((Action)GuideFirstTime, DispatcherPriority.Background);
         }
 

@@ -3,7 +3,7 @@ name: Build and test on Windows
 on:
   push:
     branches: [main, "claude/**"]
-    paths: ["**.cs", "**.xaml", "**.json", "**.ps1", "notes.txt", "build.bat", ".github/workflows/build.yml"]
+    paths: ["**.cs", "**.xaml", "**.json", "tools/market-sample.json.gz", "**.ps1", "notes.txt", "build.bat", ".github/workflows/build.yml"]
   workflow_dispatch:
 
 permissions:
@@ -26,9 +26,9 @@ jobs:
         shell: cmd
         run: |
           set FW=%WINDIR%\Microsoft.NET\Framework64\v4.0.30319
-          set SRC=AutoCraft.cs Waystone.cs WaystoneForm.cs Tablet.cs Jewel.cs Odds.cs Setup.cs Market.cs Ui.cs Hub.cs HubRun.cs HubPick.cs HubTablet.cs HubOdds.cs Rolls.cs LogFile.cs HubJewel.cs HubMods.cs Craft.cs Fit.cs HubCraft.cs HubGuide.cs HubStart.cs Update.cs HubUpdate.cs
+          set SRC=AutoCraft.cs Waystone.cs WaystoneForm.cs Tablet.cs Jewel.cs Odds.cs Setup.cs Market.cs Ui.cs Hub.cs HubRun.cs HubPick.cs HubTablet.cs HubOdds.cs Rolls.cs LogFile.cs HubJewel.cs HubMods.cs Craft.cs Fit.cs HubCraft.cs HubGuide.cs HubStart.cs Update.cs HubUpdate.cs MarketList.cs HubMarket.cs
           set REF=/lib:"%FW%\WPF" /r:System.Web.Extensions.dll /r:System.IO.Compression.dll /r:PresentationFramework.dll /r:PresentationCore.dll /r:WindowsBase.dll /r:System.Xaml.dll
-          for %%T in (Waystone Tablet Jewel Craft Setup Update) do (
+          for %%T in (Waystone Tablet Jewel Craft Setup Update Market) do (
             %FW%\csc.exe /nologo /target:exe /main:AutoCraft.%%TTest /out:%%TTest.exe %REF% %SRC% Test%%T.cs || exit /b 1
             %%TTest.exe || exit /b 1
           )

@@ -1,0 +1,46 @@
+name: Market prices
+
+# Once an hour: makes the price list of the app and puts it on the branch market-data, as a single commit.
+# The app only reads that file, so it never asks poe.ninja for anything itself.
+on:
+  schedule:
+    - cron: "12 * * * *"
+  workflow_dispatch:
+  push:
+    branches: [main, "claude/**"]
+    paths: ["tools/make-market.py", ".github/workflows/market.yml"]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: market-${{ github.ref }}
+
+jobs:
+  market:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/cache@v4
+        with:
+          path: hours
+          key: hours-${{ github.run_id }}
+          restore-keys: hours-
+      - run: python3 tools/make-market.py market.json.gz hours
+      - uses: actions/upload-artifact@v4
+        with:
+          name: market
+          path: market.json.gz
+          retention-days: 1
+      - name: Hand out
+        if: github.ref == 'refs/heads/main'
+        run: |
+          mkdir out && cp market.json.gz out/ && cd out
+          echo "Price list of AutoCraft, made every hour by .github/workflows/market.yml. Prices: GGG's public currency exchange history and poe.ninja. Not affiliated with or endorsed by Grinding Gear Games." > README.md
+          git init -q -b market-data
+          git add .
+          git -c user.name="github-actions[bot]" -c user.email="41898282+github-actions[bot]@users.noreply.github.com" commit -q -m "Prices"
+          git push -q --force "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" market-data

@@ -102,6 +102,8 @@ namespace AutoCraft
         public string LastRun { get; set; }
         public string League { get; set; }                 // for prices, as on the trade site
         public bool InChaos { get; set; }                  // show prices in Chaos Orbs instead of Divine Orbs; everything is saved in Divine Orbs
+        public string PriceUnit { get; set; }              // of the market page: chaos, divine or exalted
+        public List<string> Pins { get; set; }             // items of the market page whose prices stay in the menu
         public List<string> Leagues { get; set; }          // from the currency exchange feed
         public List<string> Seen { get; set; }             // guides that were shown, see HubGuide.cs
 
@@ -114,6 +116,7 @@ namespace AutoCraft
             DepositClick = d.DepositClick; CopyHotkey = d.CopyHotkey;
             ActionDelayMs = d.ActionDelayMs; TabWaitMs = d.TabWaitMs;
             LookForUpdates = true; LastRun = ""; League = ""; Leagues = new List<string>(); Seen = new List<string>();
+            PriceUnit = "chaos"; Pins = new List<string> { "Currency/CurrencyModValues", "Currency/CurrencyAddModToRare" };
         }
 
         public bool ByHand(string currency) { Pt p; return Slots.TryGetValue(currency, out p) && p.Set; }

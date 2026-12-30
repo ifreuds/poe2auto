@@ -49,7 +49,7 @@ namespace AutoCraft
         const string Aside = ".replaced", Incoming = ".incoming", Before = "previous";
 
         // What the app writes itself. Add new settings and log files here.
-        static readonly string[] Own = { "settings.json", "config.json", "waystone.json", "waystones.jsonl", "tablet.json", "tablet-rolls.json", "tablet-odds.json", "jewel.json", "jewel-log.json", "craft-log.json", "prices.json", "history.jsonl" };
+        static readonly string[] Own = { "settings.json", "config.json", "waystone.json", "waystones.jsonl", "tablet.json", "tablet-rolls.json", "tablet-odds.json", "jewel.json", "jewel-log.json", "craft-log.json", "prices.json", "market.json.gz", "history.jsonl" };
 
         static byte[] Get(string name)
         {

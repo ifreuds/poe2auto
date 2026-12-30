@@ -193,6 +193,16 @@ The log is in `craft-log.json`, the last known prices in `prices.json`, both onl
 
 The older window for amulets still opens with `AutoCraft.exe /gear`.
 
+## Market prices
+
+Prices of everything on the currency exchange, plus uniques and tablets, in chaos, divine or exalted. Search, pick a kind, click a title to sort. Click an item for its last 7 days.
+
+- **Star**: pins an item, so its price stays in the menu.
+- The list is new every hour. The last one is kept as `market.json.gz`, so it also opens without internet.
+- Exchange prices are what players really paid, from GGG's public trade history. Prices of uniques and tablets are asking prices from [poe.ninja](https://poe.ninja). A price with few trades or few items on sale is marked, because it can be off.
+- Rare gear and waystones have no price here, because each one is different.
+- `.github/workflows/market.yml` makes the list on GitHub once an hour and puts it on the branch `market-data`. The app only reads that one file.
+
 ## Rebuilding from source
 
 Edit the `.cs` files, then double-click `build.bat`. It compiles with the C# compiler that ships with Windows, so Visual Studio is not needed. `AutoCraft.exe /old` still opens the old windows for everything.
