@@ -12,6 +12,8 @@ import sys
 from PIL import Image
 
 # Not made here: way-tab.jpg and craft-key.jpg, cut by hand from screenshots of the game, without tab names and stack counts.
+MENU = 232  # the menu on the left of every page picture is left out
+
 # guide picture: page picture, left, top, width. The height is always half the width.
 CUTS = {
     "way-setup": ("04-setup-folder", 370, 180, 800),
@@ -41,6 +43,7 @@ def main():
     os.makedirs(out, exist_ok=True)
     for name, (page, x, y, w) in CUTS.items():
         im = Image.open(os.path.join(pages, page + ".png")).convert("RGB")
+        x += MENU
         box = (x, y, x + w, y + w // 2)
         if box[2] > im.width or box[3] > im.height:
             raise SystemExit("%s does not fit into %s" % (name, page))

@@ -132,16 +132,11 @@ namespace AutoCraft
             take("19-result");
             last = new RunResult { Error = true, End = "Out of currency: Exalted Orb.", Count = 310, Time = "11 min", Used = new Dictionary<string, int> { { "Exalted Orb", 620 } } };
             take("20-stopped"); last = null;
-            kind = "tab"; view = "goals"; picked = 0; goalType = "Ritual"; take("21-goals-empty");
-            const string omens = "Ritual Favours in Map have (35-70)% increased chance to be Omens", again = "Ritual Altars in Map allow rerolling Favours (1-3) additional times", rare = "Map has (25-35)% increased number of Rare Monsters";
-            tab.Goal("Ritual").Good.AddRange(new[] { new WantedMod { Mod = omens, Min = 60 }, new WantedMod { Mod = again, Min = 2 } });
-            tab.Goals.Add(new TabletGoal { Type = "Breach", Pair = true, Good = { new WantedMod { Mod = rare }, new WantedMod { Mod = "Breaches in Map have (5-15)% increased Pack Size" } } });
-            take("21-goals-suffix");
-            goalType = "Breach"; take("21-goals-pair");
-            tab.Goal("Breach").Good.RemoveAt(0); take("21-goals-half"); tab.Goal("Breach").Good.Insert(0, new WantedMod { Mod = rare });
-            tab.Goal("Breach").Mode = TabletGoal.Alchemy; take("21-goals-alchemy"); tab.Goal("Breach").Mode = TabletGoal.Check;
-            goalType = "Ritual"; picking = "good"; take("21-goals-pick"); picking = null;
-            view = "sort"; take("22-tablets-empty");
+            kind = "tab"; view = "lists"; take("21-tab-lists-empty");
+            const string omens = "Ritual Favours in Map have (35-70)% increased chance to be Omens", again = "Ritual Altars in Map allow rerolling Favours (1-3) additional times", tribute = "Monsters Sacrificed at Ritual Altars in Map grant (18-30)% increased Tribute";
+            Press(this, "New Ritual list");
+            if (tab.Lists.Count != 1 || view != "prices" || tab.List.Type != "Ritual") throw new Exception("a click on a tablet does not make its list");
+            take("21-tab-prices-empty");
             // made-up rolls and estimates, only for the picture
             view = "odds"; oddsState = "failed"; take("22-odds-none");
             var dice = new Random(5);
@@ -160,27 +155,50 @@ namespace AutoCraft
             if (clock.ElapsedMilliseconds > 4000) throw new Exception("the details of a long run are slow: " + clock.ElapsedMilliseconds + " ms");
             details = false; last = null; log.Clear();
             rollWay = TabletRolls.First; goalType = "Ritual"; tabOdds = null; tabRolls = new TabletRolls(); view = "sort";
-            // the starter setup, from the good modifiers to the filled lists
-            string before = ser.Serialize(tab);
-            view = "goals"; StartOf("Ritual"); picking = "start"; take("21-start-first");
-            TabletStart start = StartOf("Ritual");
-            start.Mods.Add(new StartMod { Mod = "Favours Deferred at Ritual Altars in Map reappear (25-40)% sooner" });
-            for (int i = 0; i < 3; i++) { start.Mods[i].Price = new[] { 40, 25, 8 }[i]; start.Mods[i].PriceDate = DateTime.Now.ToString("yyyy-MM-dd"); start.Mods[i].League = app.League; }
-            take("21-start-priced");
-            SubmitStart(start); take("22-start-result");
-            if (tab.Filters.Count != 6 || tab.Goal("Ritual").Good.Count != 3) throw new Exception("the starter setup made " + tab.Filters.Count + " filters");
-            toast.Child = null; tab = ser.Deserialize<TabletConfig>(before); picked = 0; view = "sort"; picking = null;
-            tab.Filters.Add(new TabletFilter { Type = "Ritual", Target = "Ritual top", Price = 35, Coin = TabletConfig.Chaos, PriceDate = DateTime.Now.ToString("yyyy-MM-dd"), League = app.League, Need = 2, Wanted = { new WantedMod { Mod = omens, Min = 65 }, new WantedMod { Mod = again, Min = 2 } } });
-            tab.Filters.Add(new TabletFilter { Type = "Ritual", Target = "Ritual rest" });
-            tab.Filters.Add(new TabletFilter { Type = "Breach", Target = "Breach", Price = 2, Coin = TabletConfig.Divine, Wanted = { new WantedMod { Mod = rare } } });
-            take("22-tablets-filter");
-            scrolled["filter"] = 2000; take("22-tablets-price"); scrolled.Remove("filter");
-            picked = 1; take("22-tablets-rest"); picked = 0;
-            lowOpen = true; take("22-tablets-low"); tab.MoveLow = true; take("22-tablets-junk"); lowOpen = false;
-            picking = "league"; take("22-tablets-league");
-            picking = "must"; take("23-tablets-modifiers"); picking = null;
-            Toast("Filter deleted: Delirium rest", "Undo", () => { }); take("24-toast"); toast.Child = null;
-            view = "craft"; take("25-tablets-craft"); running = true; now = Step.Of("Regal Orb: 12 of 38", true); take("25-tablets-running"); running = false;
+            // the tablet flow, by pressing what the player presses
+            view = "prices"; Render(); UpdateLayout();
+            foreach (TabletMod m in tabMods.All) { if (tabOdds == null) tabOdds = new TabletOdds { Patch = "sample", Read = "2026-12-01" }; tabOdds.Weights[m.Text] = 100 * dice.Next(1, 10); }
+            tabOdds.Weights[again] = 40;
+            Render(); UpdateLayout();
+            Action<string, bool, double, string> price = (mods, magic, amount, coin) =>
+            {
+                foreach (string m in mods.Split('|')) { Press(this, tabMods.Get(m).Short); draft.Mods.Last().Min = m == omens ? 60 : m == again ? 2 : 0; }
+                draft.Magic = magic; draft.Price = amount; draft.Coin = coin;
+                if (mods == again + "|" + omens) { take("22-tab-prices-ticked"); }
+                Render(); UpdateLayout();
+                Press(this, "Add to list");
+            };
+            price(again, true, 10, TabletConfig.Divine); price(omens, false, 20, TabletConfig.Chaos); price(omens + "|" + tribute, false, 30, TabletConfig.Chaos); price(again + "|" + omens, false, 20, TabletConfig.Divine);
+            if (tab.List.Prices.Count != 4 || tab.List.Prices.Any(x => x.Date.Length == 0) || draft.Mods.Count != 0) throw new Exception("adding prices made " + tab.List.Prices.Count);
+            tab.List.Normal.Price = 3; tab.List.Nothing.Price = 2;
+            take("22-tab-prices");
+            Press(this, "Confirm the list");
+            if (view != "plan") throw new Exception("confirming opens " + view);
+            take("23-tab-plan");
+            tab.List.StopMagic = true; take("23-tab-plan-magic"); tab.List.StopMagic = false;
+            TabletOdds keepOdds = tabOdds; tabOdds = null; take("23-tab-plan-guess"); tabOdds = keepOdds; Render(); UpdateLayout();
+            Press(this, "Looks good, craft");
+            if (view != "craft" || tab.List.Seen != tab.List.Stamp()) throw new Exception("accepting the plan opens " + view);
+            take("24-tab-craft-setup");
+            foreach (Spot s in Spots().Where(x => !x.Ok).ToList()) s.Tab.Tab = new Pt(740, 300);
+            tab.ChangeGridSize(12); take("24-tab-craft");
+            running = true; now = Step.Of("Regal Orb: 12 of 38", true); take("24-tab-running"); running = false;
+            TabletPlan plan = MakePlan(tab);
+            var o = new TabletOutcome { When = DateTime.Now.ToString("yyyy-MM-ddTHH:mm:ss"), Time = "15 min", Crafted = 130, Normal = 390, Orbs = 12, Expected = 130 * plan.CraftWorth, Rows = 12 };
+            int[] many = { 0, 1, 2, 5, 122, 0 }, at = TabletLayout.Starts(many, 144, 12, TabletLayout.Auto);
+            for (int i = 0; i < many.Length; i++) o.Groups.Add(new TabletGroup { Name = i == 4 ? TabletGroup.Nothing : i == 5 ? TabletGroup.Rest : "", Mods = i < 4 ? plan.Prices[i].Mods : new List<WantedMod>(), Count = many[i], Made = many[i], Start = many[i] > 0 ? at[i] : -1, Chaos = i < 4 ? tab.InChaos(plan.Prices[i]) : 2 });
+            last = new RunResult { Tablets = true, Finished = true, Count = 130, Time = "15 min", Outcome = o }; tab.List.Last = o;
+            take("25-tab-result"); last.Outcome = o;
+            last = new RunResult { Tablets = true, Error = true, End = "Out of currency: Regal Orb.", Count = 41, Time = "6 min", Used = new Dictionary<string, int> { { "Regal Orb", 12 } } }; take("25-tab-stopped"); last = null;
+            take("25-tab-where");
+            tab.Lists.Add(new TabletList { Name = "Breach hiveblood", Type = "Breach", Prices = { new TabletPrice { Price = 40, Date = "2026-12-01", League = app.League, Mods = { new WantedMod { Mod = "(30-60)% increased Quantity of Hiveblood found in Map" } } } } });
+            view = "lists"; take("21-tab-lists");
+            Press(this, "Open " + tab.Lists[0].Name);
+            if (view != "craft") throw new Exception("a list with a known plan opens " + view);
+            root.Width = MenuWidth + 960; view = "prices"; take("22-tab-prices-small"); view = "plan"; take("23-tab-plan-small"); view = "craft"; take("24-tab-craft-small"); root.Width = MenuWidth + PageWidth;
+            picking = "league"; view = "prices"; take("22-tab-league"); picking = null;
+            Toast("List deleted: Breach hiveblood", "Undo", () => { }); take("24-toast"); toast.Child = null;
+            tabOdds = null;
             view = "setup"; setupAt = "options"; take("26-tablets-options");
             // renaming keeps the position of the tab
             kind = "way"; view = "sort"; picked = 0;
@@ -413,6 +431,14 @@ namespace AutoCraft
                 if (c is T) yield return (T)c;
                 foreach (T x in Inside<T>(c)) yield return x;
             }
+        }
+
+        static void Press(DependencyObject at, string name)
+        {
+            ((Window)at).UpdateLayout();
+            Button b = Buttons(at).FirstOrDefault(x => System.Windows.Automation.AutomationProperties.GetName(x) == name) ?? Buttons(at).FirstOrDefault(x => Texts(x).Any(t => t.Text == name));
+            if (b == null) throw new Exception("there is no button \"" + name + "\"");
+            b.RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent));
         }
 
         static IEnumerable<Button> Buttons(DependencyObject o) { return Inside<Button>(o); }

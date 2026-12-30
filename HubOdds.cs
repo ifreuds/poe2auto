@@ -25,6 +25,7 @@ namespace AutoCraft
         readonly object rollLock = new object();
         int unsaved;                // orbs since tablet-rolls.json was written
         string rollWay = TabletRolls.First;
+        string goalType = "";       // the tablet type on this page
 
         // The first start with this version also takes over what tablet.log knows about earlier runs. Only then may that log be cut.
         void LoadRolls(ref string problem)
@@ -79,7 +80,7 @@ namespace AutoCraft
                 {
                     oddsState = got == null ? "failed" : "done";
                     if (got != null) { tabOdds = got; Write(OddsFile, got); }
-                    if (page == "craft" && view == "odds" && !running) Render();
+                    if (page == "craft" && Tablets && !running && (view == "odds" || view == "plan" || view == "prices" && draft.Mods.Count == 0)) Render();
                 });
             }) { IsBackground = true }.Start();
         }

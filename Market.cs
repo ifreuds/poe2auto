@@ -133,19 +133,15 @@ namespace AutoCraft
                 yield return min <= 0 ? Obj("id", "explicit.stat_" + id) : Obj("id", "explicit.stat_" + id, "value", m.Lower ? Obj("max", -min) : Obj("min", min));
         }
 
-        // Rare (or magic) tablets, buyout only, with what the filter asks for and at least this many uses left.
-        public static object Tablets(TabletFilter f, TabletMods mods, int minUses, bool magic = false)
+        // Tablets of one kind, buyout only, with all of these modifiers and at least this many uses left. rarity: normal, magic or rare.
+        public static object Tablets(string type, IEnumerable<WantedMod> wanted, TabletMods mods, int minUses, string rarity)
         {
             var stats = new List<object> { Obj("type", "and", "filters", new[] { Obj("id", "pseudo.pseudo_number_of_uses_remaining", "value", Obj("min", minUses)) }) };
-            var wanted = f.Wanted.Where(w => mods.Get(w.Mod) != null).Select(w => new { Mod = mods.Get(w.Mod), w.Min }).ToList();
-            Action<bool?, int> count = (prefix, need) => stats.Add(Obj("type", "count", "value", Obj("min", need), "filters", wanted.Where(w => prefix == null || w.Mod.IsPrefix == prefix).SelectMany(w => Stat(w.Mod, w.Min)).ToArray()));
-            if (f.Pair) { count(true, 1); count(false, 1); }
-            if (wanted.Count > 0 && (!f.Pair || f.Needed > 2)) count(null, Math.Min(f.Needed, wanted.Count));
-            object[] never = f.Never.Select(n => mods.Get(n)).Where(m => m != null).SelectMany(m => Stat(m, 0)).ToArray();
-            if (never.Length > 0) stats.Add(Obj("type", "not", "filters", never));
+            // a modifier with two numbers on the site has to match one of them only, so each modifier is its own group
+            foreach (WantedMod w in wanted) { TabletMod m = mods.Get(w.Mod); if (m != null) stats.Add(Obj("type", "count", "value", Obj("min", 1), "filters", Stat(m, w.Min).ToArray())); }
             Dictionary<string, object> q = Obj("status", Obj("option", "securable"), "stats", stats,
-                "filters", Obj("type_filters", Obj("filters", Obj("category", Obj("option", "map.tablet"), "rarity", Obj("option", magic ? "magic" : "rare")))));
-            if (f.Type != "Any") q["type"] = f.Type + " Tablet";
+                "filters", Obj("type_filters", Obj("filters", Obj("category", Obj("option", "map.tablet"), "rarity", Obj("option", rarity)))));
+            q["type"] = type + " Tablet";
             return q;
         }
     }

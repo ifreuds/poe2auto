@@ -43,7 +43,7 @@ namespace AutoCraft
             return new List<Place>
             {
                 new Place { Id = "way", Group = "Craft", Name = "Waystones", Icon = WayIcon, Open = () => OpenCrafter("way", "craft"), Line = () => LastOf("way", "Craft a full tab, then sort it"), Picture = () => Icons.Get(Icons.Waystone(15), 108, true) },
-                new Place { Id = "tab", Group = "Craft", Name = "Tablets", Icon = MenuTabletIcon, Open = () => OpenCrafter("tab", "craft"), Line = () => LastOf("tab", "Craft and sort by price"), Picture = () => Icons.Get("Ritual Tablet", 104, true) },
+                new Place { Id = "tab", Group = "Craft", Name = "Tablets", Icon = MenuTabletIcon, Open = () => OpenCrafter("tab", "lists"), Line = () => LastOf("tab", "Craft and sort by price"), Picture = () => Icons.Get("Ritual Tablet", 104, true) },
                 new Place { Id = "roll", Group = "Craft", Name = "Gear rolling", Icon = RollIcon, Open = OpenJewel, Line = () => rolled.Count == 0 ? "Roll one item until it hits" : rolled[rolled.Count - 1].Base + (rolled[rolled.Count - 1].IsHit() ? ", hit" : ", no hit"), Picture = SwordPicture },
                 new Place { Id = "mods", Group = "Craft", Name = "Mod book", Icon = BookIcon, Open = OpenModBook, Line = () => "Every modifier for " + jewelMods.Kinds.Count + " item types", Picture = () => ArtOfBase("Wyrmscale Coat", 150) },
                 new Place { Id = "log", Group = "Track", Name = "Crafting log", Icon = LogIcon, Open = () => OpenLog(), Line = LogLine, Picture = () => ArtOfBase("Gold Amulet", 108) },
@@ -231,7 +231,7 @@ namespace AutoCraft
         static Grid ShelfRow(UIElement name, IList<UIElement> cells)
         {
             var g = new Grid();
-            g.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(176) });
+            g.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(156) });
             g.Children.Add(name);
             for (int i = 0; i < 4; i++)
             {
@@ -263,6 +263,8 @@ namespace AutoCraft
             return Scenes[id] = b;
         }
 
+        static readonly Brush Shade = new LinearGradientBrush((Color)ColorConverter.ConvertFromString("#e6100e0f"), (Color)ColorConverter.ConvertFromString("#00100e0f"), new Point(0.1, 1), new Point(0.62, 0.3));
+
         // A drawn scene, the item on it, and the name in the corner.
         Button SceneCard(Place p)
         {
@@ -272,15 +274,18 @@ namespace AutoCraft
             if (Scene(p.Id) != null) back.Background = new ImageBrush(Scene(p.Id)) { Stretch = Stretch.UniformToFill, AlignmentX = AlignmentX.Right, RelativeTransform = zoom };
             var light = new Border { CornerRadius = new CornerRadius(16), Background = Ui.Hex("#ffd9c9"), Opacity = 0, IsHitTestVisible = false };
             var lift = new TranslateTransform();
+            var size = new ScaleTransform(); // the item gets smaller with the card
             FrameworkElement item = p.Picture();
-            var place = new Border { Child = item, RenderTransform = lift, HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 14, 0) };
-            if (p.Id == "roll") { place.Margin = new Thickness(0, -14, -92, -160); place.VerticalAlignment = VerticalAlignment.Top; } // only the hilt, so it is easy to recognise
+            var place = new Border { Child = item, RenderTransform = lift, HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Top, Margin = new Thickness(0, p.Id == "mods" ? 8 : 20, 14, 0), LayoutTransform = size };
+            if (p.Id == "roll") { place.Margin = new Thickness(0, -14, -92, -160); } // only the hilt, so it is easy to recognise
             TextBlock name = Ui.Text(p.Name, 20, null, true), line = Ui.Text(p.Line(), 14, Ui.Hex("#d3cbcc"));
+            line.HorizontalAlignment = HorizontalAlignment.Left;
             var words = Ui.Col(name, line);
             words.VerticalAlignment = VerticalAlignment.Bottom; words.HorizontalAlignment = HorizontalAlignment.Left;
             words.Effect = new System.Windows.Media.Effects.DropShadowEffect { BlurRadius = 10, ShadowDepth = 0, Color = Colors.Black, Opacity = 1 };
-            g.Children.Add(back); g.Children.Add(light); g.Children.Add(place); g.Children.Add(words.At(18, 0, 18, 14));
-            g.SizeChanged += delegate { g.Clip = new RectangleGeometry(new Rect(0, 0, g.ActualWidth, g.ActualHeight), 16, 16); line.MaxWidth = Math.Max(90, g.ActualWidth * 0.62); };
+            var dark = new Border { CornerRadius = new CornerRadius(16), Background = Shade, IsHitTestVisible = false }; // keeps the words readable
+            g.Children.Add(back); g.Children.Add(light); g.Children.Add(place); g.Children.Add(dark); g.Children.Add(words.At(18, 0, 18, 14));
+            g.SizeChanged += delegate { g.Clip = new RectangleGeometry(new Rect(0, 0, g.ActualWidth, g.ActualHeight), 16, 16); line.MaxWidth = Math.Max(120, g.ActualWidth * 0.66); size.ScaleX = size.ScaleY = Math.Max(0.76, Math.Min(1, Math.Min(g.ActualWidth / 320, g.ActualHeight / 176))); };
             Button b = Ui.Raw(g, p.Open, Ui.Panel, Ui.Panel, Ui.Raised, 18, 0, 0);
             b.HorizontalAlignment = HorizontalAlignment.Stretch; b.VerticalAlignment = VerticalAlignment.Stretch;
             b.HorizontalContentAlignment = HorizontalAlignment.Stretch; b.VerticalContentAlignment = VerticalAlignment.Stretch;
