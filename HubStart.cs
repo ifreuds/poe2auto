@@ -254,7 +254,7 @@ namespace AutoCraft
             for (int i = 0; i < library.Sections.Count; i++) if (library.For(jewel.Kind).Any(e => e.Section == i)) { modSection = i; take("63-library-" + i); }
             modSection = -1; find = "attack speed"; take("64-library-search"); find = "";
             UseKind("Wand Fire"); jewel.Now().Add(new JewelWanted { Mod = jewelMods.For("Wand Fire").First(m => library.Weight("Wand Fire", m, 1) == 0).Id() }); modSection = 0; take("65-library-wand"); modSection = -1;
-            jewelView = "roll"; take("66-no-weight");
+            UseKind("Ring"); jewel.Levels["Ring"] = 82; modsOpen.Clear(); modsOpen.Add("prefix: +# to maximum Life"); take("65-library-ring"); jewel.Levels.Remove("Ring"); UseKind("Wand Fire"); jewelView = "roll"; take("66-no-weight");
             jewel.Kind = "Amulet"; seen = null;
             JewelPicking(); find = "skills"; take("32-jewel-search"); find = "";
             // a private league is not in the feed: the old rate stays and says where it is from
