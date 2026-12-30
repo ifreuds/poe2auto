@@ -146,8 +146,8 @@ namespace AutoCraft
             var left = new StackPanel();
             Action<int, string, int> entry = (at, name, n) =>
             {
-                Button b = Ui.ListRow(Ui.Split(Ui.Columns(new double[] { 32, 0 }, SectionIcon(at, 26).At(-4), Ui.Text(name, 14, at == modSection ? Ui.Ink : Ui.Dim, at == modSection)), Ui.Text(n.ToString(), 13, Ui.Dim)), at == modSection, () => { modSection = at; find = ""; Render(); }, 36);
-                b.Padding = new Thickness(8, 0, 8, 0);
+                Button b = Ui.ListRow(Ui.Split(Ui.Columns(new double[] { 26, 0 }, SectionIcon(at, 26).At(-6), Ui.Text(name, 14, at == modSection ? Ui.Ink : Ui.Dim, at == modSection)), Ui.Text(n.ToString(), 13, Ui.Dim)), at == modSection, () => { modSection = at; find = ""; Render(); }, 36);
+                b.Padding = new Thickness(8, 0, 6, 0);
                 left.Children.Add(b.At(0, 0, 0, 1));
             };
             entry(-1, "Normal", jewelMods.For(kind).Count);
