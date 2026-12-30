@@ -13,7 +13,7 @@ from PIL import Image
 
 # guide picture: page picture, left, top, width. The height is always half the width.
 CUTS = {
-    "way-setup": ("04-setup-folder", 370, 150, 800),
+    "way-setup": ("04-setup-folder", 370, 180, 800),
     "way-sort": ("14-sorting", 0, 66, 1000),
     "way-run": ("18-running", 190, 190, 800),
     "tab-goals": ("21-goals-half", 370, 160, 800),
