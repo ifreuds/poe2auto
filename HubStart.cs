@@ -271,7 +271,7 @@ namespace AutoCraft
             page = "mods"; app.BookLevel = 82;
             foreach (string big in new[] { "", "-big" })
             {
-                root.Width = big.Length > 0 ? 1920 : 1180; root.Height = big.Length > 0 ? 1010 : 740;
+                root.Width = big.Length > 0 ? 1920 : MenuWidth + PageWidth; root.Height = big.Length > 0 ? 1010 : 740;
                 bookKind = ""; take("61-book" + big); find = "life"; take("61-book-search" + big); find = "";
                 bookKind = "Ring"; modsOpen.Add("prefix: +# to maximum Life"); modsOpen.Add("suffix: +#% to Fire Resistance"); take("62-book-ring" + big); modsOpen.Clear();
                 app.BookSide = true; take("62-book-side" + big); app.BookSide = false;
