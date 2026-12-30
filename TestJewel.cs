@@ -155,6 +155,21 @@ Gain 28(28-35) Mana per enemy killed
 Fractured Item
 ";
 
+        // The short names and rolls of the mod book.
+        static void Books(JewelMods mods)
+        {
+            Check(Book.Plain("+#% to Fire Resistance") == "Fire Resistance" && Book.Plain("Adds # to # Physical Damage to Attacks") == "Adds Physical Damage to Attacks" && Book.Plain("#% increased Light Radius / #% increased Mana Regeneration Rate") == "Increased Light Radius, Increased Mana Regeneration Rate", "book: names without numbers");
+            Check(Book.Roll("Adds # to # Fire Damage", "Adds (12-19) to (22-32) Fire Damage") == "12-19 to 22-32" && Book.Roll("+#% to Fire Resistance", "+(41-45)% to Fire Resistance") == "41-45%" && Book.Roll("#% increased A / # to B", "15% increased A / (18-22) to B") == "15% / 18-22", "book: rolls");
+            Check(Book.Key("+(41-45)% to Fire Resistance") == Book.Key("+#% to Fire Resistance"), "book: the same modifier from another way");
+            Check(Book.Percent(0.123) == "12%" && Book.Percent(0.0786) == "7.9%" && Book.Percent(0.0001) == "<0.1%" && Book.Percent(0) == "", "book: percent");
+            List<JewelMod> all = mods.Kinds.SelectMany(k => mods.For(k.Id)).Distinct().ToList();
+            List<string> odd = all.Where(m => Book.Plain(m.Text).Contains("#") || Book.Plain(m.Text).Length < 4).Select(m => m.Text).ToList();
+            Check(odd.Count == 0, "book: no numbers left in " + all.Count + " names" + (odd.Count > 0 ? ": " + string.Join("; ", odd.Take(5).ToArray()) : ""));
+            odd = all.SelectMany(m => m.Tiers.Where(t => m.Text.Contains("#") && Book.Roll(m.Text, t.Text).Length == 0).Select(t => m.Text + " = " + t.Text)).ToList();
+            Check(odd.Count == 0, "book: every tier has its roll" + (odd.Count > 0 ? ": " + string.Join("; ", odd.Take(5).ToArray()) : ""));
+            Check(mods.Kinds.All(k => Book.Face(mods, k.Id).Art.Length > 0 && Book.Face(mods, k.Id).Kind == k.Id) && Book.Face(mods, "Ring").Name == "Gold Ring" && Book.Face(mods, "Two-hand sword").Name == "Ritual Sword", "book: a common picture for every type");
+        }
+
         static void Odds(JavaScriptSerializer ser)
         {
             GearLibrary lib = ser.Deserialize<GearLibrary>(File.ReadAllText("gear-library.json", Encoding.UTF8));
@@ -379,6 +394,7 @@ Fractured Item
             Check(o.X.Result == "ready" && g.Clicks == 0 && !o.Error, "already has it: nothing is used");
 
             Odds(ser);
+            Books(mods);
 
             // log
             var log = new List<JewelRecord>();

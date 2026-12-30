@@ -230,7 +230,7 @@ namespace AutoCraft
         {
             var m = new JewelMods(DemoGear());
             var all = new JavaScriptSerializer { MaxJsonLength = int.MaxValue }.Deserialize<List<Material>>(File.ReadAllText(Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "materials.json")));
-            return all.Where(x => x.Group == "Essences" || x.Group == "Alloys" || x.Name.EndsWith("Rune") || x.Name.StartsWith("Bloodvial") || x.Group == "Orbs" || x.Group == "Omens" || x.Name.Contains("Collarbone") || x.Name.Contains("the Abyss")).Select(x => x.Art).Concat(m.Kinds.Select(k => m.Bases(k.Id)[0]).Concat(m.Bases("Gloves Str Dex")).Concat(m.Bases("Bow")).Concat(new[] { "Greatsword", "Heavy Belt", "Prismatic Ring", "Stellar Amulet", "Solar Amulet" }.Select(n => m.Base(n))).Select(b => b.Art)).ToList();
+            return all.Where(x => x.Group == "Essences" || x.Group == "Alloys" || x.Name.EndsWith("Rune") || x.Name.StartsWith("Bloodvial") || x.Group == "Orbs" || x.Group == "Omens" || x.Name.Contains("Collarbone") || x.Name.Contains("the Abyss")).Select(x => x.Art).Concat(m.Kinds.Select(k => m.Bases(k.Id)[0]).Concat(m.Kinds.Select(k => Book.Face(m, k.Id))).Concat(m.Bases("Gloves Str Dex")).Concat(m.Bases("Bow")).Concat(new[] { "Greatsword", "Heavy Belt", "Prismatic Ring", "Stellar Amulet", "Solar Amulet" }.Select(n => m.Base(n))).Select(b => b.Art)).ToList();
         }
 
         void DemoJewel(Action<string> take, Action<string> shotAsIs)
@@ -267,12 +267,23 @@ namespace AutoCraft
             want("Two-hand sword", "#% increased Attack Speed", 2); want("Two-hand sword", "Adds # to # Physical Damage", 1); want("Two-hand sword", "#% increased Physical Damage", 2);
             take("60-sword-roll");
             tiersOpen.Add("suffix: #% increased Attack Speed"); take("60-sword-tiers"); tiersOpen.Clear();
-            jewelPick = "mods"; modsOpen.Add("prefix: Adds # to # Fire Damage"); take("61-sword-picker"); modsOpen.Clear(); jewelPick = null;
-            jewelView = "mods"; modsOpen.Add("prefix: #% increased Physical Damage"); modsOpen.Add("prefix: Adds # to # Fire Damage"); take("62-library");
-            for (int i = 0; i < library.Sections.Count; i++) if (library.For(jewel.Kind).Any(e => e.Section == i)) { modSection = i; take("63-library-" + i); }
-            modSection = -1; find = "attack speed"; take("64-library-search"); find = "";
-            UseKind("Wand Fire"); jewel.Now().Add(new JewelWanted { Mod = jewelMods.For("Wand Fire").First(m => library.Weight("Wand Fire", m, 1) == 0).Id() }); modSection = 0; take("65-library-wand"); modSection = -1;
-            jewelView = "roll"; take("66-no-weight");
+            jewelPick = "mods"; modsOpen.Add("prefix: Adds # to # Fire Damage"); take("60-sword-picker"); modsOpen.Clear(); jewelPick = null;
+            page = "mods"; app.BookLevel = 82;
+            foreach (string big in new[] { "", "-big" })
+            {
+                root.Width = big.Length > 0 ? 1920 : 1180; root.Height = big.Length > 0 ? 1010 : 740;
+                bookKind = ""; take("61-book" + big); find = "life"; take("61-book-search" + big); find = "";
+                bookKind = "Ring"; modsOpen.Add("prefix: +# to maximum Life"); modsOpen.Add("suffix: +#% to Fire Resistance"); take("62-book-ring" + big); modsOpen.Clear();
+                app.BookSide = true; take("62-book-side" + big); app.BookSide = false;
+                app.BookView = "tiers"; take("63-book-tiers" + big); app.BookView = "levels"; take("63-book-levels" + big);
+                app.BookLevel = 75; bookKind = "Body armour Str"; take("63-book-levels-body" + big); app.BookLevel = 82; app.BookView = "list";
+                bookKind = "One-hand axe"; take("64-book-axe" + big); bookKind = "Wand Fire"; take("64-book-wand" + big); find = "zzz"; take("64-book-none" + big); find = "";
+            }
+            root.Width = 1120; root.Height = 600; bookKind = ""; take("61-book-small"); bookKind = "Ring"; take("62-book-small"); root.Width = 1180; root.Height = 740;
+            OpenBook("Two-hand sword", 70, jewelMods.Base("Greatsword"), Seen()); modsOpen.Add("prefix: Adds # to # Fire Damage"); take("65-book-item"); modsOpen.Clear();
+            foreach (int at in library.For(bookKind).Select(e => BookSectionOf(e)).Distinct().ToList()) { bookSection = at; take("66-book-other-" + at); }
+            bookSection = -1; app.BookLevel = 82; page = "jewel";
+            UseKind("Wand Fire"); jewel.Now().Add(new JewelWanted { Mod = jewelMods.For("Wand Fire").First(m => library.Weight("Wand Fire", m, 1) == 0).Id() }); take("66-no-weight");
             jewel.Kind = "Amulet"; seen = null;
             JewelPicking(); find = "skills"; take("32-jewel-search"); find = "";
             // a private league is not in the feed: the old rate stays and says where it is from

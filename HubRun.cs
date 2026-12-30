@@ -296,7 +296,7 @@ namespace AutoCraft
             else if (id == 4) Snapshot();
             else if (id == 2 && !running)
             {
-                if (page == "craft" && view != "odds" && !(Tablets && (tab.List == null || view == "lists"))) Start(mode != 2, mode != 1); else if (page == "jewel") StartJewel(); else Flash("Open a crafter first", "", Ui.Amber);
+                if (page == "craft" && view != "odds" && !(Tablets && (tab.List == null || view == "lists"))) Start(mode != 2, mode != 1); else if (page == "jewel") StartJewel(); else if (page == "mods") ReadItem(); else Flash("Open a crafter first", "", Ui.Amber);
             }
             return IntPtr.Zero;
         }

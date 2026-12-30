@@ -40,8 +40,10 @@ namespace AutoCraft
                 new Slide("roll-mods.jpg", "Pick what you want", "One hit is enough to stop. The slider asks for a better tier, and the app shows what it costs on average."),
                 new Slide("roll-hit.jpg", "Press F8 and let it roll", "It stops on a hit, when the orbs run out, or at your limit. Every item is kept under Past rolls.") } },
             { "mods", new[] {
-                new Slide("mods.jpg", "Everything your item can get", "All modifiers with their tiers and weights. What this item can't get is grey and says why."),
-                new Slide("mods-ways.jpg", "Not only chaos orbs", "Essences, alloys, bones, runes and corruption have their own lists on the left.") } },
+                new Slide("mods-find.jpg", "Choose an item", "Click a picture, or search a modifier to see which items can have it. The app can also read your item from the game."),
+                new Slide("mods.jpg", "Everything it can get", "The big number is the chance among prefixes or suffixes. Click modifiers to open their tiers, as many as you like."),
+                new Slide("mods-levels.jpg", "Find the right item level", "Item levels shows which level brings a new tier. Coloured boxes are the best tier."),
+                new Slide("mods-ways.jpg", "Not only chaos orbs", "Essences, alloys, bones, runes and corruption have their own lists.") } },
             { "log", new[] {
                 new Slide("log.jpg", "Every rolled item is here", "Type the base cost and the price when you know them. Items without prices wait and do not count yet.") } },
             { "craft", new[] {
@@ -64,7 +66,7 @@ namespace AutoCraft
 
         string GuideNow()
         {
-            return page == "settings" ? "settings" : page == "craft" ? (view == "odds" ? null : kind) : page != "jewel" ? null : jewelView == "craft" ? "craft" : jewelView == "log" ? "log" : jewelView == "mods" ? "mods" : "roll";
+            return page == "settings" ? "settings" : page == "craft" ? (view == "odds" ? null : kind) : page == "mods" ? "mods" : page != "jewel" ? null : jewelView == "craft" ? "craft" : jewelView == "log" ? "log" : "roll";
         }
 
         // The first visit of a page. Never over a run, and never while the player is in the game.

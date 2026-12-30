@@ -131,6 +131,9 @@ namespace AutoCraft
         public string League { get; set; }                 // for prices, as on the trade site
         public bool InChaos { get; set; }                  // show prices in Chaos Orbs instead of Divine Orbs; everything is saved in Divine Orbs
         public List<string> Leagues { get; set; }          // from the currency exchange feed
+        public string BookView { get; set; }              // the mod book: list, tiers or levels
+        public bool BookSide { get; set; }                // the mod book: tiers on the side instead of in the list
+        public int BookLevel { get; set; }                // the mod book: item level, 0 = all
         public List<string> Seen { get; set; }             // guides that were shown, see HubGuide.cs
 
         public AppSettings()
@@ -141,7 +144,7 @@ namespace AutoCraft
             BagFirst = new Pt(); BagLast = new Pt();
             DepositClick = d.DepositClick; CopyHotkey = d.CopyHotkey;
             ActionDelayMs = d.ActionDelayMs; TabWaitMs = d.TabWaitMs;
-            LookForUpdates = true; LastRun = ""; LastAt = ""; Runs = new List<RunNote>(); League = ""; Leagues = new List<string>(); Seen = new List<string>();
+            LookForUpdates = true; LastRun = ""; LastAt = ""; Runs = new List<RunNote>(); League = ""; Leagues = new List<string>(); BookView = "list"; BookLevel = 82; Seen = new List<string>();
         }
 
         public bool ByHand(string currency) { Pt p; return Slots.TryGetValue(currency, out p) && p.Set; }

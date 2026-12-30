@@ -159,11 +159,7 @@ Rolls one item with Chaos Orbs and stops the moment a modifier you want lands. A
 
 **Prices** are all shown in one unit. The two coins at the top right switch between divine and chaos.
 
-**Weights** are shown for every modifier and every tier: the weight itself, the total on that side, and the chance among prefixes or suffixes only and among all modifiers. `~` marks an estimate from a similar item type. Click a modifier, or the arrow next to it when you pick one, to see its tiers.
-
 **The odds** come from community weights on poe2db, because the game does not publish any. For swords, axes, claws, flails, shields, traps and Str/Dex/Int armour nobody has, so the app takes them from similar items and says that it is an estimate. A modifier without any weight shows "not available". The calculation follows the rules of a Chaos Orb: it takes away one random modifier that is not fractured, then adds one that fits the free side, the item level and the groups already on the item. Greater and Perfect orbs leave out tiers below modifier level 35 and 50, but never the best tier an item can have.
-
-**Modifiers** is the library: the normal modifiers of the type with all tiers, item levels and weights, and what comes from essences, alloys, bones (desecrated), bloodmarks, runes, corruption and more. Only the normal ones can be picked for rolling.
 
 **It stops when** a wanted modifier lands (it looks twice), the orbs run out, the limit is reached, you press F9, or something is wrong:
 
@@ -175,7 +171,7 @@ Rolls one item with Chaos Orbs and stops the moment a modifier you want lands. A
 
 The rate comes from the public data of the in-game currency exchange, once per hour. Click the rate at the top right to choose your league or type your own rate. The league is shared with the other crafters. A private league has no public rate, so type it.
 
-Settings are in `jewel.json`, the log in `jewel-log.json`. Both stay on this PC. Types, bases and modifiers are in `gear-data.json`, from the game data of version 1.0.1.2.2. After a game update, make it again with `tools/make-gear-data.py`. Weights and the other modifiers are in `gear-library.json`, made with `tools/make-gear-library.py` from poe2db. That file is under CC BY-NC-SA 3.0, like its source. Pictures of bases are downloaded when a page shows them and kept in `icons`.
+Settings are in `jewel.json`, the log in `jewel-log.json`. Both stay on this PC. Types, bases and modifiers are in `gear-data.json`, from the game data of version 1.0.1.2.2. After a game update, make it again with `tools/make-gear-data.py`, then run `tools/add-tags.py` for the tags. Weights and the other modifiers are in `gear-library.json`, made with `tools/make-gear-library.py` from poe2db. That file is under CC BY-NC-SA 3.0, like its source. Pictures of bases are downloaded when a page shows them and kept in `icons`.
 
 ### Crafting log
 
@@ -192,6 +188,18 @@ The rules for what fits are in `Fit.cs`. The ? next to a page's title opens a sh
 The log is in `craft-log.json`, the last known prices in `prices.json`, both only on this PC. The list of materials, `materials.json`, comes from the game data; make it again with `tools/make-materials.py`.
 
 The older window for amulets still opens with `AutoCraft.exe /gear`.
+
+## Mod book
+
+Everything an item type can get, on the PC and without loading. Open it from the start page, or with **Open in the mod book** in Gear rolling, which brings your item along. F8 reads the item in the middle slot of the currency tab, without a click.
+
+- **First page**: all gear types as pictures, armour by Str, Dex and Int. The search finds a modifier in all types and shows which items can have it.
+- **List**: prefixes and suffixes, grouped by theme. The big number is the chance among prefixes or suffixes, next to it the chance among all modifiers. Click a line to open its tiers, as many lines as you like, or show them **On the side**.
+- **Tiers**: all tiers side by side. **Item levels**: which level brings a new tier, to choose a base. Click a level to set it.
+- Essences, alloys, bones (desecrated), bloodmarks, runes, corruption and more have their own lists.
+- What your item can't get is grey, with the reason. A yellow level is too high for the item level you set.
+
+Weights are community estimates from poe2db. `~` marks an estimate from a similar item type, "no data" means that nobody has published one. The coloured words under a modifier are the game's tags; the search finds them too.
 
 ## Rebuilding from source
 

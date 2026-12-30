@@ -49,7 +49,7 @@ namespace AutoCraft
 
         static TextBlock Cut(TextBlock t) { t.TextWrapping = TextWrapping.NoWrap; t.TextTrimming = TextTrimming.CharacterEllipsis; t.ToolTip = t.Text; return t; }
         static T Right<T>(T e) where T : FrameworkElement { e.HorizontalAlignment = HorizontalAlignment.Right; e.VerticalAlignment = VerticalAlignment.Center; return e; }
-        static Border Rule() { return new Border { Height = 1, Background = Ui.Hover, Margin = new Thickness(0, 8, 0, 8) }; }
+        static Border ThinLine() { return new Border { Height = 1, Background = Ui.Hover, Margin = new Thickness(0, 8, 0, 8) }; }
 
         static double Typed(string s)
         {
@@ -498,7 +498,7 @@ namespace AutoCraft
             foreach (TabletGroup x in o.Groups.Where(g => g.Made > 0 && g.Name != TabletGroup.Rest))
             {
                 got.Children.Add(Ui.Columns(new double[] { 0, 96 }, Ui.Text(x.Made + " × " + NameOf(x)), Right(Ui.Text(Chaos(x.Made * x.Chaos), 16, null, true))));
-                got.Children.Add(Rule());
+                got.Children.Add(ThinLine());
             }
             p.Children.Add(Ui.Columns(new double[] { 0, 18, 390 }, Ui.Box(bars, 24), null, Ui.Box(got, 24)));
             p.Children.Add(Ui.Wrap(Ui.Primary("Craft more (F8)", () => Start(mode != 2, mode != 1)).At(0, 0, 10), Ui.Second("Update prices", () => { last = null; Go("craft", "prices"); }).At(0, 0, 10),

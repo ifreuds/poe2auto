@@ -45,7 +45,7 @@ namespace AutoCraft
                 new Place { Id = "way", Group = "Craft", Name = "Waystones", Icon = WayIcon, Open = () => OpenCrafter("way", "craft"), Line = () => LastOf("way", "Craft a full tab, then sort it"), Picture = () => Icons.Get(Icons.Waystone(15), 108, true) },
                 new Place { Id = "tab", Group = "Craft", Name = "Tablets", Icon = MenuTabletIcon, Open = () => OpenCrafter("tab", "lists"), Line = () => LastOf("tab", "Craft and sort by price"), Picture = () => Icons.Get("Ritual Tablet", 104, true) },
                 new Place { Id = "roll", Group = "Craft", Name = "Gear rolling", Icon = RollIcon, Open = OpenJewel, Line = () => rolled.Count == 0 ? "Roll one item until it hits" : rolled[rolled.Count - 1].Base + (rolled[rolled.Count - 1].IsHit() ? ", hit" : ", no hit"), Picture = SwordPicture },
-                new Place { Id = "mods", Group = "Craft", Name = "Mod book", Icon = BookIcon, Open = OpenModBook, Line = () => "Every modifier for " + jewelMods.Kinds.Count + " item types", Picture = () => ArtOfBase("Wyrmscale Coat", 150) },
+                new Place { Id = "mods", Group = "Craft", Name = "Mod book", Icon = BookIcon, Open = OpenBook, Line = () => "Every modifier for " + jewelMods.Kinds.Count + " item types", Picture = () => ArtOfBase("Wyrmscale Coat", 150) },
                 new Place { Id = "log", Group = "Track", Name = "Crafting log", Icon = LogIcon, Open = () => OpenLog(), Line = LogLine, Picture = () => ArtOfBase("Gold Amulet", 108) },
                 new Place { Id = "odds", Group = "Track", Name = "Tablet chances", Icon = OddsIcon, Open = () => OpenCrafter("tab", "odds"), Line = () => { int n = tabRolls.Used.Sum(o => o.Count); return n == 0 ? "What tablets really roll" : n.ToString("N0", CultureInfo.InvariantCulture) + " rolls counted"; }, Picture = () => Icons.Get("Breach Tablet", 104, true) }
             };
@@ -55,7 +55,7 @@ namespace AutoCraft
         string PlaceNow()
         {
             if (page == "craft") return !Tablets ? "way" : view == "odds" ? "odds" : "tab";
-            if (page == "jewel") return jewelView == "craft" ? "log" : jewelView == "mods" ? "mods" : "roll";
+            if (page == "jewel") return jewelView == "craft" ? "log" : "roll";
             return page;
         }
 
@@ -64,13 +64,6 @@ namespace AutoCraft
             CommitName();
             if (kind != which) { kind = which; picked = 0; last = null; setupAt = "source"; }
             Go("craft", where);
-        }
-
-        void OpenModBook()
-        {
-            if (jewelMods.Kinds.Count == 0) { OpenJewel(); return; } // says what is missing
-            result = null; resultText = ""; jewelPick = null; jewelView = "mods";
-            Go("jewel");
         }
 
         void OpenLog()
@@ -263,7 +256,7 @@ namespace AutoCraft
             return Scenes[id] = b;
         }
 
-        static readonly Brush Shade = new LinearGradientBrush((Color)ColorConverter.ConvertFromString("#e6100e0f"), (Color)ColorConverter.ConvertFromString("#00100e0f"), new Point(0.1, 1), new Point(0.62, 0.3));
+        static readonly Brush DarkEdge = new LinearGradientBrush((Color)ColorConverter.ConvertFromString("#e6100e0f"), (Color)ColorConverter.ConvertFromString("#00100e0f"), new Point(0.1, 1), new Point(0.62, 0.3));
 
         // A drawn scene, the item on it, and the name in the corner.
         Button SceneCard(Place p)
@@ -283,7 +276,7 @@ namespace AutoCraft
             var words = Ui.Col(name, line);
             words.VerticalAlignment = VerticalAlignment.Bottom; words.HorizontalAlignment = HorizontalAlignment.Left;
             words.Effect = new System.Windows.Media.Effects.DropShadowEffect { BlurRadius = 10, ShadowDepth = 0, Color = Colors.Black, Opacity = 1 };
-            var dark = new Border { CornerRadius = new CornerRadius(16), Background = Shade, IsHitTestVisible = false }; // keeps the words readable
+            var dark = new Border { CornerRadius = new CornerRadius(16), Background = DarkEdge, IsHitTestVisible = false }; // keeps the words readable
             g.Children.Add(back); g.Children.Add(light); g.Children.Add(place); g.Children.Add(dark); g.Children.Add(words.At(18, 0, 18, 14));
             g.SizeChanged += delegate { g.Clip = new RectangleGeometry(new Rect(0, 0, g.ActualWidth, g.ActualHeight), 16, 16); line.MaxWidth = Math.Max(120, g.ActualWidth * 0.66); size.ScaleX = size.ScaleY = Math.Max(0.76, Math.Min(1, Math.Min(g.ActualWidth / 320, g.ActualHeight / 176))); };
             Button b = Ui.Raw(g, p.Open, Ui.Panel, Ui.Panel, Ui.Raised, 18, 0, 0);
