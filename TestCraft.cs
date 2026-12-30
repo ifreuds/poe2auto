@@ -146,6 +146,67 @@ namespace AutoCraft
             Check(omens(fits(rare2, rare1), "Orb of Annulment") == "Omen of Dextral Annulment", "a lost suffix: " + omens(fits(rare2, rare1), "Orb of Annulment"));
             Check(mats.All.Where(m => m.Group == "Bones" && CraftFit.ForItem(m, mods.Kind("Bow"), "Bows")).All(m => m.Name.Contains("Jawbone")) && !CraftFit.ForItem(mats.Named("Armourer's Scrap"), mods.Kind("Bow"), "Bows") && CraftFit.ForItem(mats.Named("Armourer's Scrap"), mods.Kind("Boots Str"), "Boots"), "bones and quality only for their own item types");
             Check(fits(null, rare1).Ways.Count == 0, "nothing to compare with: nothing is offered");
+            // two real items, copied in the game on 31 December 2026
+            string sword = @"Item Class: Two Hand Swords
+Rarity: Rare
+Tempest Fang
+Greatsword
+--------
+Physical Damage: 103-234 (augmented)
+Lightning Damage: 2-126 (lightning)
+Critical Hit Chance: 7.50%
+Attacks per Second: 1.00
+--------
+Requires: Level 73, 274 (augmented) Str, 98 (augmented) Dex
+--------
+Sockets: S S 
+--------
+Item Level: 80
+--------
+{ Implicit Modifier {D} Attack }
+25% increased Melee Strike Range with this weapon
+--------
+{ Prefix Modifier """" (Tier: 1) }
+Greater Forgemark {D} Unscalable Value
+{ Desecrated Prefix Modifier ""Shocking"" (Tier: 4) {D} Damage, Elemental, Lightning, Attack }
+Adds 2(1-8) to 126(117-149) Lightning Damage
+{ Crafted Prefix Modifier ""Razor-sharp"" (Tier: 3) {D} Damage, Physical, Attack }
+Adds 22(21-32) to 44(36-54) Physical Damage
+{ Suffix Modifier ""of Frenzy"" (Tier: 1) }
+41(30-50)% chance when you gain a Frenzy Charge to gain an additional Frenzy Charge
+".Replace("{D}", "\u2014"), gloves = @"Item Class: Gloves
+Rarity: Rare
+Rapture Touch
+Ornate Mitts
+--------
+Armour: 171
+--------
+Requires: Level 70, 87 Str
+--------
+Item Level: 82
+--------
+{ Prefix Modifier ""Opalescent"" (Tier: 3) {D} Mana }
++87(80-89) to maximum Mana
+{ Suffix Modifier ""of Haast"" (Tier: 1) {D} Elemental, Cold, Resistance }
++43(41-45)% to Cold Resistance
+{ Suffix Modifier ""of the Vampire"" (Tier: 1) {D} Life, Physical, Attack }
+Leech 9.41(9-9.9)% of Physical Attack Damage as Life
+{ Suffix Modifier ""of the Titan"" (Tier: 1) {D} Attribute }
++32(31-33) to Strength
+{ Prefix Modifier ""Veiled"" }
+Desecrated Prefix
+".Replace("{D}", "\u2014");
+            CraftShot blade = CraftShot.Read(sword, mods, day), mitts = CraftShot.Read(gloves, mods, day);
+            Check(blade.Kind == mods.KindOf("Two Hand Swords", "Greatsword", "") && blade.Mods.Count == 4 && blade.Mods[0] == "P T1 Greater Forgemark" && blade.Mods[1] == "P T4 Adds 2 to 126 Lightning Damage (desecrated)" && blade.Mods[2] == "P T3 Adds 22 to 44 Physical Damage (crafted)" && blade.Mods[3].StartsWith("S T1 41% chance"), "a marked sword: " + string.Join("; ", blade.Mods.ToArray()));
+            Check(mitts.Mods.Count == 5 && mitts.Mods[4] == "P Desecrated Prefix (unrevealed desecrated)" && CraftFit.Line.Of(mitts.Mods[4]).Hidden && mitts.Mods[0] == "P T3 +87 to maximum Mana", "gloves with a hidden modifier: " + string.Join("; ", mitts.Mods.ToArray()));
+            string veil = "{ Prefix Modifier \"Veiled\" }", open = "{ Desecrated Prefix Modifier \"Hale\" (Tier: 9) }", mark = "{ Prefix Modifier \"\" (Tier: 1) }", life3 = "+25(20-29) to maximum Life";
+            CraftShot bare = CraftShot.Read(gloves.Substring(0, gloves.IndexOf(veil)), mods, day), shown = CraftShot.Read(gloves.Replace(veil, open).Replace("Desecrated Prefix" + gloves.Substring(gloves.Length - (gloves.EndsWith("\r\n") ? 2 : 1)), life3 + "\n"), mods, day);
+            gives("a bone on gloves", fits(bare, mitts), "Gnawed Rib; Preserved Rib; Ancient Rib");
+            gives("revealed at the Well of Souls", fits(mitts, shown), "Revealed at the Well of Souls");
+            CraftShot plain = CraftShot.Read(sword.Replace(mark, "{ Prefix Modifier \"Heavy\" (Tier: 8) }").Replace("Greater Forgemark \u2014 Unscalable Value", "45(40-49)% increased Physical Damage"), mods, day);
+            gives("a Greater Forgemark on a sword", fits(plain, blade), "Sanguine Iron");
+            gives("the mark is reforged", fits(blade, plain), "Reforged");
+
             var rolling = new CraftRecord { RollCount = 5 }; rolling.Log(new List<CraftUse> { at(annul, 0.3, 1) }, day);
             Check(rolling.Number(rolling.Steps[0]) == 2 && new CraftRecord { Steps = { new CraftStep { Uses = { new CraftUse { Free = true } } } } }.NoPrice() == 0, "rolling is step 1, and a free step needs no price");
 

@@ -137,6 +137,7 @@ namespace AutoCraft
             RegexOptions.IgnoreCase);
         static readonly Regex RangeRe = new Regex(
             "\\(\\s*-?\\d+(?:\\.\\d+)?\\s*[-–—]\\s*-?\\d+(?:\\.\\d+)?\\s*\\)");
+        public static readonly Regex FixedRe = new Regex("\\s*[-\u2013\u2014]\\s*Unscalable Value\\s*$", RegexOptions.IgnoreCase); // "Greater Forgemark - Unscalable Value"
         static readonly Regex NumRe = new Regex("\\d+(?:\\.\\d+)?");
         static readonly Regex WsRe = new Regex("\\s+");
 
@@ -145,6 +146,7 @@ namespace AutoCraft
         {
             string s = (line ?? "").Trim();
             s = TagRe.Replace(s, "");
+            s = FixedRe.Replace(s, "");
             s = RangeRe.Replace(s, "");
             s = NumRe.Replace(s, "#");
             s = WsRe.Replace(s, " ").Trim();
