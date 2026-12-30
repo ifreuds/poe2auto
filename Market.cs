@@ -1,4 +1,4 @@
-// The public feed of the in-game currency exchange: leagues, and what the Chaos Orbs cost.
+// The public feed of the in-game currency exchange: leagues, and what the Chaos Orbs cost. And links to the trade site.
 //
 // C# 5 only: build.bat uses the compiler that ships with Windows.
 
@@ -6,7 +6,10 @@ using System;
 using System.Collections;
 using System.Collections.Generic;
 using System.Globalization;
+using System.IO;
+using System.IO.Compression;
 using System.Linq;
+using System.Text;
 using System.Web.Script.Serialization;
 
 namespace AutoCraft
@@ -19,11 +22,11 @@ namespace AutoCraft
 
     public static class Market
     {
-        public class Rates { public string League; public double Traded; public Dictionary<string, double> PerDivine = new Dictionary<string, double>(); }
+        public class Rates { public string League; public double Traded, Exalted; /* Exalted Orbs per Divine Orb, 0 = not traded */ public Dictionary<string, double> PerDivine = new Dictionary<string, double>(); }
 
         const string Path = "Metadata/Items/Currency/";
         static readonly string[] Ids = { "CurrencyRerollRare", "CurrencyRerollRare2", "CurrencyRerollRare3" }; // as ChaosOrbs.All
-        const string DivineId = "CurrencyModValues";
+        const string DivineId = "CurrencyModValues", ExaltedId = "CurrencyAddModToRare";
 
         public static long Hour(DateTime utc, int back) { return (long)Math.Floor((utc - new DateTime(1970, 1, 1, 0, 0, 0, DateTimeKind.Utc)).TotalHours - back) * 3600; }
         public static string Url(long hour) { return "https://web.poecdn.com/api/currency-exchange/poe2/" + hour; }
@@ -38,7 +41,7 @@ namespace AutoCraft
                 var v = m["volume_traded"] as Dictionary<string, object>;
                 if (v == null || v.Count != 2) continue;
                 string[] ids = v.Keys.Where(k => k.StartsWith(Path)).Select(k => k.Substring(Path.Length)).ToArray();
-                if (ids.Length != 2 || !ids.All(i => i == DivineId || Ids.Contains(i))) continue;
+                if (ids.Length != 2 || !ids.All(i => i == DivineId || i == ExaltedId || Ids.Contains(i))) continue;
                 double a = Convert.ToDouble(v[Path + ids[0]], CultureInfo.InvariantCulture), b = Convert.ToDouble(v[Path + ids[1]], CultureInfo.InvariantCulture);
                 if (a <= 0 || b <= 0) continue;
                 string league = (string)m["league"];
@@ -58,11 +61,57 @@ namespace AutoCraft
                     if (n <= 0 && i > 0) n = per(Ids[i], Ids[0]) * chaos; // nobody traded it for Divine Orbs
                     if (n > 0) r.PerDivine[ChaosOrbs.All[i]] = Math.Round(n, n < 10 ? 2 : 1);
                 }
+                r.Exalted = Math.Round(per(ExaltedId, DivineId), 1);
                 double[] t;
                 if (l.Value.TryGetValue(DivineId + "|" + Ids[0], out t)) r.Traded = t[0];
                 if (r.PerDivine.Count > 0) all.Add(r);
             }
             return all.OrderByDescending(r => r.Traded).ToList();
+        }
+    }
+
+    // Links that open the trade site with a search filled in. The app never asks the site for anything itself.
+    public static class TradeSite
+    {
+        // The site takes the search as the last part of the address: JSON, packed with gzip, in base64 for addresses.
+        public static string Link(string league, object query)
+        {
+            var to = new MemoryStream();
+            using (var zip = new GZipStream(to, CompressionMode.Compress))
+            {
+                byte[] b = Encoding.UTF8.GetBytes(new JavaScriptSerializer().Serialize(query));
+                zip.Write(b, 0, b.Length);
+            }
+            return "https://pathofexile2.com/trade/search/poe2/" + Uri.EscapeDataString(league) + "/" + Convert.ToBase64String(to.ToArray()).TrimEnd('=').Replace('+', '-').Replace('/', '_');
+        }
+
+        static Dictionary<string, object> Obj(params object[] namesAndValues)
+        {
+            var d = new Dictionary<string, object>();
+            for (int i = 0; i < namesAndValues.Length; i += 2) d[(string)namesAndValues[i]] = namesAndValues[i + 1];
+            return d;
+        }
+
+        static IEnumerable<object> Stat(TabletMod m, int min)
+        {
+            foreach (long id in m.Trade ?? new List<long>())
+                yield return min <= 0 ? Obj("id", "explicit.stat_" + id) : Obj("id", "explicit.stat_" + id, "value", m.Lower ? Obj("max", -min) : Obj("min", min));
+        }
+
+        // Rare tablets, buyout only, with what the filter asks for and at least this many uses left.
+        public static object Tablets(TabletFilter f, TabletMods mods, int minUses)
+        {
+            var stats = new List<object> { Obj("type", "and", "filters", new[] { Obj("id", "pseudo.pseudo_number_of_uses_remaining", "value", Obj("min", minUses)) }) };
+            var wanted = f.Wanted.Where(w => mods.Get(w.Mod) != null).Select(w => new { Mod = mods.Get(w.Mod), w.Min }).ToList();
+            Action<bool?, int> count = (prefix, need) => stats.Add(Obj("type", "count", "value", Obj("min", need), "filters", wanted.Where(w => prefix == null || w.Mod.IsPrefix == prefix).SelectMany(w => Stat(w.Mod, w.Min)).ToArray()));
+            if (f.Pair) { count(true, 1); count(false, 1); }
+            if (wanted.Count > 0 && (!f.Pair || f.Needed > 2)) count(null, Math.Min(f.Needed, wanted.Count));
+            object[] never = f.Never.Select(n => mods.Get(n)).Where(m => m != null).SelectMany(m => Stat(m, 0)).ToArray();
+            if (never.Length > 0) stats.Add(Obj("type", "not", "filters", never));
+            Dictionary<string, object> q = Obj("status", Obj("option", "securable"), "stats", stats,
+                "filters", Obj("type_filters", Obj("filters", Obj("category", Obj("option", "map.tablet"), "rarity", Obj("option", "rare")))));
+            if (f.Type != "Any") q["type"] = f.Type + " Tablet";
+            return q;
         }
     }
 }

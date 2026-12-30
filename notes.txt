@@ -1,3 +1,6 @@
 AutoCraft can update itself now. No more unzipping.
-Tablets always get 2 modifiers before the app decides.
-The filter page shows the crafting steps.
+Tablets: crafting and sorting have their own pages now.
+No wasted Augmentation when no good modifier can still come.
+Prices in chaos, exalted or divine.
+Look up price opens the trade site with your filter filled in.
+Tablets with few uses left can go to a junk tab.

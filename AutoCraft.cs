@@ -478,7 +478,6 @@ namespace AutoCraft
         TextBox txtSearch, txtLog;
         ListView lvMods, lvHistory;
         WaystoneForm waystones;
-        TabletForm tablets;
 
         public MainForm()
         {
@@ -668,15 +667,12 @@ namespace AutoCraft
             lblHistorySummary = new Label { Text = "", Location = new Point(258, 570), AutoSize = true, ForeColor = Color.Gray };
             Controls.Add(lblHistorySummary);
 
-            // these two live in the hub now; /old still shows them
+            // waystones and tablets live in the hub now; /old still shows the waystone window
             if (!Program.GearOnly)
             {
             var btnWaystones = new Button { Text = "Waystones...", Bounds = new Rectangle(870, 566, 110, 24) };
             btnWaystones.Click += delegate { ShowWaystones(); };
             Controls.Add(btnWaystones);
-            var btnTablets = new Button { Text = "Tablets...", Bounds = new Rectangle(754, 566, 110, 24) };
-            btnTablets.Click += delegate { ShowTablets(); };
-            Controls.Add(btnTablets);
             }
 
             // log
@@ -709,26 +705,12 @@ namespace AutoCraft
             Controls.Add(lvHistory);
         }
 
-        // The waystone or tablet window takes over F6 and F8 while it is open. Only one of them is shown.
+        // The waystone window takes over F6 and F8 while it is open.
         bool WaystonesOpen { get { return waystones != null && waystones.Visible; } }
-
-        bool TabletsOpen { get { return tablets != null && tablets.Visible; } }
-
-        void ShowTablets()
-        {
-            if (waystones != null && waystones.Running) { Log("The waystone run is still active. Stop it first (F9)."); return; }
-            if (WaystonesOpen) waystones.Close();
-            if (tablets == null) tablets = new TabletForm(this, () => running || waystones != null && waystones.Running);
-            tablets.TopMost = TopMost;
-            tablets.Show();
-            tablets.Activate();
-        }
 
         void ShowWaystones()
         {
-            if (tablets != null && tablets.Running) { Log("The tablet run is still active. Stop it first (F9)."); return; }
-            if (TabletsOpen) tablets.Close();
-            if (waystones == null) waystones = new WaystoneForm(this, () => running || tablets != null && tablets.Running);
+            if (waystones == null) waystones = new WaystoneForm(this, () => running);
             waystones.TopMost = TopMost;
             waystones.Show();
             waystones.Activate();
@@ -757,13 +739,12 @@ namespace AutoCraft
             {
                 switch (m.WParam.ToInt32())
                 {
-                    case HK_CAP_CURRENCY: if (WaystonesOpen) waystones.CaptureSelected(); else if (TabletsOpen) tablets.CaptureSelected(); else CapturePosition(true); break;
-                    case HK_CAP_ITEM: if (!WaystonesOpen && !TabletsOpen) CapturePosition(false); break;
-                    case HK_START: if (WaystonesOpen) waystones.Start(true, true); else if (TabletsOpen) tablets.Start(true, true); else StartRun(); break;
+                    case HK_CAP_CURRENCY: if (WaystonesOpen) waystones.CaptureSelected(); else CapturePosition(true); break;
+                    case HK_CAP_ITEM: if (!WaystonesOpen) CapturePosition(false); break;
+                    case HK_START: if (WaystonesOpen) waystones.Start(true, true); else StartRun(); break;
                     case HK_STOP:
                         RequestStop("F9 hotkey");
                         if (waystones != null) waystones.RequestStop();
-                        if (tablets != null) tablets.RequestStop();
                         break;
                 }
             }
@@ -782,7 +763,6 @@ namespace AutoCraft
                 try { w.Join(2500); } catch { }
             }
             if (waystones != null) { waystones.StopAndWait(); waystones.SaveConfig(); }
-            if (tablets != null) { tablets.StopAndWait(); tablets.SaveConfig(); }
             Inp.ReleaseAllInputs();
             SaveConfig();
             Native.UnregisterHotKey(Handle, HK_CAP_CURRENCY);
@@ -1078,7 +1058,6 @@ namespace AutoCraft
         void StartRun()
         {
             if (waystones != null && waystones.Running) { Log("The waystone run is still active. Stop it first (F9)."); return; }
-            if (tablets != null && tablets.Running) { Log("The tablet run is still active. Stop it first (F9)."); return; }
             if (running) { Log("Already running — press F9 to stop."); return; }
             // no MessageBox on hotkey-reachable failure paths: a modal dialog pumps messages,
             // so repeated F8 presses (often with the game covering the dialog) would stack
