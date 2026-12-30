@@ -3,7 +3,7 @@
 A crafting helper for Path of Exile 2. Double-click `AutoCraft.exe` and pick what you want to craft:
 
 - **Waystones & tablets**: crafts a whole stash tab, then sorts it into your tabs.
-- **Jewellery rolling**: rolls one amulet, ring or belt with Chaos Orbs until a modifier you picked lands, and keeps a profit log.
+- **Gear rolling**: rolls one piece of jewellery, armour or a weapon with Chaos Orbs until a modifier you picked lands, and keeps a profit log.
 
 No install is needed, it uses the .NET Framework that comes with Windows 10 and 11. The exe is not in the repository: double-click `build.bat` once to make it. Keep the `.json` files and the `fonts` folder next to the exe.
 
@@ -130,26 +130,27 @@ Filters from before version 1.5 are taken over: the modifiers that were worth a 
 
 The modifier list is `tablet-mods.json`, from the game data of version 1.0.1.2.2. Keep it next to the exe.
 
-## Jewellery rolling
+## Gear rolling
 
-Rolls one amulet, ring or belt with Chaos Orbs and stops the moment a modifier you want lands. A Chaos Orb takes one random modifier away and adds a new one.
+Rolls one item with Chaos Orbs and stops the moment a modifier you want lands. A Chaos Orb takes one random modifier away and adds a new one.
 
 1. Put a rare item in the big slot in the middle of the **currency tab**. The app never leaves that tab.
-2. Choose Amulet, Ring or Belt. **Add prefix** or **Add suffix** opens the list of modifiers this item can have, prefixes on the left and suffixes on the right.
-3. Move the slider to ask for a better tier. T1 is the best. One hit is enough to stop.
-4. Choose the orb and how many it may use, then press **F8**.
+2. Click the item at the top left to choose what you roll: jewellery, armour, off-hands or weapons. Armour is split into Str, Dex, Int and their mixes, and wands and staves by their element, because each has its own modifiers. The list shows every base with its picture, level, stats and implicit. Any base of the type works.
+3. **Add prefix** or **Add suffix** opens the list of modifiers this item can have, prefixes on the left and suffixes on the right.
+4. Move the slider to ask for a better tier, or open **Show all tiers** and click one. T1 is the best, and every tier shows the item level it needs. One hit is enough to stop.
+5. Choose the orb and how many it may use, then press **F8**.
 
 **It stops when** a wanted modifier lands (it looks twice), the orbs run out, the limit is reached, you press F9, or something is wrong:
 
 - After each click it waits until the item is different before it clicks again. So a hit can't be rolled away by a click that was already on its way.
 - If nothing changes, it counts the orbs. That tells a lost click from a roll that gave exactly the same modifier and value. It goes on after the first and the second time, and stops at the third in a row.
-- It uses nothing if the item is the wrong kind, not rare, corrupted, too low in item level for all your picks, or already has what you want.
+- It uses nothing if the item is of another type, not rare, corrupted, too low in item level for all your picks, or already has what you want.
 
 **The log** keeps every item: base, orbs used, time, how it ended, and the exchange rate at that moment. Type what an item costs and what it sells for, and it shows profit or loss per item and on average. Going on with the same item continues its entry. Hits without a price are left out of the profit until you add one.
 
 The rate comes from the public data of the in-game currency exchange, once per hour. Click the rate at the top right to choose your league or type your own rate. The league is shared with the other crafters. A private league has no public rate, so type it.
 
-Settings are in `jewel.json`, the log in `jewel-log.json`. Both stay on this PC. The modifier list is `jewel-mods.json`, from the game data of version 1.0.1.2.2.
+Settings are in `jewel.json`, the log in `jewel-log.json`. Both stay on this PC. Types, bases and modifiers are in `gear-data.json`, from the game data of version 1.0.1.2.2. After a game update, make it again with `tools/make-gear-data.py`. Pictures of bases are downloaded when a page shows them and kept in `icons`.
 
 The older window for amulets still opens with `AutoCraft.exe /gear`.
 

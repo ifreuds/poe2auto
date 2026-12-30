@@ -4,6 +4,7 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using System.Web.Script.Serialization;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Media;
@@ -35,6 +36,7 @@ namespace AutoCraft
             try
             {
                 int missing = Icons.Download(n => { });
+                missing += Icons.ArtNow(Hub.DemoArts());
                 File.WriteAllText(Path.Combine(dir, "icons.txt"), missing + " icons missing");
                 var a = new Application { ShutdownMode = ShutdownMode.OnExplicitShutdown };
                 var h = new Hub(true) { Left = 0, Top = 0, WindowStartupLocation = WindowStartupLocation.Manual };
@@ -155,7 +157,7 @@ namespace AutoCraft
             page = "craft"; take("28-sorting-small");
             page = "settings"; settingsAt = "currency"; take("28-settings-small");
             root.Width = 1180; root.Height = 740;
-            DemoJewel(take);
+            DemoJewel(take, n => shot(n, this));
             var s2 = new Strip(System.Windows.Forms.Screen.PrimaryScreen.Bounds);
             s2.Say("Exalting, 310 of 524", "F9 stops", "Exalted Orb", 0.59); s2.Show(); shot("29-strip", s2);
             // a run stops when another window covers a slot, so the strip must be invisible to the mouse
@@ -168,7 +170,16 @@ namespace AutoCraft
             s2.Close();
         }
 
-        void DemoJewel(Action<string> take)
+        static GearData DemoGear() { return new JavaScriptSerializer { MaxJsonLength = int.MaxValue }.Deserialize<GearData>(File.ReadAllText(Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "gear-data.json"))); }
+
+        // the first base of every type, and all of the pages below
+        internal static List<string> DemoArts()
+        {
+            var m = new JewelMods(DemoGear());
+            return m.Kinds.Select(k => m.Bases(k.Id)[0]).Concat(m.Bases("Gloves Str Dex")).Concat(m.Bases("Bow")).Concat(new[] { "Heavy Belt", "Prismatic Ring", "Stellar Amulet", "Solar Amulet" }.Select(n => m.Base(n))).Select(b => b.Art).ToList();
+        }
+
+        void DemoJewel(Action<string> take, Action<string> shotAsIs)
         {
             app.Currency.Tab = new Pt(750, 104);
             app.League = "Conquerors of Wraeclast";
@@ -182,7 +193,20 @@ namespace AutoCraft
             want("Amulet", "+# to Level of all Projectile Skills", 1, 12.5); want("Amulet", "#% increased Critical Damage Bonus", 2, 3); want("Amulet", "+# to maximum Life", 0, 0);
             want("Amulet", "+# to Spirit", 1, 4);
             jewel.Cost["Amulet"] = 0.5;
-            jewelPick = null; take("32-jewel-roll");
+            jewelPick = null; jewel.Bases["Amulet"] = "Solar Amulet"; take("32-jewel-roll");
+            tiersOpen.Add("suffix: #% increased Critical Damage Bonus"); take("32-jewel-tiers"); tiersOpen.Clear();
+            jewelPick = "gear"; Render();
+            // these pictures are not there yet, so they come the way a player gets them
+            for (int i = 0; i < 100 && jewelMods.Bases("Amulet").Any(b => Icons.Picture(b.Art) == null); i++) { System.Threading.Thread.Sleep(150); Dispatcher.Invoke((Action)(() => { }), System.Windows.Threading.DispatcherPriority.ApplicationIdle); }
+            shotAsIs("50-gear-amulet");
+            UseKind("Gloves Str Dex"); jewel.Bases["Gloves Str Dex"] = "Ringmail Gauntlets"; take("51-gear-gloves");
+            jewelPick = "mods"; take("52-gear-gloves-modifiers");
+            want("Gloves Str Dex", "#% increased Attack Speed", 2, 5); want("Gloves Str Dex", "+# to maximum Life", 0, 0);
+            jewelPick = null; take("53-gear-gloves-roll");
+            jewelPick = "gear"; UseKind("Body armour Str Dex Int"); take("54-gear-body");
+            UseKind("Bow"); take("55-gear-bow"); find = "chain"; take("56-gear-search"); find = "";
+            UseKind("Staff Fire"); jewelPick = null; take("57-gear-staff");
+            jewel.Kind = "Amulet";
             JewelPicking(); find = "skills"; take("32-jewel-search"); find = "";
             // a private league is not in the feed: the old rate stays and says where it is from
             var feed = new List<Market.Rates> { new Market.Rates { League = "Standard" }, new Market.Rates { League = app.League } };
@@ -206,15 +230,15 @@ namespace AutoCraft
                 Start = DateTime.Now.AddHours(-ago).ToString("yyyy-MM-ddTHH:mm:ss"), Kind = kind, Base = name, Level = 82, Orb = ChaosOrbs.Normal, Spent = spent, SpentDivine = spent / 16.6, PerDivine = 16.6, League = app.League, Seconds = spent / 3,
                 Result = end, Hit = end == "hit" ? "T1 +3 to Level of all Projectile Skills" : "", Mods = mods, Worth = worth, Cost = 0.5, Wanted = new List<string> { "+# to Level of all Projectile Skills, T1", "+# to Spirit, T1" }
             };
-            rolled = new List<JewelRecord> { rec("Belt", "Heavy Belt", "limit", 100, 0.5, 60), rec("Ring", "Prismatic Ring", "hit", 21, 0, 50), rec("Amulet", "Stellar Amulet", "out", 212, 0, 3), rec("Amulet", "Solar Amulet", "hit", 74, 12.5, 1) };
-            result = rolled[3]; take("36-jewel-hit");
-            result = rolled[1]; take("37-jewel-hit-no-price");
-            result = rolled[2]; resultText = "Out of currency: Chaos Orb."; take("38-jewel-out");
+            rolled = new List<JewelRecord> { rec("Gloves Str Dex", "Ringmail Gauntlets", "stopped", 40, 0, 70), rec("Bow", "Warden Bow", "limit", 100, 0, 65), rec("Belt", "Heavy Belt", "limit", 100, 0.5, 60), rec("Ring", "Prismatic Ring", "hit", 21, 0, 50), rec("Amulet", "Stellar Amulet", "out", 212, 0, 3), rec("Amulet", "Solar Amulet", "hit", 74, 12.5, 1) };
+            result = rolled[5]; take("36-jewel-hit");
+            result = rolled[3]; take("37-jewel-hit-no-price");
+            result = rolled[4]; resultText = "Out of currency: Chaos Orb."; take("38-jewel-out");
             result = null; resultText = "This item is level 60, too low for every modifier you picked. Nothing was used."; take("39-jewel-problem");
             LeaveResult();
             jewelView = "log"; take("40-jewel-log");
-            logAt = rolled[3]; take("41-jewel-log-item"); logAt = null;
-            logKind = "Belt"; logDays = 1; take("42-jewel-log-none"); logKind = ""; logDays = 0;
+            logAt = rolled[5]; take("41-jewel-log-item"); logAt = null;
+            logKind = "Armour"; logDays = 1; take("42-jewel-log-none"); logKind = ""; logDays = 0;
             jewelView = "roll"; root.Width = 1120; root.Height = 600; take("43-jewel-small"); root.Width = 1180; root.Height = 740;
             if (JewelMissing().Count != 0) throw new Exception("jewellery is not ready to start");
         }
