@@ -16,6 +16,7 @@ CUTS = {
     "way-setup": ("04-setup-folder", 370, 180, 800),
     "way-sort": ("14-sorting", 0, 66, 1000),
     "way-run": ("18-running", 190, 190, 800),
+    "tab-start": ("21-start-priced", 20, 75, 1150),
     "tab-goals": ("21-goals-half", 370, 160, 800),
     "tab-sort": ("22-tablets-price", 370, 275, 800),
     "tab-run": ("25-tablets-running", 190, 190, 800),

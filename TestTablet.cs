@@ -356,6 +356,28 @@ namespace AutoCraft
             TabletConfig back = ser.Deserialize<TabletConfig>(ser.Serialize(c)); back.Upgrade(mods);
             Check(ser.Serialize(back) == ser.Serialize(c), "saving and loading changes nothing");
 
+            // the starter setup
+            c = Config(Filters()); c.PriceIn = TabletConfig.Chaos;
+            const string Omens = "Ritual Favours in Map have (35-70)% increased chance to be Omens", Again = "Ritual Altars in Map allow rerolling Favours (1-3) additional times", Sooner = "Favours Deferred at Ritual Altars in Map reappear (25-40)% sooner";
+            Func<string, int, double, string, StartMod> sm = (mod, min, price, date) => new StartMod { Mod = mod, Min = min, Price = price, PriceDate = date, League = "L" };
+            var start = new TabletStart { Type = "Ritual", Mods = { sm(Sooner, 0, 0, ""), sm(Omens, 60, 40, "2026-12-30"), sm(Again, 2, 25, "2026-12-28") } };
+            c.Goal("Ritual").Good.Add(W(Brimming, 0, false));
+            c.Submit(start, mods);
+            Func<string, TabletFilter> by = key => c.Filters.FirstOrDefault(f => f.StartKey == key);
+            string both = TabletFilter.KeyOf(new[] { Omens, Again });
+            Check(c.Filters.Count == 3 + 4 && by(both).Price == 65 && by(both).PriceFrom == TabletFilter.Sum && by(both).Need == 2 && by(both).PriceDate == "2026-12-28" && by(Omens).Price == 40 && by(Sooner).Price == 0, "starter: one filter for each suffix and one for the priced pair");
+            Check(c.Goal("Ritual").Good.Count == 4 && c.Goal("Ritual").Good.First(w => w.Mod == Omens).Min == 60 && c.Goal("Ritual").Good.Any(w => w.Mod == Brimming) && c.Goal("Abyss").Good.Count == 2, "starter: the suffixes are good modifiers, the prefix and the other types stay");
+            Check(c.Filters.All(f => f.Possible(mods)) && by(both).Target != by(Omens).Target && by(Omens).Target == by(Again).Target, "starter: every filter is possible, 2 tabs");
+            Func<string[], TabletFilter> goes = texts => { var x = new FakeTabletGame.Item { Type = "Ritual", Rarity = "Rare" }; foreach (string t in texts) { x.Mods.Add(mods.Get(t)); x.Rolls.Add(mods.Get(t).Highest); } return c.Best(Parsed(x), mods); };
+            Check(goes(new[] { Exp, Gold, Omens, Again }) == by(both) && goes(new[] { Exp, Gold, Omens, Shrine }) == by(Omens) && goes(new[] { Exp, Gold, Sooner, Again }) == by(Again), "starter: tablets go to the pair or to the best single one");
+            by(both).Price = 200; by(both).PriceFrom = ""; by(Again).Wanted.Add(W(Brimming, 0, false)); TabletFilter own = by(Again);
+            start.Mods[1].Price = 50; start.Mods.RemoveAt(0); c.Submit(start, mods);
+            Check(c.Filters.Count == 3 + 4 && by(both).Price == 200 && by(Omens).Price == 50 && by(Sooner) == null && c.Filters.Contains(own) && own.Wanted.Count == 2 && c.Filters.Any(f => f.Key == Again && f.StartKey == Again), "starter again: typed prices and changed filters stay, the rest follows");
+            start.Mods.RemoveAt(0); c.Submit(start, mods);
+            Check(c.Filters.Any(f => f.StartKey == both) && !c.Filters.Any(f => f.Key == Omens), "starter: a removed suffix goes, a pair with a typed price stays");
+            start.Mods.Clear(); foreach (TabletMod m in mods.For("Ritual").Where(m => !m.IsPrefix)) start.Mods.Add(sm(m.Text, 0, 1 + start.Mods.Count, "2026-12-30"));
+            Check(start.Pairs(mods).Count <= 10 && start.Pairs(mods)[0].Sum(m => m.Price) == start.Mods.Count * 2 - 1, "starter: pairs of the 5 most valuable ones only");
+
             // the link to the trade site
             Check(mods.All.All(m => m.Trade != null && m.Trade.Count > 0), "every modifier has its number on the trade site");
             var tf = new TabletFilter { Type = "Ritual", Need = 2, Wanted = { W("Ritual Favours in Map have (35-70)% increased chance to be Omens", 60, false), W("Rerolling Favours at Ritual Altars in Map costs (30-20)% reduced Tribute", 25, false) }, Never = { Gold } };
