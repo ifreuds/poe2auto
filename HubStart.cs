@@ -279,7 +279,7 @@ namespace AutoCraft
                 app.BookLevel = 75; bookKind = "Body armour Str"; take("63-book-levels-body" + big); app.BookLevel = 82; app.BookView = "list";
                 bookKind = "One-hand axe"; take("64-book-axe" + big); bookKind = "Wand Fire"; take("64-book-wand" + big); find = "zzz"; take("64-book-none" + big); find = "";
             }
-            root.Width = 1120; root.Height = 600; bookKind = ""; take("61-book-small"); bookKind = "Ring"; take("62-book-small"); root.Width = 1180; root.Height = 740;
+            root.Width = FoldedWidth + SmallPage; root.Height = 600; bookKind = ""; take("61-book-small"); bookKind = "Ring"; take("62-book-small"); root.Width = MenuWidth + PageWidth; root.Height = 740;
             OpenBook("Two-hand sword", 70, jewelMods.Base("Greatsword"), Seen()); modsOpen.Add("prefix: Adds # to # Fire Damage"); take("65-book-item"); modsOpen.Clear();
             foreach (int at in library.For(bookKind).Select(e => BookSectionOf(e)).Distinct().ToList()) { bookSection = at; take("66-book-other-" + at); }
             bookSection = -1; app.BookLevel = 82; page = "jewel";

@@ -176,7 +176,7 @@ namespace AutoCraft
                 TextBlock price = NoWrap(Ui.Text(q.Price, pinsThin ? 12 : 15));
                 UIElement face = pinsThin ? (UIElement)Ui.Col(pic.Center(), price.Center()) : Ui.Split(Ui.Row(pic.At(0, 0, 12), price), ChangeText(q, 14));
                 string id = i.Id;
-                Button b = Ui.Raw(face, () => { mktAt = id; Go("market"); }, Ui.None, Ui.Raised, Ui.Hover, 10, pinsThin ? 48 : 40, pinsThin ? 0 : 12);
+                Button b = Ui.Raw(face, () => { mktAt = id; Go("market"); }, Ui.None, Ui.Raised, Ui.Hover, 10, pinsThin ? 48 : 34, pinsThin ? 0 : 12);
                 b.HorizontalAlignment = HorizontalAlignment.Stretch;
                 if (!pinsThin) b.HorizontalContentAlignment = HorizontalAlignment.Stretch;
                 b.ToolTip = FullName(i) + (q.Moved.Length > 0 ? "\n" + q.Moved + " in 24 hours" : "");

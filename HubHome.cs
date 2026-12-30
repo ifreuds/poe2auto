@@ -110,12 +110,12 @@ namespace AutoCraft
         {
             string at = PlaceNow();
             var top = new StackPanel();
-            if (!folded) top.Children.Add(Ui.Text("AutoCraft", 18, null, true).At(14, 8, 0, 14));
+            if (!folded) top.Children.Add(Ui.Text("AutoCraft", 18, null, true).At(14, 4, 0, 10));
             top.Children.Add(MenuRow(HomeIcon, "Home", at == "home", folded, () => Go("home")));
             string group = "";
             foreach (Place p in Places())
             {
-                if (p.Group != group) top.Children.Add(folded ? (UIElement)new Border { Height = 1, Background = Ui.Hover, Margin = new Thickness(8, 7, 8, 7) } : Ui.Hint(p.Group).At(14, 14, 0, 4));
+                if (p.Group != group) top.Children.Add(folded ? (UIElement)new Border { Height = 1, Background = Ui.Hover, Margin = new Thickness(8, 7, 8, 7) } : Ui.Hint(p.Group).At(14, 10, 0, 3));
                 group = p.Group;
                 top.Children.Add(MenuRow(p.Icon, p.Name, at == p.Id, folded, p.Open));
             }
@@ -144,7 +144,7 @@ namespace AutoCraft
             FrameworkElement line = Ui.Line(icon, 22, c);
             TextBlock text = folded ? null : Ui.Text(name, 16, c);
             if (text != null) text.TextWrapping = TextWrapping.NoWrap;
-            Button b = Ui.Raw(folded ? line : (UIElement)Ui.Row(line.At(0, 0, 14), text), open, on ? Ui.Hover : Ui.None, on ? Ui.Hover : Ui.Raised, Ui.Hover, 12, 42, folded ? 0 : 12);
+            Button b = Ui.Raw(folded ? line : (UIElement)Ui.Row(line.At(0, 0, 14), text), open, on ? Ui.Hover : Ui.None, on ? Ui.Hover : Ui.Raised, Ui.Hover, 12, folded ? 42 : 37, folded ? 0 : 12);
             b.HorizontalAlignment = HorizontalAlignment.Stretch;
             b.HorizontalContentAlignment = folded ? HorizontalAlignment.Center : HorizontalAlignment.Left;
             b.IsEnabled = !running; // a run needs its own page
