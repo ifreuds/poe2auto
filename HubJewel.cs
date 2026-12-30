@@ -324,12 +324,12 @@ namespace AutoCraft
             return Ui.Columns(new double[] { 0, 44 }, words, badge).At(0, 6, 0, 8);
         }
 
-        // The base that was picked or rolled last, or else a common one.
+        // The base that was picked or rolled last, or else a common ring, amulet or belt, and the best normal base of the other types.
         GearBase BaseNow(string kind)
         {
             string name;
             GearBase b = jewel.Bases.TryGetValue(kind, out name) ? jewelMods.Base(name) : null;
-            return b != null && b.Kind == kind ? b : Book.Face(jewelMods, kind);
+            return b != null && b.Kind == kind ? b : jewelMods.Kind(kind) != null && jewelMods.Kind(kind).Group == "Jewellery" ? Book.Face(jewelMods, kind) : jewelMods.Bases(kind).FirstOrDefault() ?? new GearBase();
         }
 
         void UseKind(string kind) { jewel.Kind = kind; seen = null; Changed(); }
