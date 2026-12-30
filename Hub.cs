@@ -675,7 +675,8 @@ namespace AutoCraft
             if (f.Wanted.Count > 1 || f.Pair)
             {
                 bool two = f.Wanted.Count == 2 && pre && suf; // then "both" is the pair
-                var n = new List<object> { 1, "Any one", 0, "A prefix and a suffix" };
+                var n = new List<object> { 1, "Any one" };
+                if (pre && suf || f.Pair) n.AddRange(new object[] { 0, "A prefix and a suffix" });
                 if (!two) for (int i = 2; i <= Math.Min(4, f.Wanted.Count); i++) { n.Add(i); n.Add(i == f.Wanted.Count ? (i == 2 ? "Both" : "All " + i) : "Any " + i); }
                 p.Children.Add(Ui.Field("Needs", Ui.Col(Ui.Row(Ui.Seg(f.Pair || two && f.Needed == 2 ? 0 : f.Needed, v => { f.Pair = v == 0; f.Need = v == 0 ? 2 : v; Changed(); }, n.ToArray())),
                     f.Pair && !(pre && suf) ? Ui.Text("Add a wanted " + (pre ? "suffix" : "prefix") + " too, or no tablet can fit.", 14, Ui.Amber).At(0, 8) : null)));
@@ -757,7 +758,7 @@ namespace AutoCraft
             {
                 bool pre = g.Good.Any(w => IsPrefix(w)), suf = g.Good.Any(w => !IsPrefix(w));
                 p.Children.Add(Ui.Text("Good modifiers", 18, null, true).At(0, 0, 0, 4));
-                p.Children.Add(Ui.Hint("A magic tablet with one of these is kept. All others are rerolled.").At(0, 0, 0, 12));
+                p.Children.Add(Ui.Hint((g.Pair ? "A magic tablet with a good prefix and a good suffix is kept." : "A magic tablet with one of these is kept.") + " All others are rerolled.").At(0, 0, 0, 12));
                 p.Children.Add(Halves(ModSide(g.Good, true, "good"), ModSide(g.Good, false, "good")).At(0, 0, 0, 14));
                 if (g.Good.Count == 0) return p;
                 if (pre && suf || g.Pair)
@@ -802,7 +803,7 @@ namespace AutoCraft
             see();
             string coin = tab.CoinOf(f);
             var coins = Ui.Seg(coin, v => { f.Coin = tab.PriceIn = v; Changed(); }, TabletConfig.Chaos, "Chaos", TabletConfig.Exalted, "Exalted", TabletConfig.Divine, "Divine");
-            bool mixed = tab.Filters.Where(x => x.Price > 0).Select(x => tab.CoinOf(x)).Distinct().Count() > 1;
+            bool mixed = f.Price > 0 && tab.Filters.Where(x => x.Price > 0).Select(x => tab.CoinOf(x)).Distinct().Count() > 1;
             return Ui.Col(Ui.Row(price, Icons.Get(coin, 28).At(8, 0, 12), coins), age.At(0, 8),
                 mixed ? Ui.Hint("To compare prices, 1 divine counts as " + Money(tab.ChaosPerDivine) + " chaos or " + Money(tab.ExaltedPerDivine) + " exalted.").At(0, 4) : null,
                 Ui.Wrap(Ui.Second("Look up price", () => CheckPrice(f)).At(0, 0, 10), league).At(0, 12));
