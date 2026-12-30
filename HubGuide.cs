@@ -26,6 +26,7 @@ namespace AutoCraft
         public static readonly Dictionary<string, Slide[]> Pages = new Dictionary<string, Slide[]>
         {
             { "way", new[] {
+                new Slide("way-tab.jpg", "Put the waystones in one tab", "Fill it column by column, from the top left. The first empty slot is the end for the app."),
                 new Slide("way-setup.jpg", "Show the app your tabs", "Do this once. Open a tab in the game, point at it and press F6."),
                 new Slide("way-sort.jpg", "Say where each waystone goes", "The first rule that fits wins. Drag the rules to change their order."),
                 new Slide("way-run.jpg", "Start with F8, stop with F9", "The app crafts and sorts the whole tab. F9 stops it at once.") } },

@@ -147,6 +147,11 @@ namespace AutoCraft
             tabOdds = new TabletOdds { Patch = "sample", Read = "2026-12-01" };
             foreach (TabletMod m in tabMods.All) tabOdds.Weights[m.Text] = 100 * dice.Next(1, 10);
             take("22-odds-rolls"); goalType = "Breach"; take("22-odds-rough"); rollWay = TabletRolls.Later; take("22-odds-later");
+            log.Clear(); for (int i = 1; i <= 3000; i++) log.AppendLine("[10:00:00] " + i + ": +25(20-29) to maximum Life; +12(10-15)% to Fire Resistance; +31(28-33) to Strength; Adds 2 to 5 Fire Damage; +8 to Spirit");
+            view = "craft"; details = true; last = new RunResult { Tablets = true, Finished = true, Count = 200, Time = "21 min" };
+            var clock = System.Diagnostics.Stopwatch.StartNew(); take("22-odds-details"); Console.WriteLine("details of 3000 lines: " + clock.ElapsedMilliseconds + " ms");
+            if (clock.ElapsedMilliseconds > 4000) throw new Exception("the details of a long run are slow: " + clock.ElapsedMilliseconds + " ms");
+            details = false; last = null; log.Clear();
             rollWay = TabletRolls.First; goalType = "Ritual"; tabOdds = null; tabRolls = new TabletRolls(); view = "sort";
             // the starter setup, from the good modifiers to the filled lists
             string before = ser.Serialize(tab);

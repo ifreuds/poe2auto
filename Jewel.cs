@@ -149,6 +149,7 @@ namespace AutoCraft
         public JewelRoll Find(string kind, AffixBlock b)
         {
             var r = new JewelRoll { Name = b.Name, Range = string.Join(", ", b.Lines.Select(l => CraftParser.Ranges(l)).Where(x => x.Length > 0).ToArray()), Kind = b.Special, IsPrefix = b.Affix == "prefix", Tier = b.Tier, Text = string.Join(" / ", b.Lines.Select(l => Clean(l)).ToArray()) };
+            if (Regex.IsMatch(r.Text, "^Desecrated (Prefix|Suffix)$")) { r.Kind = "unrevealed desecrated"; return r; } // the game calls it "Veiled"
             List<JewelMod> can = For(kind).Where(m => m.Affix == b.Affix).ToList();
             r.Mod = can.FirstOrDefault(m => m.Fits(b));
             if (r.Mod == null && b.Name.Length > 0)
@@ -178,7 +179,7 @@ namespace AutoCraft
         }
 
         // "+32(31-33) to Strength" -> "+32 to Strength"
-        public static string Clean(string line) { return Regex.Replace(line, "(?<=\\d)\\(-?[\\d.]+\\s*[-\\u2013\\u2014]\\s*-?[\\d.]+\\)", ""); }
+        public static string Clean(string line) { return Regex.Replace(CraftParser.FixedRe.Replace(line, ""), "(?<=\\d)\\(-?[\\d.]+\\s*[-\\u2013\\u2014]\\s*-?[\\d.]+\\)", ""); }
     }
 
     public class JewelRoll

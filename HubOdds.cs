@@ -22,6 +22,7 @@ namespace AutoCraft
         TabletRolls tabRolls = new TabletRolls();
         TabletOdds tabOdds;         // null = not downloaded
         string oddsState = "";      // "" = not asked yet, "loading", "failed" or "done"
+        readonly object rollLock = new object();
         int unsaved;                // orbs since tablet-rolls.json was written
         string rollWay = TabletRolls.First;
 
@@ -48,20 +49,17 @@ namespace AutoCraft
                 try { if (n != "tablet.log" || File.Exists(FilePath(RollFile))) LogFile.Trim(FilePath(n)); } catch { }
         }
 
-        // Called by the run after every orb. The end of the run saves the rest.
+        // Called by the run after every orb, on its own thread: closing the app waits for the run, so nothing is lost.
         void KeepRoll(TabletRoll r)
         {
-            OnUi(() =>
-            {
-                tabRolls.Add(r);
-                if (++unsaved >= 10) SaveRolls();
-            });
+            lock (rollLock) { tabRolls.Add(r); unsaved++; }
+            if (unsaved >= 10) SaveRolls();
         }
 
         void SaveRolls()
         {
-            if (unsaved == 0) return;
-            try { Write(RollFile, tabRolls); unsaved = 0; } catch { }
+            lock (rollLock)
+                if (unsaved > 0) try { Write(RollFile, tabRolls); unsaved = 0; } catch { }
         }
 
         // Keeps the last download when a new one fails.

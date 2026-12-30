@@ -3,3 +3,4 @@ Tablets: Look up opens the trade site for each suffix. The price of two together
 Tablets: the filters are listed by price, and show their modifiers.
 Tablets: a new page, Chances. The app counts what every orb gives your tablets, also for the runs you did before this version. Next to it are the estimates of POE2_HTC by Dboire9.
 The text logs stay under 5 MB each, the oldest lines go first. Your saved results and counts are kept.
+Crafting log: an unrevealed desecrated modifier and forgemarks are read correctly, so F7 lists the right bones and irons.
