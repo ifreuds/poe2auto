@@ -342,7 +342,7 @@ namespace AutoCraft
             Action<string> press = name =>
             {
                 Render(); UpdateLayout();
-                Button b = Buttons(this).FirstOrDefault(x => System.Windows.Automation.AutomationProperties.GetName(x) == name || Texts(x).Any(t => t.Text == name));
+                Button b = Buttons(((Grid)body.Child).Children[1]).FirstOrDefault(x => System.Windows.Automation.AutomationProperties.GetName(x) == name || Texts(x).Any(t => t.Text == name));
                 if (b == null) throw new Exception("no button " + name);
                 b.RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent));
             };
@@ -351,7 +351,7 @@ namespace AutoCraft
             if (!File.Exists(FilePath(MarketSample))) return;
             list = MarketList.Read(File.ReadAllBytes(FilePath(MarketSample)));
             take("95-market");
-            root.Width = 1688; root.Height = 1009; take("95-market-full"); root.Width = 948; root.Height = 740; take("95-market-narrow"); root.Width = 1180;
+            root.Width = 1920; root.Height = 1009; take("95-market-full"); root.Width = FoldedWidth + SmallPage; root.Height = 740; take("95-market-narrow"); root.Width = MenuWidth + PageWidth; page = "home"; take("95-home-pins"); page = "market";
             press("Omens"); press("Pin Omen of Whittling");
             if (!app.Pins.Contains(Prices().Items.First(i => i.Name == "Omen of Whittling").Id)) throw new Exception("the star does not pin");
             press("Exalted"); if (app.PriceUnit != MarketList.Exalted) throw new Exception("the unit does not change");
