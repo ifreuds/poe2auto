@@ -1,0 +1,454 @@
+// Jewellery rolling: modifier list, item reader, the chaos loop, the profit log and the exchange rate.
+// Nothing here touches Windows input directly, see IGame in Waystone.cs. TestJewel.cs runs the loop
+// against a simulated currency tab.
+//
+// The item lies in the middle slot of the currency tab, so a run never leaves that tab. A Chaos Orb
+// takes one modifier away and adds a new one.
+//
+// C# 5 only: build.bat uses the compiler that ships with Windows.
+
+using System;
+using System.Collections;
+using System.Collections.Generic;
+using System.Drawing;
+using System.Globalization;
+using System.Linq;
+using System.Text.RegularExpressions;
+using System.Web.Script.Serialization;
+
+namespace AutoCraft
+{
+    // ---------------- modifiers ----------------
+
+    public class JewelTier
+    {
+        public string Name { get; set; }  // "of the Titan"
+        public int Level { get; set; }    // item level it needs
+        public string Text { get; set; }  // "+(31-33) to Strength"
+    }
+
+    // One line of jewel-mods.json. The first tier is the best one, T1.
+    public class JewelMod
+    {
+        public string Kind { get; set; }
+        public string Affix { get; set; }
+        public string Text { get; set; }  // "+# to Strength"
+        public List<JewelTier> Tiers { get; set; }
+
+        List<string> norm;
+        public string Id() { return Affix + ": " + Text; }
+        public bool IsPrefix() { return Affix == "prefix"; }
+
+        // A modifier with two lines only fits when both are there.
+        public bool Fits(AffixBlock b)
+        {
+            if (norm == null) norm = Text.Split(new[] { " / " }, StringSplitOptions.None).Select(l => CraftParser.Normalize(l)).ToList();
+            return b.Affix == Affix && b.Norm.Count == norm.Count && norm.All(n => b.Norm.Contains(n));
+        }
+    }
+
+    public class JewelMods
+    {
+        public static readonly string[] Kinds = { "Amulet", "Ring", "Belt" };
+        public readonly List<JewelMod> All;
+
+        public JewelMods(List<JewelMod> all) { All = all; }
+
+        public List<JewelMod> For(string kind) { return All.Where(m => m.Kind == kind).ToList(); }
+        public JewelMod Get(string kind, string id) { return All.FirstOrDefault(m => m.Kind == kind && m.Id() == id); }
+
+        // By its text, or else by its name if only one modifier has it.
+        public JewelRoll Find(string kind, AffixBlock b)
+        {
+            var r = new JewelRoll { IsPrefix = b.Affix == "prefix", Tier = b.Tier, Text = string.Join(" / ", b.Lines.Select(l => Clean(l)).ToArray()) };
+            List<JewelMod> can = For(kind).Where(m => m.Affix == b.Affix).ToList();
+            r.Mod = can.FirstOrDefault(m => m.Fits(b));
+            if (r.Mod == null && b.Name.Length > 0)
+            {
+                List<JewelMod> named = can.Where(m => m.Tiers.Any(t => t.Name == b.Name)).ToList();
+                if (named.Count == 1) r.Mod = named[0];
+            }
+            // the tier the game prints counts; the name helps when it prints none
+            if (r.Tier == 0 && r.Mod != null) r.Tier = r.Mod.Tiers.FindIndex(t => t.Name == b.Name) + 1;
+            return r;
+        }
+
+        // "+32(31-33) to Strength" -> "+32 to Strength"
+        static string Clean(string line) { return Regex.Replace(line, "(?<=\\d)\\(-?[\\d.]+\\s*[-\\u2013\\u2014]\\s*-?[\\d.]+\\)", ""); }
+    }
+
+    public class JewelRoll
+    {
+        public JewelMod Mod;   // null = not in jewel-mods.json
+        public bool IsPrefix;
+        public int Tier;       // 0 = unknown
+        public string Text;
+        public override string ToString() { return (Tier > 0 ? "T" + Tier + " " : "") + Text; }
+    }
+
+    // ---------------- reading the item ----------------
+
+    public class JewelItem
+    {
+        public string Kind = "", Rarity = "", Base = "", Text = "", ItemClass = "";
+        public int Level;
+        public bool Corrupted, Unidentified, Mirrored;
+        public List<JewelRoll> Mods = new List<JewelRoll>();
+
+        public static JewelItem Parse(string text, JewelMods mods)
+        {
+            var it = new JewelItem { Text = text ?? "" };
+            string[] lines = it.Text.Replace("\r\n", "\n").Split('\n').Select(l => l.Trim()).ToArray();
+            for (int i = 0; i < lines.Length; i++)
+            {
+                string line = lines[i];
+                if (line.StartsWith("Item Class: "))
+                {
+                    it.ItemClass = line.Substring(12);
+                    it.Kind = JewelMods.Kinds.FirstOrDefault(k => it.ItemClass == k || it.ItemClass == k + "s") ?? "";
+                }
+                else if (line.StartsWith("Rarity: "))
+                {
+                    it.Rarity = line.Substring(8);
+                    // a rare item has its own name first, then the base
+                    string next = i + 1 < lines.Length ? lines[i + 1] : "", after = i + 2 < lines.Length ? lines[i + 2] : "";
+                    it.Base = after.Length > 0 && !after.StartsWith("---") ? after : next;
+                }
+                else if (line.StartsWith("Item Level: ")) int.TryParse(line.Substring(12), out it.Level);
+                else if (line == "Corrupted" || line == "Twice Corrupted") it.Corrupted = true;
+                else if (line == "Mirrored") it.Mirrored = true;
+                else if (line == "Unidentified") it.Unidentified = true;
+            }
+            if (it.Kind.Length > 0) foreach (AffixBlock b in CraftParser.Parse(it.Text)) it.Mods.Add(mods.Find(it.Kind, b));
+            return it;
+        }
+
+        // The same item in the same state, so a second run on it belongs to the first one in the log.
+        public string Key() { return Base + " | " + Level + " | " + string.Join(" | ", Mods.Select(m => m.ToString()).ToArray()); }
+
+        public string Summary() { return Rarity + " " + Base + ", item level " + Level + ": " + string.Join("; ", Mods.Select(m => m.ToString()).ToArray()); }
+    }
+
+    // ---------------- settings ----------------
+
+    public class JewelWanted
+    {
+        public string Mod { get; set; }     // JewelMod.Id()
+        public int MaxTier { get; set; }    // 0 = any tier, 1 = only the best
+        public double Worth { get; set; }   // in Divine Orbs, what the item sells for with it
+
+        public int Lowest(JewelMod m) { return MaxTier <= 0 ? m.Tiers.Count : Math.Min(MaxTier, m.Tiers.Count); }
+        public bool Fits(JewelRoll r) { return r.Mod != null && r.Mod.Id() == Mod && (MaxTier <= 0 || r.Tier > 0 && r.Tier <= MaxTier); }
+        public string Title(JewelMod m) { int n = Lowest(m); return m.Text + (n == m.Tiers.Count ? ", any tier" : n == 1 ? ", T1" : ", T" + n + " or better"); }
+    }
+
+    public class JewelConfig
+    {
+        public string Kind { get; set; }
+        public string Orb { get; set; }
+        public int Limit { get; set; }      // most orbs for one start, 0 = no limit
+        public Dictionary<string, List<JewelWanted>> Wanted { get; set; } // per kind
+        public Dictionary<string, double> Cost { get; set; }              // per kind, in Divine Orbs, what one item costs
+        public string League { get; set; }                                // the league these rates are from
+        public Dictionary<string, double> PerDivine { get; set; }         // how many of each orb one Divine Orb buys
+        public string RateTime { get; set; }  // when the market data is from
+        public bool RateByHand { get; set; }
+        public int StallMs { get; set; }      // a click that shows nothing for this long gets checked
+
+        public JewelConfig()
+        {
+            Kind = "Amulet"; Orb = ChaosOrbs.Normal; Limit = 100; League = ""; RateTime = ""; StallMs = 1200;
+            Wanted = new Dictionary<string, List<JewelWanted>>();
+            Cost = new Dictionary<string, double>();
+            PerDivine = new Dictionary<string, double>();
+        }
+
+        public List<JewelWanted> Now()
+        {
+            List<JewelWanted> l;
+            if (!Wanted.TryGetValue(Kind, out l) || l == null) Wanted[Kind] = l = new List<JewelWanted>();
+            return l;
+        }
+
+        public double Rate() { double r; return PerDivine.TryGetValue(Orb, out r) ? r : 0; }
+        public double CostNow() { double c; return Cost.TryGetValue(Kind, out c) ? c : 0; }
+
+        // The picked modifiers of the old amulet window, config.json.
+        public void TakeOver(AppConfig old, JewelMods mods)
+        {
+            if (old == null || old.Rules == null) return;
+            var l = new List<JewelWanted>();
+            foreach (ModRule r in old.Rules.Where(r => !r.Unarmed))
+            {
+                string id = (r.Affix ?? "").ToLowerInvariant() + ": " + r.Mod;
+                if (mods.Get("Amulet", id) != null && l.All(w => w.Mod != id)) l.Add(new JewelWanted { Mod = id, MaxTier = r.MaxTier });
+            }
+            if (l.Count > 0) Wanted["Amulet"] = l;
+        }
+    }
+
+    // ---------------- the run ----------------
+
+    public class JewelRunner
+    {
+        public const int MostSame = 3; // clicks in a row without a visible change before the run stops
+
+        readonly JewelConfig cfg;
+        readonly JewelMods mods;
+        readonly IGame game;
+        readonly Action<string> log;
+        readonly TabRef tab;
+        readonly Point orbAt, itemAt;
+        readonly int tabWait;
+        int left, first; // orbs in the tab
+
+        public int Spent, SameRolls;
+        public string Result = "stopped";  // hit, limit, out, stopped, error, ready (nothing to do)
+        public JewelItem Before, Item;
+        public JewelRoll Hit;
+        public JewelWanted HitWanted;
+        public Action<int> OnRoll;
+
+        public JewelRunner(JewelConfig cfg, JewelMods mods, IGame game, Action<string> log, TabRef tab, Point orbAt, Point itemAt, int tabWait)
+        {
+            this.cfg = cfg; this.mods = mods; this.game = game; this.log = log; this.tab = tab; this.orbAt = orbAt; this.itemAt = itemAt; this.tabWait = tabWait;
+        }
+
+        StopRun Error(string text) { Result = "error"; return new StopRun(text, true); }
+
+        public void Run()
+        {
+            if (cfg.Now().Count == 0) throw Error("Pick at least one modifier first.");
+            if (tab.Folder.Set) { game.Click(tab.Folder.P, ClickKind.Left); game.Pause(tabWait); }
+            game.Click(tab.Tab.P, ClickKind.Left);
+            game.Pause(tabWait);
+
+            StackItem s = StackItem.Parse(game.Read(orbAt, ReadMode.Sure));
+            if (s == null || s.Count <= 0) { Result = "out"; throw new StopRun("No " + cfg.Orb + " in the currency tab.", true); }
+            if (s.Name != cfg.Orb) throw Error("The slot of " + cfg.Orb + " holds " + s.Name + ". Check the slot in Settings.");
+            left = first = s.Count;
+            log(cfg.Orb + ": " + left + " in the currency tab");
+
+            Before = Item = ReadFirst();
+            log(Item.Summary());
+            foreach (JewelRoll r in Item.Mods.Where(r => r.Mod == null)) log("Not in the modifier list: " + r.Text);
+            CheckLevels();
+            if (FindHit(Item)) { Result = "ready"; throw new StopRun("The item already has " + Hit.Text + ". Nothing was used.", false); }
+
+            try
+            {
+                game.Click(orbAt, ClickKind.Right);
+                game.HoldShift(true); // keeps the orb on the cursor after every click
+                int same = 0;
+                while (true)
+                {
+                    if (cfg.Limit > 0 && Spent >= cfg.Limit) { Result = "limit"; break; }
+                    if (left <= 0) { Result = "out"; break; } // a click without an orb would pick the item up
+                    if (OnRoll != null) OnRoll(Spent);
+                    if (Roll()) same = 0;
+                    else if (++same >= MostSame) throw Error(same + " clicks in a row changed nothing. The item is still in its slot. Check that the orb can be used on it, then continue.");
+                    if (same == 0 && FindHit(Item) && StillThere()) { Result = "hit"; break; }
+                }
+            }
+            finally { game.HoldShift(false); }
+            CountAgain();
+            log(Spent + " x " + cfg.Orb + " used, " + left + " left." + (SameRolls > 0 ? " " + SameRolls + " of them gave exactly the same item." : ""));
+            if (Result == "limit") throw new StopRun("Stopped after " + Spent + " orbs, as you set.", false);
+            if (Result == "out") throw new StopRun("Out of currency: " + cfg.Orb + ".", true);
+        }
+
+        JewelItem ReadFirst()
+        {
+            // right after the cursor moves, the game can still answer with the orb
+            for (int i = 0; i < 3; i++)
+            {
+                string text = game.Read(itemAt, ReadMode.Sure);
+                if (text == null) throw Error("The middle slot of the currency tab is empty. Put the " + cfg.Kind.ToLowerInvariant() + " there.");
+                JewelItem it = JewelItem.Parse(text, mods);
+                StackItem s = it.Kind.Length == 0 ? StackItem.Parse(text) : null;
+                if (s != null && s.Name == cfg.Orb) { game.Pause(80); continue; }
+                string what = cfg.Kind.ToLowerInvariant();
+                if (it.Kind != cfg.Kind) throw Error("The item in the middle slot is not " + (what == "amulet" ? "an " : "a ") + what + (it.ItemClass.Length > 0 ? ", its class is " + it.ItemClass : "") + ".");
+                if (it.Unidentified) throw Error("The " + what + " is not identified yet.");
+                if (it.Corrupted || it.Mirrored) throw Error("The " + what + " is " + (it.Corrupted ? "corrupted" : "mirrored") + ", so it can't be changed.");
+                if (it.Rarity != "Rare") throw Error("The " + what + " is " + it.Rarity.ToLowerInvariant() + ". Chaos Orbs only work on rare items.");
+                if (it.Mods.Count == 0) throw Error("The copied text shows no prefixes or suffixes. In Settings > Keys and speed, choose the copy keys that show the modifier details.");
+                return it;
+            }
+            throw Error("Could not read the item in the middle slot.");
+        }
+
+        // A modifier that the item level does not allow would never come.
+        void CheckLevels()
+        {
+            if (Item.Level <= 0) return;
+            int possible = 0;
+            foreach (JewelWanted w in cfg.Now())
+            {
+                JewelMod m = mods.Get(cfg.Kind, w.Mod);
+                if (m == null) continue;
+                int need = m.Tiers[w.Lowest(m) - 1].Level;
+                if (need <= Item.Level) possible++;
+                else log("Can't come on this item: " + w.Title(m) + ". It needs item level " + need + ", this one has " + Item.Level + ".");
+            }
+            if (possible == 0) throw Error("This item is level " + Item.Level + ", too low for every modifier you picked. Nothing was used.");
+        }
+
+        bool FindHit(JewelItem it)
+        {
+            foreach (JewelRoll r in it.Mods)
+            {
+                JewelWanted w = cfg.Now().FirstOrDefault(x => x.Fits(r));
+                if (w == null) continue;
+                Hit = r; HitWanted = w;
+                return true;
+            }
+            Hit = null; HitWanted = null;
+            return false;
+        }
+
+        // Looks a second time before the run ends.
+        bool StillThere()
+        {
+            game.Pause(150);
+            string text = game.Read(itemAt, ReadMode.Sure);
+            if (text == null) return true;
+            if (text != Item.Text) Item = JewelItem.Parse(text, mods);
+            return FindHit(Item);
+        }
+
+        // One click, then nothing else until its result is known. False = nothing changed.
+        bool Roll()
+        {
+            game.Click(itemAt, ClickKind.Left);
+            long start = game.NowMs;
+            do
+            {
+                if (Look()) { Used(1); Say(""); return true; }
+                game.Pause(10);
+            } while (game.NowMs - start < cfg.StallMs);
+
+            // Nothing to see. The number of orbs tells if the click was lost or gave the same modifier and value again.
+            StackItem s = StackItem.Parse(game.Read(orbAt, ReadMode.Sure));
+            int used = s != null && s.Name == cfg.Orb ? left - s.Count : left == 1 && s == null ? 1 : 0;
+            // the game may just have been slow
+            if (Look()) { Used(Math.Max(1, used)); Say(" (slow answer)"); return true; }
+            if (used > 0) { Used(used); SameRolls++; log(Spent + ": exactly the same item again"); }
+            else log("A click did nothing, trying again.");
+            return false;
+        }
+
+        void Used(int n) { Spent += n; left -= n; }
+
+        void Say(string more) { log(Spent + ": " + string.Join("; ", Item.Mods.Select(m => m.ToString()).ToArray()) + more); }
+
+        // Reads the item. True when it is different now.
+        bool Look()
+        {
+            string text = game.Read(itemAt, ReadMode.Sure);
+            if (text == null) throw Error("Could not read the item after a click. Check your cursor: it may hold the item or the orb.");
+            if (text == Item.Text) return false;
+            JewelItem now = JewelItem.Parse(text, mods);
+            if (now.Kind.Length == 0)
+            {
+                StackItem s = StackItem.Parse(text);
+                if (s != null && s.Name == cfg.Orb) return false; // still the answer for the orb slot
+            }
+            if (now.Kind != Item.Kind || now.Base != Item.Base || now.Rarity != "Rare" || now.Corrupted) throw Error("The middle slot shows another item than before: " + now.Summary());
+            Item = now;
+            return true;
+        }
+
+        // The stack knows best how many orbs were used.
+        void CountAgain()
+        {
+            game.Pause(100);
+            StackItem s = StackItem.Parse(game.Read(orbAt, ReadMode.Sure));
+            if (s == null || s.Name != cfg.Orb || Math.Abs(s.Count - left) > 5) return;
+            Spent = first - s.Count; left = s.Count;
+        }
+    }
+
+    // ---------------- the log ----------------
+
+    // One item, from the first orb to the last one.
+    public class JewelRecord
+    {
+        public string Start { get; set; }      // 2026-12-29T18:05:00
+        public string Kind { get; set; }
+        public string Base { get; set; }
+        public int Level { get; set; }
+        public string Orb { get; set; }
+        public int Spent { get; set; }         // orbs, which is also the number of rolls
+        public double SpentDivine { get; set; }
+        public double PerDivine { get; set; }  // rate of the last run, 0 = unknown
+        public string League { get; set; }
+        public int Seconds { get; set; }
+        public string Result { get; set; }     // as in JewelRunner
+        public string End { get; set; }        // the message, when it was not a hit
+        public string Hit { get; set; }
+        public List<string> Wanted { get; set; }
+        public List<string> Mods { get; set; } // how the item ended, "P T1 +159 to maximum Life"
+        public string Key { get; set; }
+        public double Cost { get; set; }       // of the item, in Divine Orbs
+        public double Worth { get; set; }
+        public string Note { get; set; }
+
+        public JewelRecord() { Kind = ""; Base = ""; Orb = ""; League = ""; Result = ""; End = ""; Hit = ""; Key = ""; Note = ""; Wanted = new List<string>(); Mods = new List<string>(); }
+
+        public bool IsHit() { return Result == "hit"; }
+        public double Profit() { return Worth - Cost - SpentDivine; }
+        public bool NoPrice() { return IsHit() && Worth <= 0; }
+        public bool NoRate() { return Spent > 0 && SpentDivine <= 0; }
+        public DateTime Time() { DateTime t; return DateTime.TryParse(Start, CultureInfo.InvariantCulture, DateTimeStyles.None, out t) ? t : DateTime.MinValue; }
+    }
+
+    public class JewelTotals
+    {
+        public int Items, Hits, Spent, NoPrice, NoRate;
+        public double SpentDivine, Cost, Worth;
+        public double Profit { get { return Worth - Cost - SpentDivine; } }
+        public double PerItem { get { return Items == 0 ? 0 : Profit / Items; } }
+
+        // Hits without a price would look like a loss, so they are counted but not calculated.
+        public static JewelTotals Of(IEnumerable<JewelRecord> l)
+        {
+            var t = new JewelTotals();
+            foreach (JewelRecord r in l)
+            {
+                t.Spent += r.Spent;
+                if (r.IsHit()) t.Hits++;
+                if (r.NoRate()) t.NoRate++;
+                if (r.NoPrice()) { t.NoPrice++; continue; }
+                t.Items++; t.SpentDivine += r.SpentDivine; t.Cost += r.Cost; t.Worth += r.Worth;
+            }
+            return t;
+        }
+    }
+
+    public static class JewelLog
+    {
+        // Adds a run. Going on with the item that was rolled last continues its entry.
+        public static JewelRecord Add(List<JewelRecord> log, JewelRunner x, JewelConfig cfg, JewelMods mods, DateTime start, int seconds, string end)
+        {
+            if (x.Item == null || x.Spent == 0) return null;
+            JewelRecord r = log.Count > 0 ? log[log.Count - 1] : null;
+            if (r == null || r.Kind != x.Item.Kind || r.Orb != cfg.Orb || r.Key != x.Before.Key())
+                log.Add(r = new JewelRecord { Start = start.ToString("yyyy-MM-ddTHH:mm:ss"), Kind = x.Item.Kind, Base = x.Item.Base, Level = x.Item.Level, Orb = cfg.Orb, Cost = cfg.CostNow() });
+            r.Spent += x.Spent;
+            r.Seconds += seconds;
+            r.PerDivine = cfg.Rate();
+            r.League = cfg.League;
+            if (r.PerDivine > 0) r.SpentDivine += x.Spent / r.PerDivine;
+            r.Result = x.Result;
+            bool hit = x.Result == "hit";
+            r.End = hit ? "" : end ?? "";
+            r.Hit = hit ? x.Hit.ToString() : "";
+            r.Worth = hit ? x.HitWanted.Worth : 0;
+            r.Wanted = cfg.Now().Select(w => new { w, m = mods.Get(cfg.Kind, w.Mod) }).Where(y => y.m != null).Select(y => y.w.Title(y.m)).ToList();
+            r.Mods = x.Item.Mods.Select(m => (m.IsPrefix ? "P " : "S ") + m).ToList();
+            r.Key = x.Item.Key();
+            return r;
+        }
+    }
+}

@@ -32,7 +32,6 @@ namespace AutoCraft
         public string group { get; set; }
         public int tier { get; set; }
         public int ilvl { get; set; }
-        public int weight { get; set; }
         public string values { get; set; }
     }
 
@@ -478,6 +477,7 @@ namespace AutoCraft
         CheckBox chkTopMost, chkShiftHold, chkHumanize;
         TextBox txtSearch, txtLog;
         ListView lvMods, lvHistory;
+        WaystoneForm waystones;
 
         public MainForm()
         {
@@ -667,6 +667,14 @@ namespace AutoCraft
             lblHistorySummary = new Label { Text = "", Location = new Point(258, 570), AutoSize = true, ForeColor = Color.Gray };
             Controls.Add(lblHistorySummary);
 
+            // waystones and tablets live in the hub now; /old still shows the waystone window
+            if (!Program.GearOnly)
+            {
+            var btnWaystones = new Button { Text = "Waystones...", Bounds = new Rectangle(870, 566, 110, 24) };
+            btnWaystones.Click += delegate { ShowWaystones(); };
+            Controls.Add(btnWaystones);
+            }
+
             // log
             txtLog = new TextBox
             {
@@ -697,6 +705,17 @@ namespace AutoCraft
             Controls.Add(lvHistory);
         }
 
+        // The waystone window takes over F6 and F8 while it is open.
+        bool WaystonesOpen { get { return waystones != null && waystones.Visible; } }
+
+        void ShowWaystones()
+        {
+            if (waystones == null) waystones = new WaystoneForm(this, () => running);
+            waystones.TopMost = TopMost;
+            waystones.Show();
+            waystones.Activate();
+        }
+
         void ShowHistory(bool show)
         {
             lvHistory.Visible = show;
@@ -720,10 +739,13 @@ namespace AutoCraft
             {
                 switch (m.WParam.ToInt32())
                 {
-                    case HK_CAP_CURRENCY: CapturePosition(true); break;
-                    case HK_CAP_ITEM: CapturePosition(false); break;
-                    case HK_START: StartRun(); break;
-                    case HK_STOP: RequestStop("F9 hotkey"); break;
+                    case HK_CAP_CURRENCY: if (WaystonesOpen) waystones.CaptureSelected(); else CapturePosition(true); break;
+                    case HK_CAP_ITEM: if (!WaystonesOpen) CapturePosition(false); break;
+                    case HK_START: if (WaystonesOpen) waystones.Start(true, true); else StartRun(); break;
+                    case HK_STOP:
+                        RequestStop("F9 hotkey");
+                        if (waystones != null) waystones.RequestStop();
+                        break;
                 }
             }
             base.WndProc(ref m);
@@ -740,6 +762,7 @@ namespace AutoCraft
             {
                 try { w.Join(2500); } catch { }
             }
+            if (waystones != null) { waystones.StopAndWait(); waystones.SaveConfig(); }
             Inp.ReleaseAllInputs();
             SaveConfig();
             Native.UnregisterHotKey(Handle, HK_CAP_CURRENCY);
@@ -1034,6 +1057,7 @@ namespace AutoCraft
 
         void StartRun()
         {
+            if (waystones != null && waystones.Running) { Log("The waystone run is still active. Stop it first (F9)."); return; }
             if (running) { Log("Already running — press F9 to stop."); return; }
             // no MessageBox on hotkey-reachable failure paths: a modal dialog pumps messages,
             // so repeated F8 presses (often with the game covering the dialog) would stack
@@ -1708,8 +1732,12 @@ namespace AutoCraft
 
     public static class Program
     {
+        public static bool GearOnly; // the gear window, opened from the hub
+
+        // No argument = the hub. /gear = the gear crafter, /old = the old windows for everything,
+        // /shots <folder> = saves a picture of every page of the hub (used by the Windows check on GitHub).
         [STAThread]
-        public static void Main()
+        public static int Main(string[] args)
         {
             // Per-monitor-v2 DPI awareness: on mixed-DPI multi-monitor setups, plain
             // system-DPI awareness makes GetCursorPos return virtualized coordinates that
@@ -1722,7 +1750,17 @@ namespace AutoCraft
             if (!dpiOk) { try { Native.SetProcessDPIAware(); } catch { } }
             Application.EnableVisualStyles();
             Application.SetCompatibleTextRenderingDefault(false);
-            Application.Run(new MainForm());
+            string mode = args.Length > 0 ? args[0].ToLowerInvariant() : "";
+            if (mode == "/shots") return HubShots.Run(args.Length > 1 ? args[1] : "shots");
+            if (mode == "/updated" && args.Length > 1) // started by the version before, see HubUpdate.cs
+            {
+                try { System.Diagnostics.Process.GetProcessById(int.Parse(args[1])).WaitForExit(15000); } catch { } // already closed
+            }
+            Updater.CleanUp(AppDomain.CurrentDomain.BaseDirectory);
+            GearOnly = mode == "/gear";
+            if (GearOnly || mode == "/old") Application.Run(new MainForm());
+            else HubStart.Run();
+            return 0;
         }
     }
 }

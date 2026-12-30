@@ -1,0 +1,493 @@
+// The hub without its pages: settings files, hotkeys, runs, and the things shown over the game.
+//
+// C# 5 only: build.bat uses the compiler that ships with Windows.
+
+using System;
+using System.Collections.Generic;
+using System.Diagnostics;
+using System.IO;
+using System.Linq;
+using System.Runtime.InteropServices;
+using System.Text;
+using System.Text.RegularExpressions;
+using System.Threading;
+using System.Web.Script.Serialization;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Interop;
+using System.Windows.Media;
+using System.Windows.Media.Effects;
+using System.Windows.Threading;
+using Forms = System.Windows.Forms;
+using Rect_ = System.Drawing.Rectangle;
+
+namespace AutoCraft
+{
+    static class Win32
+    {
+        [StructLayout(LayoutKind.Sequential)] public struct RECT { public int Left, Top, Right, Bottom; }
+        [DllImport("user32.dll")] public static extern int GetWindowLong(IntPtr h, int index);
+        [DllImport("user32.dll")] public static extern int SetWindowLong(IntPtr h, int index, int value);
+        [DllImport("user32.dll")] public static extern bool GetWindowRect(IntPtr h, out RECT r);
+        [DllImport("user32.dll")] public static extern bool SetWindowPos(IntPtr h, IntPtr after, int x, int y, int w, int hgt, uint flags);
+        [DllImport("dwmapi.dll")] public static extern int DwmSetWindowAttribute(IntPtr h, int attribute, ref int value, int size);
+
+        public static void DarkTitle(IntPtr h)
+        {
+            int on = 1, color = 0x0b0a0b;
+            try { DwmSetWindowAttribute(h, 20, ref on, 4); DwmSetWindowAttribute(h, 35, ref color, 4); } catch { } // older Windows: normal title bar
+        }
+    }
+
+    // What a progress line of the crafters means for the strip and the Craft page.
+    public class Step
+    {
+        public string Title = "", Icon = "";
+        public int Done, Total, Index = -1; // Index in Names
+        public static readonly string[] Way = { "Identify", "Alchemy", "Exalt", "Corrupt", "Sort" };
+        public static readonly string[] Tab = { "Identify", "Transmute", "Augment", "Regal", "Exalt", "Alchemy", "Sort" };
+
+        static readonly Regex Count = new Regex(@"(\d+) of (\d+)");
+
+        public static Step Of(string s, bool tablets)
+        {
+            var x = new Step();
+            Match m = Count.Match(s);
+            if (m.Success) { x.Done = int.Parse(m.Groups[1].Value); x.Total = int.Parse(m.Groups[2].Value); }
+            string[] orbs = tablets ? TabletOrbs.Passes : Orbs.Passes, doing = tablets
+                ? new[] { "Identifying", "Transmuting", "Augmenting", "Using regals", "Exalting", "Using alchemy" } : new[] { "Identifying", "Using alchemy", "Exalting", "Corrupting" };
+            for (int i = 0; i < orbs.Length; i++)
+                if (s.StartsWith(orbs[i])) { x.Index = i; x.Icon = orbs[i]; x.Title = doing[i]; return x; }
+            if (s.StartsWith("Moving")) { x.Index = orbs.Length; x.Title = "Sorting"; }
+            else if (s.StartsWith("Closing")) { x.Index = orbs.Length; x.Title = "Closing gaps"; }
+            else if (s.StartsWith("Reading the source")) x.Title = "Reading the tab";
+            else if (s.StartsWith("Counting")) x.Title = "Counting currency";
+            else { int cut = s.IndexOf(m.Success ? m.Value : ","); x.Title = (cut > 0 ? s.Substring(0, cut) : s).TrimEnd(' ', ',', ':'); }
+            return x;
+        }
+    }
+
+    public class RunResult
+    {
+        public bool Tablets, Finished, Error;
+        public string End = "", Time = "";
+        public int Count, Left;
+        public Dictionary<string, int> Sorted = new Dictionary<string, int>(), Used = new Dictionary<string, int>();
+        public string Text() { return Count + (Tablets ? " tablet" : " waystone") + (Count == 1 ? "" : "s") + " in " + Time; }
+    }
+
+    // The small line at the top of the game. Clicks go through it.
+    public class Strip : Window
+    {
+        readonly Border iconBox = new Border { Width = 34, Height = 34, VerticalAlignment = VerticalAlignment.Center };
+        readonly TextBlock title = Ui.Text("", 16, null, true), side = Ui.Text("", 14, Ui.Dim);
+        readonly Border fill = new Border { Height = 3, Background = Ui.Fill, HorizontalAlignment = HorizontalAlignment.Left, VerticalAlignment = VerticalAlignment.Bottom, CornerRadius = new CornerRadius(2) };
+        readonly Rect_ screen;
+        const double W = 460;
+
+        public Strip(Rect_ screen)
+        {
+            this.screen = screen;
+            WindowStyle = WindowStyle.None; AllowsTransparency = true; Background = Brushes.Transparent; ResizeMode = ResizeMode.NoResize;
+            ShowInTaskbar = false; ShowActivated = false; Topmost = true; IsHitTestVisible = false; Title = "AutoCraft status";
+            FontFamily = Ui.Font; Width = W + 40; Height = 90; WindowStartupLocation = WindowStartupLocation.Manual;
+            Left = screen.Left; Top = screen.Top;
+            title.TextWrapping = TextWrapping.NoWrap; title.TextTrimming = TextTrimming.CharacterEllipsis;
+            var g = new Grid();
+            g.Children.Add(Ui.Split(Ui.Columns(new double[] { 46, 0 }, iconBox, title), side.At(12)).At(10, 0, 18));
+            g.Children.Add(fill.At(12, 0, 12));
+            Content = new Border { Width = W, Height = 52, VerticalAlignment = VerticalAlignment.Top, Margin = new Thickness(0, 10, 0, 0), CornerRadius = new CornerRadius(16), Background = Ui.Hex("#f2151314"), Child = g, Effect = new DropShadowEffect { BlurRadius = 22, ShadowDepth = 4, Direction = 270, Opacity = 0.6 } };
+            SourceInitialized += delegate
+            {
+                IntPtr h = new WindowInteropHelper(this).Handle;
+                Win32.SetWindowLong(h, -20, Win32.GetWindowLong(h, -20) | 0x20 | 0x80 | 0x80000 | 0x08000000); // click-through, no taskbar, never active
+            };
+            Loaded += delegate { Place(); };
+        }
+
+        // In real pixels, because screens can have different scaling.
+        void Place()
+        {
+            IntPtr h = new WindowInteropHelper(this).Handle;
+            Win32.RECT r;
+            if (h == IntPtr.Zero || !Win32.GetWindowRect(h, out r)) return;
+            Win32.SetWindowPos(h, IntPtr.Zero, screen.Left + (screen.Width - (r.Right - r.Left)) / 2, screen.Top, 0, 0, 0x1 | 0x4 | 0x10);
+        }
+
+        public void Say(string text, string right, string icon = null, double part = 0, Brush dot = null)
+        {
+            title.Text = text; side.Text = right;
+            iconBox.Child = string.IsNullOrEmpty(icon) ? Ui.Dot(dot ?? Ui.Ember).Center() : (FrameworkElement)Icons.Get(icon, 34);
+            fill.Width = Math.Max(0, Math.Min(1, part)) * (W - 24);
+        }
+    }
+
+    // Draws saved positions over the game. A Windows Forms window, because it needs real pixels.
+    public class MarkOverlay : Forms.Form
+    {
+        public class Mark { public System.Drawing.Point At; public int W, H; public bool Strong; }
+        readonly List<Mark> marks;
+
+        public MarkOverlay(List<Mark> marks)
+        {
+            this.marks = marks;
+            FormBorderStyle = Forms.FormBorderStyle.None;
+            StartPosition = Forms.FormStartPosition.Manual;
+            Bounds = Forms.SystemInformation.VirtualScreen;
+            ShowInTaskbar = false; TopMost = true; DoubleBuffered = true;
+            BackColor = System.Drawing.Color.Magenta; TransparencyKey = System.Drawing.Color.Magenta;
+        }
+
+        protected override bool ShowWithoutActivation { get { return true; } }
+
+        protected override Forms.CreateParams CreateParams
+        {
+            get { Forms.CreateParams p = base.CreateParams; p.ExStyle |= 0x20 | 0x80 | 0x80000 | 0x08000000; return p; }
+        }
+
+        protected override void OnPaint(Forms.PaintEventArgs e)
+        {
+            using (var normal = new System.Drawing.Pen(System.Drawing.Color.FromArgb(255, 122, 97), 2))
+            using (var strong = new System.Drawing.Pen(System.Drawing.Color.White, 3))
+                foreach (Mark m in marks)
+                    e.Graphics.DrawRectangle(m.Strong ? strong : normal, m.At.X - Left - m.W / 2, m.At.Y - Top - m.H / 2, m.W, m.H);
+        }
+    }
+
+    public partial class Hub : Window
+    {
+        const int WM_HOTKEY = 0x0312;
+        readonly string dir = AppDomain.CurrentDomain.BaseDirectory;
+        readonly JavaScriptSerializer ser = new JavaScriptSerializer { MaxJsonLength = int.MaxValue };
+        AppSettings app = new AppSettings();
+        WaystoneConfig way = new WaystoneConfig();
+        TabletConfig tab = new TabletConfig();
+        List<WaystoneMod> wayMods = new List<WaystoneMod>();
+        TabletMods tabMods = new TabletMods(new List<TabletMod>());
+        readonly bool demo; // for pictures: nothing is loaded or saved
+        IntPtr handle;
+        Thread worker;
+        volatile bool stopFlag, running;
+        Strip strip;
+        DispatcherTimer stripTimer;
+        Step now = new Step();
+        RunResult last;
+        readonly StringBuilder log = new StringBuilder();
+
+        // ---------- files ----------
+
+        string FilePath(string name) { return System.IO.Path.Combine(dir, name); }
+
+        T Read<T>(string name, ref string problem) where T : class
+        {
+            try { return File.Exists(FilePath(name)) ? ser.Deserialize<T>(File.ReadAllText(FilePath(name), Encoding.UTF8)) : null; }
+            catch (Exception ex)
+            {
+                problem = "Could not read " + name + ". A copy is kept as " + name + ".bad. " + ex.Message;
+                try { File.Copy(FilePath(name), FilePath(name) + ".bad", true); } catch { }
+                return null;
+            }
+        }
+
+        string Load()
+        {
+            string problem = null;
+            wayMods = Read<List<WaystoneMod>>("waystone-mods.json", ref problem) ?? wayMods;
+            List<TabletMod> t = Read<List<TabletMod>>("tablet-mods.json", ref problem);
+            if (t != null) tabMods = new TabletMods(t);
+            if (wayMods.Count == 0 || t == null) problem = "The modifier lists are missing. Keep the .json files next to AutoCraft.exe.";
+            List<JewelMod> j = Read<List<JewelMod>>("jewel-mods.json", ref problem);
+            if (j != null) jewelMods = new JewelMods(j);
+            else if (problem == null) problem = "jewel-mods.json is missing. Keep the .json files next to AutoCraft.exe.";
+            if (demo) return problem;
+            JewelConfig jc = Read<JewelConfig>("jewel.json", ref problem);
+            if (jc != null) jewel = jc;
+            else { string old_ = null; jewel.TakeOver(Read<AppConfig>("config.json", ref old_), jewelMods); }
+            rolled = Read<List<JewelRecord>>("jewel-log.json", ref problem) ?? rolled;
+            var old = new List<WaystoneConfig>();
+            WaystoneConfig w = Read<WaystoneConfig>("waystone.json", ref problem);
+            if (w != null) { way = w; old.Add(w); }
+            if (way.Rules.Count == 0) way.Rules = WaystoneConfig.DefaultRules();
+            TabletConfig c = Read<TabletConfig>("tablet.json", ref problem);
+            if (c != null) { tab = c; old.Add(c); }
+            tab.Upgrade(tabMods);
+            app = Read<AppSettings>("settings.json", ref problem);
+            if (app != null)
+            {
+                if (app.League.Length == 0) app.League = tab.League.Length > 0 ? tab.League : jewel.League; // from version 1.0 or 1.1
+                return problem;
+            }
+            // first start of this app: keep the old files, then take their positions over
+            foreach (string n in new[] { "waystone.json", "tablet.json" })
+                try { if (File.Exists(FilePath(n)) && !File.Exists(FilePath(n) + ".old")) File.Copy(FilePath(n), FilePath(n) + ".old"); } catch { }
+            app = AppSettings.TakeOver(old, GameScreen(old.SelectMany(o => new[] { o.Currency.Tab, o.Source.Tab })));
+            app.League = tab.League;
+            return problem;
+        }
+
+        void Write(string name, object what)
+        {
+            // through a second file, so a crash cannot leave half a settings file
+            string f = FilePath(name);
+            File.WriteAllText(f + ".new", ser.Serialize(what), Encoding.UTF8);
+            if (File.Exists(f)) File.Replace(f + ".new", f, null); else File.Move(f + ".new", f);
+        }
+
+        void Save()
+        {
+            CommitName();
+            ApplyShared();
+            if (demo) return;
+            try { Write("settings.json", app); Write("waystone.json", way); Write("tablet.json", tab); Write("jewel.json", jewel); Write("jewel-log.json", rolled); }
+            catch (Exception ex) { Toast("Could not save your settings: " + ex.Message, null, null); }
+        }
+
+        void ApplyShared()
+        {
+            // to compare prices in different currencies; a private league uses the biggest one
+            Market.Rates rates = market == null ? null : market.FirstOrDefault(x => x.League == app.League) ?? market.FirstOrDefault();
+            double chaos;
+            if (rates != null && rates.Exalted > 0 && rates.PerDivine.TryGetValue(ChaosOrbs.Normal, out chaos)) { tab.ChaosPerDivine = chaos; tab.ExaltedPerDivine = rates.Exalted; }
+            Rect_ s = GameScreen();
+            app.Apply(way, Orbs.All, s);
+            app.Apply(tab, TabletOrbs.Passes, s);
+        }
+
+        // The screen the game is on: where the saved tabs are, or else the main screen.
+        Rect_ GameScreen(IEnumerable<Pt> known = null)
+        {
+            if (demo) return new Rect_(0, 0, 1920, 1080);
+            Pt p = (known ?? new[] { app.Currency.Tab, way.Source.Tab, tab.Source.Tab }).FirstOrDefault(x => x.Set);
+            return p == null ? Forms.Screen.PrimaryScreen.Bounds : Forms.Screen.FromPoint(p.P).Bounds;
+        }
+
+        // ---------- hotkeys ----------
+
+        void Hotkeys(bool on)
+        {
+            if (handle == IntPtr.Zero) return;
+            string taken = "";
+            for (int i = 1; i <= 3; i++) // F6, F8, F9
+            {
+                uint key = i == 1 ? 0x75u : i == 2 ? 0x77u : 0x78u;
+                Native.UnregisterHotKey(handle, i);
+                if (on && !Native.RegisterHotKey(handle, i, 0, key)) taken += (taken.Length > 0 ? ", " : "") + "F" + (key - 0x6F);
+            }
+            if (taken.Length > 0) Toast("Another program already uses " + taken + ". Close it, then start AutoCraft again.", null, null);
+        }
+
+        IntPtr Hook(IntPtr h, int msg, IntPtr w, IntPtr l, ref bool handled)
+        {
+            if (msg != WM_HOTKEY) return IntPtr.Zero;
+            handled = true;
+            int id = w.ToInt32();
+            if (id == 1) CaptureNow();
+            else if (id == 3) stopFlag = true;
+            else if (id == 2 && !running)
+            {
+                if (page == "craft") Start(mode != 2, mode != 1); else if (page == "jewel") StartJewel(); else Flash("Open a crafter first", "", Ui.Amber);
+            }
+            return IntPtr.Zero;
+        }
+
+        // ---------- over the game ----------
+
+        void Flash(string text, string right, Brush dot, string icon = null)
+        {
+            if (running || demo) return;
+            CloseStrip();
+            strip = new Strip(GameScreen());
+            strip.Say(text, right, icon, 0, dot);
+            strip.Show();
+            stripTimer = After(2500, CloseStrip);
+        }
+
+        void CloseStrip()
+        {
+            if (stripTimer != null) { stripTimer.Stop(); stripTimer = null; }
+            if (strip != null) { strip.Close(); strip = null; }
+        }
+
+        DispatcherTimer After(int ms, Action what)
+        {
+            var t = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(ms) };
+            t.Tick += delegate { t.Stop(); what(); };
+            t.Start();
+            return t;
+        }
+
+        // Gets out of the way for a few seconds and draws the positions over the game.
+        void ShowMarks(List<MarkOverlay.Mark> marks)
+        {
+            if (running) return;
+            var o = new MarkOverlay(marks);
+            WindowState = WindowState.Minimized;
+            o.Show();
+            Flash("Do the boxes sit on the slots?", "Back in 6 seconds", Ui.Ember);
+            if (stripTimer != null) stripTimer.Stop();
+            After(6000, () => { o.Close(); if (!running) { CloseStrip(); WindowState = WindowState.Normal; Activate(); } });
+        }
+
+        // ---------- runs ----------
+
+        void OnUi(Action a) { try { Dispatcher.BeginInvoke(a); } catch { } }
+
+        void Log(string s)
+        {
+            string line = "[" + DateTime.Now.ToString("HH:mm:ss") + "] " + s;
+            try { File.AppendAllText(FilePath(logFile), DateTime.Now.ToString("yyyy-MM-dd ") + line + Environment.NewLine, Encoding.UTF8); } catch { }
+            lock (log) log.AppendLine(line);
+        }
+
+        string logFile = "waystone.log";
+
+        static string Duration(TimeSpan t) { return t.TotalSeconds < 60 ? Math.Max(1, (int)t.TotalSeconds) + " s" : (int)Math.Round(t.TotalMinutes) + " min"; }
+
+        void Start(bool craft, bool sort)
+        {
+            if (running || demo) return;
+            Save();
+            bool tablets = kind == "tab";
+            List<string> missing = tablets ? tab.MissingSetup(craft, sort, tabMods) : way.Missing(craft, sort);
+            if (missing.Count > 0) { view = "craft"; last = null; Render(); Flash(Problem(missing[0]).Item1, "", Ui.Amber); return; }
+            // the worker gets its own copy, so edits during a run cannot affect it
+            WaystoneConfig run = tablets ? ser.Deserialize<TabletConfig>(ser.Serialize(tab)) : ser.Deserialize<WaystoneConfig>(ser.Serialize(way));
+            logFile = tablets ? "tablet.log" : "waystone.log";
+            lock (log) log.Clear();
+            Log("=== START: " + (craft && sort ? "craft and sort" : craft ? "craft only" : "sort only") + " (AutoCraft " + Version + ") ===");
+            last = null;
+            var r = new RunResult { Tablets = tablets };
+            TabletConfig keepTab = tab; WaystoneConfig keepWay = way;
+            Go(run, run.GridSlot(0), game =>
+            {
+                if (tablets)
+                {
+                    var x = new TabletRunner((TabletConfig)run, tabMods, game, Log);
+                    x.OnProgress = s => Progress(s, true);
+                    x.OnSortUntil = slot => OnUi(delegate { keepTab.SortUntil = slot; Save(); });
+                    try { x.Run(craft, sort); }
+                    finally { r.Count = craft ? x.Crafted : x.Sorted; r.Left = x.Left; r.Sorted = x.SortedTo; r.Used = x.UsedBy; Log("Total: " + x.Totals()); }
+                }
+                else
+                {
+                    var x = new WaystoneRunner(run, game, Log);
+                    x.OnProgress = s => Progress(s, false);
+                    x.OnVaal = SaveVaal;
+                    x.OnSortUntil = slot => OnUi(delegate { keepWay.SortUntil = slot; Save(); });
+                    try { x.Run(craft, sort); }
+                    finally { r.Count = craft ? x.Crafted : x.Sorted; r.Left = x.Left; r.Sorted = x.SortedTo; r.Used = x.UsedBy; Log("Total: " + x.Totals()); }
+                }
+            }, (end, error, time) =>
+            {
+                r.End = end ?? "All done"; r.Finished = end == null; r.Error = error; r.Time = Duration(time);
+                last = r;
+                if (r.Count > 0) app.LastRun = r.Text();
+                Save();
+                Flash(r.Finished ? "All done, " + r.Count + (tablets ? " tablets" : " waystones") : r.End, r.Finished ? r.Time : "Stopped", r.Finished ? Ui.Ember : Ui.Amber);
+            });
+        }
+
+        void CheckSlots()
+        {
+            if (running || demo) return;
+            if (!app.Currency.Tab.Set) { Toast("Set the currency tab first.", null, null); return; }
+            Save();
+            logFile = "waystone.log";
+            Rect_ screen = GameScreen();
+            AppSettings s = ser.Deserialize<AppSettings>(ser.Serialize(app));
+            var c = new WaystoneConfig();
+            s.Apply(c, Orbs.All, screen);
+            List<SlotCheck.Answer> found = null;
+            Go(c, s.Currency.Tab.P, game => { found = SlotCheck.Run(s, screen, game, x => Progress(x, false)); }, (end, error, time) =>
+            {
+                if (found == null) { Toast(end ?? "The check did not finish.", null, null); return; }
+                foreach (SlotCheck.Answer a in found) if (!a.Ok && a.Found != null) Log("Slot check: " + a.Name + " shows " + a.Found);
+                answers = found.ToDictionary(a => a.Name);
+            });
+        }
+
+        // Everything a run has in common: countdown, keys, errors, and the window that gets out of the way.
+        void Go(WaystoneConfig cfg, System.Drawing.Point aim, Action<RealGame> work, Action<string, bool, TimeSpan> done)
+        {
+            stopFlag = false;
+            running = true;
+            now = new Step { Title = "Starting" };
+            CloseStrip();
+            Render();
+            strip = new Strip(GameScreen());
+            strip.Say("Starting in 3", "F9 cancels");
+            strip.Show();
+            WindowState = WindowState.Minimized;
+            IntPtr own = handle;
+            worker = new Thread(() =>
+            {
+                var game = new RealGame(cfg, () => stopFlag);
+                string end = null;
+                bool error = false, period = false;
+                var watch = Stopwatch.StartNew();
+                // exact positions and fixed key holds: this loop only waits for the game to answer
+                Inp.Humanize = false;
+                try
+                {
+                    try { period = Native.timeBeginPeriod(1) == 0; } catch { }
+                    for (int i = 3; i >= 1; i--) { int n = i; OnUi(delegate { if (strip != null) strip.Say("Starting in " + n, "F9 cancels"); }); game.Pause(1000); }
+                    watch.Restart();
+                    game.Attach(aim, own, own);
+                    work(game);
+                }
+                catch (StopRun s) { end = s.Message; error = s.IsError; }
+                catch (Exception ex) { end = "Unexpected problem: " + ex.Message; error = true; Log(ex.ToString()); }
+                finally
+                {
+                    Inp.ReleaseAllInputs();
+                    if (period) { try { Native.timeEndPeriod(1); } catch { } }
+                }
+                Log("=== END: " + (end ?? "Finished") + " === " + (int)watch.Elapsed.TotalMinutes + " min " + watch.Elapsed.Seconds + " s");
+                try { Console.Beep(error ? 400 : 1200, 400); } catch { }
+                TimeSpan time = watch.Elapsed;
+                OnUi(delegate
+                {
+                    running = false;
+                    CloseStrip();
+                    done(end, error, time);
+                    WindowState = WindowState.Normal;
+                    Render();
+                });
+            }) { IsBackground = true };
+            worker.Start();
+        }
+
+        void Progress(string s, bool tablets)
+        {
+            Step x = Step.Of(s, tablets);
+            OnUi(delegate
+            {
+                if (!running) return;
+                now = x;
+                if (strip != null) strip.Say(x.Total > 0 ? x.Title + ", " + x.Done + " of " + x.Total : x.Title, "F9 stops", x.Icon, x.Total > 0 ? x.Done / (double)x.Total : 0);
+                if (WindowState != WindowState.Minimized) Render();
+            });
+        }
+
+        void SaveVaal(WaystoneItem before, WaystoneItem after, string outcome)
+        {
+            var r = new VaalRecord
+            {
+                Time = DateTime.Now.ToString("yyyy-MM-ddTHH:mm:ss"), Outcome = outcome, ModsBefore = before.ModCount,
+                ModsAfter = after.ModCount, Tier = after.Tier, Drop = after.Drop, Effectiveness = after.Effectiveness
+            };
+            try { File.AppendAllText(FilePath("waystones.jsonl"), ser.Serialize(r) + Environment.NewLine, Encoding.UTF8); } catch { }
+        }
+
+        void Quit(object sender, System.ComponentModel.CancelEventArgs e)
+        {
+            stopFlag = true;
+            // the worker must not die with a key or mouse button held down
+            if (worker != null && worker.IsAlive) { try { worker.Join(2500); } catch { } }
+            Inp.ReleaseAllInputs();
+            CloseStrip();
+            if (loaded) Save();
+            Hotkeys(false);
+        }
+    }
+}

@@ -1,0 +1,288 @@
+// Starts the hub, or takes a picture of each of its pages with made-up settings.
+
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Media;
+using System.Windows.Media.Imaging;
+using System.Windows.Threading;
+
+namespace AutoCraft
+{
+    static class HubStart
+    {
+        public static void Run()
+        {
+            var a = new Application { ShutdownMode = ShutdownMode.OnMainWindowClose };
+            a.DispatcherUnhandledException += (s, e) =>
+            {
+                try { File.AppendAllText(Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "error.log"), DateTime.Now + " " + e.Exception + Environment.NewLine); } catch { }
+                MessageBox.Show("Something went wrong: " + e.Exception.Message + "\n\nIt is written to error.log next to AutoCraft.exe.", "AutoCraft");
+                e.Handled = true;
+            };
+            a.Run(new Hub());
+        }
+    }
+
+    static class HubShots
+    {
+        public static int Run(string dir)
+        {
+            Directory.CreateDirectory(dir);
+            try
+            {
+                int missing = Icons.Download(n => { });
+                File.WriteAllText(Path.Combine(dir, "icons.txt"), missing + " icons missing");
+                var a = new Application { ShutdownMode = ShutdownMode.OnExplicitShutdown };
+                var h = new Hub(true) { Left = 0, Top = 0, WindowStartupLocation = WindowStartupLocation.Manual };
+                h.Show();
+                h.Demo((name, w) => Save(w, Path.Combine(dir, name + ".png")));
+                h.Close();
+                return 0;
+            }
+            catch (Exception ex) { File.WriteAllText(Path.Combine(dir, "error.txt"), ex.ToString()); return 1; }
+        }
+
+        static void Save(Window w, string file)
+        {
+            w.UpdateLayout();
+            w.Dispatcher.Invoke((Action)(() => { }), DispatcherPriority.ApplicationIdle);
+            bool strip = w is Strip;
+            var what = strip ? (FrameworkElement)w.Content : (FrameworkElement)((Canvas)w.Content).Children[0];
+            double edge = strip ? 20 : 0;
+            var v = new DrawingVisual();
+            double wide = what.ActualWidth + 2 * edge, high = what.ActualHeight + 2 * edge;
+            using (DrawingContext d = v.RenderOpen())
+            {
+                d.DrawRectangle(w is Strip ? Ui.Track : w.Background, null, new Rect(0, 0, wide, high));
+                d.DrawRectangle(new VisualBrush(what) { Stretch = Stretch.None, ViewboxUnits = BrushMappingMode.Absolute, Viewbox = new Rect(-edge, -edge, wide, high) }, null, new Rect(0, 0, wide, high));
+            }
+            var b = new RenderTargetBitmap((int)wide, (int)high, 96, 96, PixelFormats.Pbgra32);
+            b.Render(v);
+            var p = new PngBitmapEncoder();
+            p.Frames.Add(BitmapFrame.Create(b));
+            using (FileStream f = File.Create(file)) p.Save(f);
+        }
+    }
+
+    public partial class Hub
+    {
+        // Walks through the pages the way a player would.
+        internal void Demo(Action<string, Window> shot)
+        {
+            Action<string> take = n => { Render(); shot(n, this); };
+            app = new AppSettings { LastRun = "545 waystones in 19 min" };
+            way = new WaystoneConfig { Rules = WaystoneConfig.DefaultRules() };
+            tab = new TabletConfig { League = "Standard" };
+            app.League = "Conquerors of Wraeclast"; app.Leagues = new List<string> { "Conquerors of Wraeclast", "HC Conquerors of Wraeclast", "Early Access", "Standard" };
+            take("01-home");
+            page = "craft"; take("02-craft-not-ready");
+            view = "setup"; take("03-setup-first");
+            inFolder = true; take("04-setup-folder");
+            Capture(Current(), new Pt(300, 104)); Capture(Current(), new Pt(746, 200));
+            foreach (Spot s in Spots().Skip(1).Take(4).ToList()) { setupAt = s.Id; Capture(Current(), new Pt(740, 220)); }
+            take("05-setup-some");
+            setupAt = "slots"; take("06-setup-slots");
+            setupAt = "options"; way.SkipVaalAtEffectiveness = 40; take("07-setup-options");
+            page = "settings"; take("08-settings-currency");
+            Capture(Current(), new Pt(750, 104));
+            slotAt = "Chaos Orb"; Capture(Current(), new Pt(70, 440)); take("09-settings-slot");
+            slotAt = null;
+            answers = Layout.Currency.ToDictionary(c => c.Name, c => new SlotCheck.Answer { Name = c.Name, Ok = c.Name != "Regal Orb" && c.Name != "Mirror of Kalandra", Found = c.Name == "Mirror of Kalandra" ? null : c.Name == "Regal Orb" ? "Chaos Orb" : c.Name });
+            take("10-settings-checked");
+            settingsAt = "bag"; take("11-settings-bag");
+            settingsAt = "keys"; take("12-settings-keys");
+            settingsAt = "league"; take("12-settings-league");
+            newest = new Release { Version = Version }; settingsAt = "update"; take("12-settings-updated");
+            newest = new Release { Version = "99.0", Notes = new List<string> { "Updates inside the app, no more unzipping.", "Rules can be dragged." } }; take("12-settings-update");
+            updateProblem = "The download is damaged or not the right file."; take("12-settings-update-failed"); updateProblem = "";
+            page = "home"; take("01-home-update"); newest = null; page = "settings";
+            foreach (Spot s in Spots().Where(x => !x.Ok).ToList()) s.Tab.Tab = new Pt(740, 300);
+            page = "craft"; view = "craft"; take("13-craft-ready");
+            view = "sort"; take("14-sorting-start");
+            way.Rules = new List<SortRule>
+            {
+                new SortRule { Target = "T16 sell", Tier = 16, MinDrop = 140, MinEffectiveness = 40 }, new SortRule { Target = "T16", Tier = 16 }, new SortRule { Target = "T14", Tier = 14 },
+                new SortRule { Target = "T15 bossing", Tier = 15, MinDrop = 140 }, new SortRule { Target = "T15 juiced", Tier = 15, MinEffectiveness = 40 }, new SortRule { Target = "T15 corrupt", Tier = 15 }
+            };
+            foreach (Spot s in Spots().Where(x => !x.Ok).ToList()) s.Tab.Tab = new Pt(740, 300);
+            take("14-sorting");
+            DragTest(shot);
+            way.Rules[0].Must.Add("Infernal"); way.Rules[0].Never.AddRange(new[] { "of Smothering", "of Exposure" });
+            SortRule first = way.Rules[0]; way.Rules.RemoveAt(0); way.Rules.Insert(1, first); picked = 1;
+            take("15-sorting-warning");
+            more = true; take("16-sorting-more"); more = false;
+            picking = "must"; take("17-modifiers"); picking = "never"; find = "resist"; take("17-modifiers-search"); picking = null; find = "";
+            MoveTo(1, 0);
+            if (way.Rules[0] != first || picked != 0) throw new Exception("moving a rule lost the selection");
+            running = true; now = Step.Of("Exalted Orb: 310 of 524", false); view = "craft"; take("18-running"); running = false;
+            last = new RunResult { Finished = true, Count = 545, Time = "19 min", Sorted = new Dictionary<string, int> { { "T16", 49 }, { "T15 corrupt", 401 }, { "T15 bossing", 26 }, { "T14", 60 } }, Left = 9, Used = new Dictionary<string, int> { { "Scroll of Wisdom", 24 }, { "Orb of Alchemy", 276 }, { "Exalted Orb", 985 }, { "Vaal Orb", 545 } } };
+            take("19-result");
+            last = new RunResult { Error = true, End = "Out of currency: Exalted Orb.", Count = 310, Time = "11 min", Used = new Dictionary<string, int> { { "Exalted Orb", 620 } } };
+            take("20-stopped"); last = null;
+            kind = "tab"; view = "goals"; picked = 0; goalType = "Ritual"; take("21-goals-empty");
+            const string omens = "Ritual Favours in Map have (35-70)% increased chance to be Omens", again = "Ritual Altars in Map allow rerolling Favours (1-3) additional times", rare = "Map has (25-35)% increased number of Rare Monsters";
+            tab.Goal("Ritual").Good.AddRange(new[] { new WantedMod { Mod = omens, Min = 60 }, new WantedMod { Mod = again, Min = 2 } });
+            tab.Goals.Add(new TabletGoal { Type = "Breach", Pair = true, Good = { new WantedMod { Mod = rare }, new WantedMod { Mod = "Breaches in Map have (5-15)% increased Pack Size" } } });
+            take("21-goals-suffix");
+            goalType = "Breach"; take("21-goals-pair");
+            tab.Goal("Breach").Good.RemoveAt(0); take("21-goals-half"); tab.Goal("Breach").Good.Insert(0, new WantedMod { Mod = rare });
+            tab.Goal("Breach").Mode = TabletGoal.Alchemy; take("21-goals-alchemy"); tab.Goal("Breach").Mode = TabletGoal.Check;
+            goalType = "Ritual"; picking = "good"; take("21-goals-pick"); picking = null;
+            view = "sort"; take("22-tablets-empty");
+            tab.Filters.Add(new TabletFilter { Type = "Ritual", Target = "Ritual top", Price = 35, Coin = TabletConfig.Chaos, PriceDate = DateTime.Now.ToString("yyyy-MM-dd"), League = app.League, Need = 2, Wanted = { new WantedMod { Mod = omens, Min = 65 }, new WantedMod { Mod = again, Min = 2 } } });
+            tab.Filters.Add(new TabletFilter { Type = "Ritual", Target = "Ritual rest" });
+            tab.Filters.Add(new TabletFilter { Type = "Breach", Target = "Breach", Price = 2, Coin = TabletConfig.Divine, Wanted = { new WantedMod { Mod = rare } } });
+            take("22-tablets-filter");
+            scrolled["filter"] = 2000; take("22-tablets-price"); scrolled.Remove("filter");
+            picked = 1; take("22-tablets-rest"); picked = 0;
+            lowOpen = true; take("22-tablets-low"); tab.MoveLow = true; take("22-tablets-junk"); lowOpen = false;
+            picking = "league"; take("22-tablets-league");
+            picking = "must"; take("23-tablets-modifiers"); picking = null;
+            Toast("Filter deleted: Delirium rest", "Undo", () => { }); take("24-toast"); toast.Child = null;
+            view = "craft"; take("25-tablets-craft");
+            view = "setup"; setupAt = "options"; take("26-tablets-options");
+            // renaming keeps the position of the tab
+            kind = "way"; view = "sort"; picked = 0;
+            Pt was = way.Targets["T16 sell"].Tab;
+            Render();
+            RenameTab("T16 sell", "Sell me", new[] { "Sell me", "T16" });
+            if (way.Targets["Sell me"].Tab != was || way.Targets.ContainsKey("T16 sell")) throw new Exception("renaming a tab lost its position");
+            root.Width = 1120; root.Height = 600; way.Rules[0].Target = "Sell me"; page = "home"; take("27-home-small");
+            page = "craft"; take("28-sorting-small");
+            page = "settings"; settingsAt = "currency"; take("28-settings-small");
+            root.Width = 1180; root.Height = 740;
+            DemoJewel(take);
+            var s2 = new Strip(System.Windows.Forms.Screen.PrimaryScreen.Bounds);
+            s2.Say("Exalting, 310 of 524", "F9 stops", "Exalted Orb", 0.59); s2.Show(); shot("29-strip", s2);
+            // a run stops when another window covers a slot, so the strip must be invisible to the mouse
+            Win32.RECT r;
+            IntPtr mine = new System.Windows.Interop.WindowInteropHelper(s2).Handle;
+            Win32.GetWindowRect(mine, out r);
+            if (Native.WindowFromPoint(new POINT { X = (r.Left + r.Right) / 2, Y = r.Top + 30 }) == mine) throw new Exception("the strip catches the mouse");
+            int middle = System.Windows.Forms.Screen.PrimaryScreen.Bounds.Width / 2;
+            if (Math.Abs((r.Left + r.Right) / 2 - middle) > 2 || r.Top != 0) throw new Exception("the strip is not at the top centre: " + r.Left + " to " + r.Right + ", top " + r.Top);
+            s2.Close();
+        }
+
+        void DemoJewel(Action<string> take)
+        {
+            app.Currency.Tab = new Pt(750, 104);
+            app.League = "Conquerors of Wraeclast";
+            jewel = new JewelConfig { Kind = "Ring", League = app.League, RateTime = "29 Dec 18:14" };
+            jewel.PerDivine[ChaosOrbs.Normal] = 16.6; jewel.PerDivine[ChaosOrbs.Greater] = 5.54; jewel.PerDivine[ChaosOrbs.Perfect] = 0.24;
+            OpenJewel(); take("30-jewel-empty");
+            JewelFix(JewelMissing()[0]); take("31-jewel-modifiers");
+            Func<string, string, JewelMod> mod = (kind, text) => jewelMods.For(kind).First(m => m.Text == text);
+            Action<string, string, int, double> want = (kind, text, tier, worth) => { jewel.Kind = kind; jewel.Now().Add(new JewelWanted { Mod = mod(kind, text).Id(), MaxTier = tier, Worth = worth }); };
+            want("Ring", "#% increased Rarity of Items found", 1, 0);
+            want("Amulet", "+# to Level of all Projectile Skills", 1, 12.5); want("Amulet", "#% increased Critical Damage Bonus", 2, 3); want("Amulet", "+# to maximum Life", 0, 0);
+            want("Amulet", "+# to Spirit", 1, 4);
+            jewel.Cost["Amulet"] = 0.5;
+            jewelPick = null; take("32-jewel-roll");
+            JewelPicking(); find = "skills"; take("32-jewel-search"); find = "";
+            // a private league is not in the feed: the old rate stays and says where it is from
+            var feed = new List<Market.Rates> { new Market.Rates { League = "Standard" }, new Market.Rates { League = app.League } };
+            feed[0].PerDivine[ChaosOrbs.Normal] = 50; feed[1].PerDivine = new Dictionary<string, double>(jewel.PerDivine);
+            marketTime = new DateTime(2026, 12, 29, 18, 14, 0);
+            MarketHere(feed);
+            if (jewel.Rate() != 16.6) throw new Exception("the rate is not from the shared league");
+            jewelPick = "rate"; take("33-jewel-rate");
+            jewelPick = "league"; take("33-jewel-league");
+            app.League = "Standard"; UseRates();
+            if (jewel.Rate() != 50 || jewel.League != "Standard") throw new Exception("the rate does not follow the shared league");
+            app.League = feed[1].League; UseRates();
+            app.League = "Friends (PL123)"; UseRates();
+            if (jewel.Rate() != 16.6 || jewel.League != feed[1].League) throw new Exception("a private league lost the old rate");
+            jewelPick = "rate"; take("33-jewel-rate-private"); app.League = feed[1].League;
+            jewel.RateByHand = true; take("34-jewel-rate-own"); jewel.RateByHand = false; jewelPick = null;
+            running = true; rolls = 34; take("35-jewel-running"); running = false;
+            var mods = new List<string> { "P T3 +124 to maximum Life", "P T2 +45 to Spirit", "S T1 +3 to Level of all Projectile Skills", "S T4 +22% to Cold Resistance" };
+            Func<string, string, string, int, double, int, JewelRecord> rec = (kind, name, end, spent, worth, ago) => new JewelRecord
+            {
+                Start = DateTime.Now.AddHours(-ago).ToString("yyyy-MM-ddTHH:mm:ss"), Kind = kind, Base = name, Level = 82, Orb = ChaosOrbs.Normal, Spent = spent, SpentDivine = spent / 16.6, PerDivine = 16.6, League = app.League, Seconds = spent / 3,
+                Result = end, Hit = end == "hit" ? "T1 +3 to Level of all Projectile Skills" : "", Mods = mods, Worth = worth, Cost = 0.5, Wanted = new List<string> { "+# to Level of all Projectile Skills, T1", "+# to Spirit, T1" }
+            };
+            rolled = new List<JewelRecord> { rec("Belt", "Heavy Belt", "limit", 100, 0.5, 60), rec("Ring", "Prismatic Ring", "hit", 21, 0, 50), rec("Amulet", "Stellar Amulet", "out", 212, 0, 3), rec("Amulet", "Solar Amulet", "hit", 74, 12.5, 1) };
+            result = rolled[3]; take("36-jewel-hit");
+            result = rolled[1]; take("37-jewel-hit-no-price");
+            result = rolled[2]; resultText = "Out of currency: Chaos Orb."; take("38-jewel-out");
+            result = null; resultText = "This item is level 60, too low for every modifier you picked. Nothing was used."; take("39-jewel-problem");
+            LeaveResult();
+            jewelView = "log"; take("40-jewel-log");
+            logAt = rolled[3]; take("41-jewel-log-item"); logAt = null;
+            logKind = "Belt"; logDays = 1; take("42-jewel-log-none"); logKind = ""; logDays = 0;
+            jewelView = "roll"; root.Width = 1120; root.Height = 600; take("43-jewel-small"); root.Width = 1180; root.Height = 740;
+            if (JewelMissing().Count != 0) throw new Exception("jewellery is not ready to start");
+        }
+
+        // Drags the first rule below the third one with the real mouse, then clicks a row.
+        void DragTest(Action<string, Window> shot)
+        {
+            Action settle = () => { for (int i = 0; i < 4; i++) { System.Threading.Thread.Sleep(30); Dispatcher.Invoke((Action)(() => { }), DispatcherPriority.ApplicationIdle); } };
+            Func<string, Button> row = name => Buttons(this).First(b => Texts(b).Any(t => t.Text == name));
+            Action<string, double> go = (name, part) => { Button b = row(name); Point p = b.PointToScreen(new Point(60, b.ActualHeight * part)); SetCursorPos((int)p.X, (int)p.Y); settle(); };
+            // a terminal lies on top of everything on the build machine; anywhere else the mouse is left alone
+            if (Environment.GetEnvironmentVariable("GITHUB_ACTIONS") != "true") return;
+            IntPtr mine = new System.Windows.Interop.WindowInteropHelper(this).Handle;
+            SizeToContent = SizeToContent.Manual; Width = 1000; Height = 700; settle(); // for the pictures it has no size
+            Point middle = root.PointToScreen(new Point(100, 300));
+            for (int i = 0; i < 5; i++)
+            {
+                IntPtr above = Native.WindowFromPoint(new POINT { X = (int)middle.X, Y = (int)middle.Y });
+                if (above == mine) break;
+                if (i == 0) ShowWindow(Native.GetAncestor(above, 2), 6);
+                SetWindowPos(mine, new IntPtr(-1), 0, 0, 0, 0, 0x43);
+                Activate(); settle(); settle();
+            }
+            string before = string.Join(", ", way.Rules.Select(r => r.Target).ToArray());
+            go("T16 sell", 0.5); mouse_event(2, 0, 0, 0, IntPtr.Zero); settle();
+            go("T16", 0.5); go("T14", 0.8);
+            POINT at; Native.GetCursorPos(out at);
+            string seen = "mouse at " + at.X + "," + at.Y + ", over this window " + (Native.WindowFromPoint(at) == new System.Windows.Interop.WindowInteropHelper(this).Handle) + " but " + NameOf(Native.WindowFromPoint(at)) + ", mine " + NameOf(mine) + " " + WindowState + ", WPF sees " + System.Windows.Input.Mouse.DirectlyOver + " " + System.Windows.Input.Mouse.LeftButton + ", key " + Native.GetAsyncKeyState(1) + ", captured " + System.Windows.Input.Mouse.Captured;
+            shot("14-sorting-drag", this);
+            mouse_event(4, 0, 0, 0, IntPtr.Zero); settle();
+            string after = string.Join(", ", way.Rules.Select(r => r.Target).ToArray());
+            if (after != "T16, T14, T16 sell, T15 bossing, T15 juiced, T15 corrupt") throw new Exception("dragging a rule: before " + before + "; after " + after + "; " + seen);
+            if (way.Rules[picked].Target != "T16 sell") throw new Exception("dragging lost the selection");
+            go("T15 juiced", 0.5); mouse_event(2, 0, 0, 0, IntPtr.Zero); settle(); mouse_event(4, 0, 0, 0, IntPtr.Zero); settle();
+            if (way.Rules[picked].Target != "T15 juiced") throw new Exception("a click on a rule does not open it");
+            MoveTo(2, 0); picked = 0;
+            OnlyTiers();
+            if (string.Join(", ", way.Rules.Select(r => r.Target).ToArray()) != "T15 corrupt, T16, T14") throw new Exception("only T14, T15 and T16 lost a tab name");
+            Buttons(toast).First().RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent));
+            if (way.Rules.Count != 6 || way.Rules[0].Target != "T16 sell") throw new Exception("undo does not bring the rules back");
+            toast.Child = null; picked = 0;
+        }
+
+        static IEnumerable<T> Inside<T>(DependencyObject o) where T : DependencyObject
+        {
+            for (int i = 0; i < VisualTreeHelper.GetChildrenCount(o); i++)
+            {
+                DependencyObject c = VisualTreeHelper.GetChild(o, i);
+                if (c is T) yield return (T)c;
+                foreach (T x in Inside<T>(c)) yield return x;
+            }
+        }
+
+        static IEnumerable<Button> Buttons(DependencyObject o) { return Inside<Button>(o); }
+        static IEnumerable<TextBlock> Texts(DependencyObject o) { return Inside<TextBlock>(o); }
+
+        static string NameOf(IntPtr w)
+        {
+            var c = new System.Text.StringBuilder(200); var t = new System.Text.StringBuilder(200); Win32.RECT r;
+            GetClassName(w, c, 200); GetWindowText(w, t, 200); Win32.GetWindowRect(w, out r);
+            return c + " \"" + t + "\" " + r.Left + "," + r.Top + " to " + r.Right + "," + r.Bottom;
+        }
+
+        [System.Runtime.InteropServices.DllImport("user32.dll", CharSet = System.Runtime.InteropServices.CharSet.Unicode)] static extern int GetClassName(IntPtr w, System.Text.StringBuilder s, int n);
+        [System.Runtime.InteropServices.DllImport("user32.dll", CharSet = System.Runtime.InteropServices.CharSet.Unicode)] static extern int GetWindowText(IntPtr w, System.Text.StringBuilder s, int n);
+        [System.Runtime.InteropServices.DllImport("user32.dll")] static extern bool ShowWindow(IntPtr w, int how);
+        [System.Runtime.InteropServices.DllImport("user32.dll")] static extern bool SetWindowPos(IntPtr w, IntPtr after, int x, int y, int wide, int high, uint how);
+        [System.Runtime.InteropServices.DllImport("user32.dll")] static extern bool SetCursorPos(int x, int y);
+        [System.Runtime.InteropServices.DllImport("user32.dll")] static extern void mouse_event(uint what, int x, int y, uint data, IntPtr extra);
+    }
+}

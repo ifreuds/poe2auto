@@ -5,15 +5,16 @@ set CSC=%WINDIR%\Microsoft.NET\Framework64\v4.0.30319\csc.exe
 if not exist "%CSC%" set CSC=%WINDIR%\Microsoft.NET\Framework\v4.0.30319\csc.exe
 if not exist "%CSC%" (
     echo ERROR: .NET Framework compiler not found.
-    pause
+    if not "%1"=="nopause" pause
     exit /b 1
 )
-"%CSC%" /nologo /target:winexe /platform:anycpu /out:AutoCraft.exe /r:System.Web.Extensions.dll AutoCraft.cs
+for %%F in ("%CSC%") do set WPF=%%~dpFWPF
+"%CSC%" /nologo /target:winexe /platform:anycpu /out:AutoCraft.exe /lib:"%WPF%" %DEFINE% /r:System.Web.Extensions.dll /r:System.IO.Compression.dll /r:PresentationFramework.dll /r:PresentationCore.dll /r:WindowsBase.dll /r:System.Xaml.dll AutoCraft.cs Waystone.cs WaystoneForm.cs Tablet.cs Jewel.cs Setup.cs Market.cs Ui.cs Hub.cs HubRun.cs HubPick.cs HubJewel.cs HubStart.cs Update.cs HubUpdate.cs
 if errorlevel 1 (
     echo.
     echo BUILD FAILED
-    pause
+    if not "%1"=="nopause" pause
     exit /b 1
 )
 echo Built AutoCraft.exe — double-click it to run.
-pause
+if not "%1"=="nopause" pause
