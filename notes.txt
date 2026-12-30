@@ -1,3 +1,4 @@
 Tablets: a quick setup. Tick the suffixes that are worth something, type the price of a magic tablet, and the app fills in your good modifiers and filters, also for two suffixes together.
 Tablets: Look up opens the trade site for each suffix. The price of two together is a guess, marked with "about", until you type a real one.
 Tablets: the filters are listed by price, and show their modifiers.
+Crafting log: an unrevealed desecrated modifier and forgemarks are read correctly, so F7 lists the right bones and irons.
