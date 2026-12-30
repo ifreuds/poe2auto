@@ -151,6 +151,8 @@ namespace AutoCraft
             Check(mods.KindOf("Gloves", "Brand New Gloves", "Gloves Dex") == "Gloves Dex" && mods.KindOf("Stackable Currency", "Chaos Orb", "Ring") == "", "a base newer than the list counts as the wanted type");
             Check(mods.Kind("Gloves Str Dex").Phrase() == "gloves (Str/Dex)" && mods.Kind("Amulet").Phrase() == "an amulet" && mods.Kind("One-hand mace").Phrase() == "a one-hand mace" && mods.Kind("Wand Any").Phrase() == "a wand", "names of the types");
             Check(mods.Get("Ring", "suffix: #% increased Mana Regeneration Rate / #% increased Light Radius") == mods.Get("Ring", "suffix: #% increased Light Radius / #% increased Mana Regeneration Rate"), "saved modifiers with two lines are found in any order");
+            var worn = new Game { Kind = "Ring" }; worn.Mods.Add(new Rolled { Mod = M("Ring", Cold), Tier = 3 });
+            Check(JewelItem.Parse(worn.Text().Replace("(Tier: 3)", "(Tier: 4)"), mods).Mods[0].Tier == 3 && JewelItem.Parse(worn.Text().Replace("of the Polar Bear", "of Something New"), mods).Mods[0].Tier == 3, "the tier comes from the modifier's name, and from the printed number when the name is new");
             int types = 0;
             foreach (GearKind k in mods.Kinds)
             {
