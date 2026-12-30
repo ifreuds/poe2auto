@@ -208,7 +208,9 @@ namespace AutoCraft
             bool open = s.Uses.Count == 0;
             var pics = new Grid { Width = 30, HorizontalAlignment = HorizontalAlignment.Left };
             if (open) pics.Children.Add(Ui.Text("?", 22, Ui.Amber, true).Center()); else pics.Children.Add(UseIcon(s.Uses[0], 28));
-            var words = Ui.Col(Ui.Split(Ui.Limit(Ui.Text(number + "  " + (open ? "What was it?" : CraftRecord.Say(s.Uses.Take(1))), 15, open ? Ui.Amber : null, true), 138), open ? null : Ui.Text(s.Uses.All(u => u.Free) ? "free" : s.Cost() > 0 ? Money(s.Cost()) : "no price", 14, s.Cost() > 0 ? Ui.Ember : Ui.Dim, true)));
+            var price = open ? null : Ui.Text(s.Uses.All(u => u.Free) ? "free" : s.Cost() > 0 ? Money(s.Cost()) : "no price", 14, s.Cost() > 0 ? Ui.Ember : Ui.Dim, true);
+            var words = Ui.Col(Ui.Limit(Ui.Text(number + "  " + (open ? "What was it?" : CraftRecord.Say(s.Uses.Take(1))), 15, open ? Ui.Amber : null, true), 200));
+            FrameworkElement change = new Grid();
             if (s.Uses.Count > 1) words.Children.Add(Ui.Limit(Ui.Hint("+ " + CraftRecord.Say(s.Uses.Skip(1))), 190));
             if (s.After != null)
             {
@@ -216,8 +218,9 @@ namespace AutoCraft
                 var t = new TextBlock { FontSize = 14, TextTrimming = TextTrimming.CharacterEllipsis };
                 foreach (string part in f.Short().Split(new[] { ", " }, StringSplitOptions.None))
                     t.Inlines.Add(new System.Windows.Documents.Run((t.Inlines.Count > 0 ? "  " : "") + part) { Foreground = part.StartsWith("+") ? Green : part.StartsWith("-") ? Lost : Blue });
-                words.Children.Add(t);
+                change = t;
             }
+            words.Children.Add(Ui.Split(change, price));
             var row = Ui.Columns(new double[] { 36, 0 }, pics.At(-6), words).At(0, 8, 0, 9);
             return Pickable(row, s == shown, "Step " + number, () => { stepAt = s; startAt = false; allWays = false; adding = false; editing = null; Render(); });
         }
@@ -263,7 +266,7 @@ namespace AutoCraft
             {
                 List<JewelRoll> l = now.Where(x => x.IsPrefix == prefix).ToList();
                 int room = shot.Rarity == "Magic" ? 1 : shot.Rarity == "Rare" && b != null ? GearOdds.Room(b, prefix) : 0;
-                p.Children.Add(Ui.Text((prefix ? "Prefix" : "Suffix") + (room > 0 ? "  " + l.Count + " of " + room : ""), 14, prefix ? Ice : Gold, true).At(0, prefix ? 0 : 8, 0, 4));
+                p.Children.Add(Ui.Text((prefix ? "Prefix" : "Suffix") + (room > 0 ? "  " + l.Count + " of " + room : ""), 14, SideColor(prefix), true).At(0, prefix ? 0 : 8, 0, 4));
                 foreach (JewelRoll x in l)
                 {
                     string id = Source(x);

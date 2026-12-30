@@ -297,7 +297,7 @@ namespace AutoCraft
             stepAt = craftAt.Steps[0]; take("74-craft-older"); stepAt = null;
             string best = block("Prefix", "Vigorous", "1", "+155 to maximum Life"), soul = block("Prefix", "Queen's", "1", "+49 to Spirit"), fire = block("Suffix", "of Tzteosh", "1", "+43% to Fire Resistance");
             Snapped(head + best + soul + skill + fire, null); take("75-craft-session");
-            press("Used: 3 x Perfect Chaos Orb"); craftAt.Steps[2].Uses[0].Count = 150; take("75-craft-many");
+            press("Used: 2 x Perfect Chaos Orb"); craftAt.Steps[2].Uses[0].Count = 150; take("75-craft-many");
             int before = craftAt.Steps.Count;
             press("Log again: Orb of Annulment");
             if (craftAt.Steps.Count != before + 1) throw new Exception("one click did not log the step again");

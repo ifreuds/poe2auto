@@ -61,7 +61,6 @@ namespace AutoCraft
             return Ui.Row(b, Icons.Get(chaos > 0 ? ChaosOrbs.Normal : ChaosOrbs.Divine, 26).At(8));
         }
 
-        FrameworkElement DivineField(string name, double value, Action<double> set, Brush back = null) { return MoneyField(name, value, set, back); }
 
         void OpenJewel()
         {
