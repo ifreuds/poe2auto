@@ -208,8 +208,8 @@ namespace AutoCraft
             bool open = s.Uses.Count == 0;
             var pics = new Grid { Width = 30, HorizontalAlignment = HorizontalAlignment.Left };
             if (open) pics.Children.Add(Ui.Text("?", 22, Ui.Amber, true).Center()); else pics.Children.Add(UseIcon(s.Uses[0], 28));
-            var words = Ui.Col(Ui.Split(Ui.Text(number + "  " + (open ? "What was it?" : s.Uses.Count == 1 && s.Uses[0].Count > 1 ? s.Uses[0].Count + " x" : s.Uses.Count > 1 ? s.Uses.Count + " materials" : "Used"), 16, open ? Ui.Amber : null, true), open ? null : Ui.Text(s.Uses.All(u => u.Free) ? "free" : s.Cost() > 0 ? Money(s.Cost()) : "no price", 14, s.Cost() > 0 ? Ui.Ember : Ui.Dim, true)));
-            if (!open) words.Children.Add(Ui.Limit(Ui.Hint(s.Say()), 190));
+            var words = Ui.Col(Ui.Split(Ui.Limit(Ui.Text(number + "  " + (open ? "What was it?" : CraftRecord.Say(s.Uses.Take(1))), 15, open ? Ui.Amber : null, true), 138), open ? null : Ui.Text(s.Uses.All(u => u.Free) ? "free" : s.Cost() > 0 ? Money(s.Cost()) : "no price", 14, s.Cost() > 0 ? Ui.Ember : Ui.Dim, true)));
+            if (s.Uses.Count > 1) words.Children.Add(Ui.Limit(Ui.Hint("+ " + CraftRecord.Say(s.Uses.Skip(1))), 190));
             if (s.After != null)
             {
                 var f = new CraftFit(r.Before(s), s.After, materials, jewelMods, library);

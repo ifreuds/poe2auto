@@ -75,8 +75,7 @@ namespace AutoCraft
         public static DockPanel Split(UIElement left, UIElement right)
         {
             var d = new DockPanel();
-            DockPanel.SetDock(right, Dock.Right);
-            d.Children.Add(right);
+            if (right != null) { DockPanel.SetDock(right, Dock.Right); d.Children.Add(right); }
             d.Children.Add(left);
             return d;
         }
