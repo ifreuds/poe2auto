@@ -449,8 +449,8 @@ namespace AutoCraft
                     if (slot % cfg.GridSize != 0) continue;
                     if (behind && ++tops > 1) { log("Reading ends here: nothing after " + (found.Count == 0 ? "the first slots" : Where(found[found.Count - 1].Slot)) + "."); break; }
                 }
-                string so = ", " + found.Count + " tablet" + (found.Count == 1 ? "" : "s") + " so far";
-                Progress(empty == 0 ? "Reading the source tab" + so : behind || everything ? "Empty slots, looking for more tablets in column " + (slot / cfg.GridSize + 1) : "Checking the gaps from the last sort, column " + (slot / cfg.GridSize + 1));
+                string so = ", " + found.Count + " tablet" + (found.Count == 1 ? "" : "s");
+                Progress(empty == 0 ? "Reading the source tab" + so : behind || everything ? "Empty slots, checking column " + (slot / cfg.GridSize + 1) : "Checking the gaps, column " + (slot / cfg.GridSize + 1));
                 int had = found.Count;
                 if (!ReadSlot(slot, found, empty >= Enough)) { empty++; continue; }
                 empty = 0; tops = 0;
