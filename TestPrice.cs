@@ -204,7 +204,7 @@ namespace AutoCraft
             Check(s.Unknown == 0 && s.Rows.Count == 2 && s.Rows.All(r => !r.On) && Json(s).Contains("map.waystone") && Json(s).Contains("\"map_tier\":{\"min\":15,\"max\":15}") && Json(s).Contains("\"map_bonus\":{\"min\":110}") && Json(s).Contains("\"corrupted\":{\"option\":\"true\"}") && !Json(s).Contains("stat_") && !Json(s).Contains("map_iir") && !Json(s).Contains("\"type\":\"Waystone"), "a waystone: " + Json(s));
             s.Rows[1].On = true; s.SameCorrupted = false;
             Check(Json(s).Contains("explicit.stat_3376488707\",\"value\":{\"max\":-") && !Json(s).Contains("misc_filters"), "less maximum resistance is a negative number");
-            string waystones = string.Join("; ", new JavaScriptSerializer().Deserialize<List<WaystoneMod>>(File.ReadAllText("waystone-mods.json", Encoding.UTF8)).Where(m => m.Text.Split(';').All(l => stats.Find(l.Trim(), "Waystones") == null)).Select(m => m.Text).ToArray());
+            string waystones = string.Join("; ", new JavaScriptSerializer().Deserialize<List<WaystoneMod>>(File.ReadAllText("waystone-mods.json", Encoding.UTF8)).Where(m => m.Text.Split(';').All(l => stats.Find(l.Trim().Replace("(", "1("), "Waystones") == null)).Select(m => m.Text).ToArray());
             Check(waystones == "", "every waystone modifier has a filter, except: " + waystones);
             s = other("Life Flasks", "Magic", "Doctor's Ultimate Life Flask of the Test", Block("Prefix", 2, "60(56-60)% increased Recovery rate"));
             Check(Json(s).Contains("\"type\":\"Ultimate Life Flask\"") && !Json(s).Contains("category"), "a flask by its base: " + Json(s));
