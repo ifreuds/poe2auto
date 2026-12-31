@@ -1,1 +1,3 @@
-Tablets: inside each group, the highest rolls of your priced modifiers now come first, for example 60% omen chance before 35%. When those are about equal, your other listed modifiers decide, then the rest, and rarer ones count more.
+Price check: unidentified uniques show every unique they can be, with picture and price. Other unidentified items are searched by base and item level.
+Trade links open on www.pathofexile.com, so browser extensions for the trade site work.
+Mod book: the list shows the item level that the highest tier needs.
