@@ -14,7 +14,8 @@ function Wait-For($what, $test) { foreach ($i in 1..100) { $x = & $test; if ($x)
 function Running { Get-Process AutoCraft -ErrorAction Ignore | Where-Object { $_.MainWindowHandle -ne 0 } | Select-Object -First 1 }
 function Find($name, $button) {
   $p = Running; if (-not $p) { return }
-  $A::FromHandle($p.MainWindowHandle).FindAll('Descendants', [Windows.Automation.Condition]::TrueCondition) | Where-Object { $_.Current.Name -like $name -and (-not $button -or $_.Current.ControlType.ProgrammaticName -eq 'ControlType.Button') } | Select-Object -First 1
+  # a window that is just closing or changing can't be read: Wait-For looks again, and still fails in the end
+  try { $A::FromHandle($p.MainWindowHandle).FindAll('Descendants', [Windows.Automation.Condition]::TrueCondition) | Where-Object { $_.Current.Name -like $name -and (-not $button -or $_.Current.ControlType.ProgrammaticName -eq 'ControlType.Button') } | Select-Object -First 1 } catch { }
 }
 function Click($name) { (Wait-For "button $name" { Find $name $true }).GetCurrentPattern([Windows.Automation.InvokePattern]::Pattern).Invoke() }
 function Hash($f) { (Get-FileHash $f).Hash }

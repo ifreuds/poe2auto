@@ -304,12 +304,12 @@ Desecrated Prefix
 
             // modifier levels
             Func<string, int> level = m => lib.LevelOf("Amulet", mods.Rolls("Amulet", m)[0], mods);
-            Check(level(Block("Prefix", 2, "+124(120-139) to maximum Life")) == 54 || level("{ Prefix Modifier \"Rotund\" (Tier: 2) }\n+124(120-139) to maximum Life") == 54, "the level of a tier");
+            Check(level("{ Prefix Modifier \"Virile\" (Tier: 2) }\n+124(120-139) to maximum Life") == 54, "the level of a tier");
             Check(level("{ Crafted Prefix Modifier \"x\" (Tier: 1) }\n+20% to Maximum Quality") == 72 && level("{ Desecrated Suffix Modifier \"of Ulaman\" (Tier: 1) }\n+15(13-17)% to Lightning and Chaos Resistances") == 65, "levels of essences and desecrated modifiers");
             Check(lib.LevelOf("Amulet", new JewelRoll { IsPrefix = true, Tier = 2, Text = "+124 to maximum Life" }, mods) == 54 && level("{ Suffix Modifier \"x\" (Tier: 1) }\n+5 to Nothing Known") == 0, "a rolled item without its text, and an unknown modifier");
 
             Func<string[], string> whittled = l => { List<JewelRoll> w = lib.Whittled("Amulet", l.SelectMany(m => mods.Rolls("Amulet", m)), mods); return w == null ? "?" : string.Join(", ", w.Select(m => m.Text).ToArray()); };
-            string life54 = "{ Prefix Modifier \"Rotund\" (Tier: 2) }\n+124(120-139) to maximum Life", fire12 = "{ Suffix Modifier \"x\" (Tier: 7) }\n+12(11-15)% to Fire Resistance", quality72 = "{ Crafted Prefix Modifier \"x\" (Tier: 1) }\n+20% to Maximum Quality";
+            string life54 = "{ Prefix Modifier \"Virile\" (Tier: 2) }\n+124(120-139) to maximum Life", fire12 = "{ Suffix Modifier \"x\" (Tier: 7) }\n+12(11-15)% to Fire Resistance", quality72 = "{ Crafted Prefix Modifier \"x\" (Tier: 1) }\n+20% to Maximum Quality";
             Check(whittled(new[] { life54, quality72 }) == "+124 to maximum Life" && whittled(new[] { life54, fire12, quality72 }).StartsWith("+12%"), "Whittling takes the lowest level: " + whittled(new[] { life54, fire12, quality72 }));
             Check(whittled(new[] { life54, "{ Prefix Modifier \"x\" (Tier: 1) }\n+50(47-50) to Spirit", quality72 }) == "+124 to maximum Life, +50 to Spirit", "the same level: one of them by chance");
             Check(whittled(new[] { life54, fire12.Replace("{ ", "{ Fractured ") }) == "+124 to maximum Life", "a fractured modifier stays");
