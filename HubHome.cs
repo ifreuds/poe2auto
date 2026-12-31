@@ -119,7 +119,7 @@ namespace AutoCraft
             string group = "";
             foreach (Place p in Places())
             {
-                if (p.Group != group) top.Children.Add(folded ? (UIElement)new Border { Height = 1, Background = Ui.Hover, Margin = new Thickness(8, 7, 8, 7) } : Ui.Hint(p.Group).At(14, 10, 0, 3));
+                if (p.Group != group) top.Children.Add(folded ? (UIElement)new Border { Height = 1, Background = Ui.Hover, Margin = new Thickness(8, 7, 8, 7) } : Ui.Hint(p.Group).At(14, 8, 0, 3));
                 group = p.Group;
                 top.Children.Add(MenuRow(p.Icon, p.Name, at == p.Id, folded, p.Open, null, p.Also));
             }
@@ -148,13 +148,13 @@ namespace AutoCraft
             FrameworkElement line = Ui.Line(icon, 22, c);
             TextBlock text = folded ? null : Ui.Text(name, 16, c);
             if (text != null) text.TextWrapping = TextWrapping.NoWrap;
-            Button b = Ui.Raw(folded ? line : (UIElement)Ui.Row(line.At(0, 0, 14), text, also.Length > 0 ? Ui.Hint(also).At(7, 1) : null), open, on ? Ui.Hover : Ui.None, on ? Ui.Hover : Ui.Raised, Ui.Hover, 12, folded ? 42 : 34, folded ? 0 : 12);
+            Button b = Ui.Raw(folded ? line : (UIElement)Ui.Row(line.At(0, 0, 14), text, also.Length > 0 ? Ui.Hint(also).At(7, 1) : null), open, on ? Ui.Hover : Ui.None, on ? Ui.Hover : Ui.Raised, Ui.Hover, 12, folded ? 42 : 32, folded ? 0 : 12);
             b.HorizontalAlignment = HorizontalAlignment.Stretch;
             b.HorizontalContentAlignment = folded ? HorizontalAlignment.Center : HorizontalAlignment.Left;
             b.IsEnabled = !running; // a run needs its own page
             if (folded) { b.ToolTip = also.Length > 0 ? name + " (" + also + ")" : name; ToolTipService.SetPlacement(b, System.Windows.Controls.Primitives.PlacementMode.Right); }
             AutomationProperties.SetName(b, name + (on ? ", open" : ""));
-            return b.At(0, 0, 0, 2);
+            return b.At(0, 0, 0, folded ? 2 : 1); // ten pages and five prices fit in the first window size
         }
 
         // ---------- the home page ----------
