@@ -52,7 +52,7 @@ namespace AutoCraft
         {
             w.UpdateLayout();
             w.Dispatcher.Invoke((Action)(() => { }), DispatcherPriority.ApplicationIdle);
-            bool strip = w is Strip || w is PriceWindow;
+            bool strip = w is Strip || w is PriceWindow || w is WheelWindow;
             var what = strip ? (FrameworkElement)w.Content : (FrameworkElement)((Canvas)w.Content).Children[0];
             double edge = strip ? 20 : 0;
             var v = new DrawingVisual();
@@ -326,6 +326,7 @@ namespace AutoCraft
             DemoPrice(take, shot, sword);
             DemoMarket(take, shotAsIs);
             DemoSearch(take);
+            DemoWheel(take, shot);
             foreach (string id in Guide.Pages.Keys) for (int i = 0; i < Guide.Pages[id].Length; i++) { guideAt = id; slide = i; ShowSlide(); take("90-guide-" + id + "-" + (i + 1)); }
             CloseGuide();
             jewelView = "roll";

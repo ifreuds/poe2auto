@@ -59,7 +59,7 @@ namespace AutoCraft
     {
         public const string Version = "1.13"; // raise with every build that is handed out
 
-        string page = "home", kind = "way", view = "craft"; // page: home / craft / jewel / mods / price / market / search / settings, see PlaceNow()
+        string page = "home", kind = "way", view = "craft"; // page: home / craft / jewel / mods / price / market / search / wheel / settings, see PlaceNow()
         int mode;          // 0 craft and sort, 1 craft only, 2 sort only
         int picked;        // rule or filter
         bool more, details;
@@ -96,6 +96,7 @@ namespace AutoCraft
             WindowStartupLocation = WindowStartupLocation.CenterScreen;
             root.Children.Add(body); root.Children.Add(toast); root.Children.Add(guide);
             PreviewKeyDown += KeyPressed;
+            PreviewMouseDown += MousePressed;
             PreviewKeyDown += GuideKeys;
             Deactivated += delegate { if (keyAsk != null) { EndKeyAsk(null); Render(); } };
             if (demo) { var free = new Canvas(); free.Children.Add(root); Content = free; } // not cut off at the edge of a small screen
@@ -139,8 +140,8 @@ namespace AutoCraft
         {
             CommitName();
             commitName = null;
-            if (keyAsk != null && (page != "settings" || settingsAt != "keys")) EndKeyAsk(null);
-            body.Child = WithMenu(page == "home" ? Home() : page == "settings" ? Settings() : page == "jewel" ? Gear() : page == "mods" ? Page(TopBar("Mod book", null, null), ModBook()) : page == "price" ? Page(TopBar("Price check", null, null), PricePage()) : page == "market" ? Page(TopBar("Market prices", null, null), MarketPage()) : page == "search" ? Page(TopBar("Stash search", SearchTop(), null), SearchPage()) : Crafter());
+            if (keyAsk != null && (page != "settings" || settingsAt != "keys") && page != "wheel") EndKeyAsk(null);
+            body.Child = WithMenu(page == "home" ? Home() : page == "settings" ? Settings() : page == "jewel" ? Gear() : page == "mods" ? Page(TopBar("Mod book", null, null), ModBook()) : page == "price" ? Page(TopBar("Price check", null, null), PricePage()) : page == "market" ? Page(TopBar("Market prices", null, null), MarketPage()) : page == "search" ? Page(TopBar("Stash search", SearchTop(), Link("Quick wheel", () => Go("wheel"))), SearchPage()) : page == "wheel" ? Page(TopBar("Quick wheel", null, Link("Stash search", () => Go("search"))), WheelPage()) : Crafter());
             if (loaded && !demo) Dispatcher.BeginInvoke((Action)GuideFirstTime, DispatcherPriority.Background);
         }
 

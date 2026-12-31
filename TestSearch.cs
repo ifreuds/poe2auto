@@ -132,6 +132,23 @@ namespace AutoCraft
             back.Pick("gone", true); Check(back.Want.Count == 1 && back.Avoid.Count == 0, "want replaces don't want");
             Check(new StashSearch().Build(book) == "", "nothing chosen, no text");
 
+            // ---------- the quick wheel ----------
+            Func<double, double, int, int> at = (x, y, n) => WheelShape.At(x, y, n, 30);
+            Check(at(0, -100, 4) == 0 && at(100, 0, 4) == 1 && at(0, 100, 4) == 2 && at(-900, 0, 4) == 3 && at(-60, -100, 4) == 0 && at(60, -100, 4) == 0, "wheel: clockwise from the top, at any distance");
+            Check(at(10, 10, 4) == -1 && at(100, 0, 0) == -1 && at(-5, 100, 1) == 0 && at(-100, -1, 2) == 0 | at(-100, -1, 2) == 1, "wheel: nothing in the middle or when it is empty");
+            bad = "";
+            for (int n = 1; n <= 40; n++) for (int i = 0; i < n; i++) foreach (double off in new[] { -0.45, 0, 0.45 }) { double a = 2 * Math.PI * (i + off) / n; if (at(200 * Math.Sin(a), -200 * Math.Cos(a), n) != i) bad = i + " of " + n; }
+            Check(bad == "", "wheel: every name of 1 to 40 can be reached " + bad);
+            Check(WheelItem.Clean(WheelItem.Chat, " hideout\r\n") == "/hideout" && WheelItem.Clean(WheelItem.Chat, "/kills\n/x") == "/kills /x" && WheelItem.Clean(WheelItem.Chat, "@last ty") == "@last ty" && WheelItem.Clean(WheelItem.Chat, " ") == "" && WheelItem.Clean(WheelItem.Text, "\"a b\"\n") == "\"a b\"", "wheel: one line, and never open chat");
+            var keys = new Dictionary<string, string>();
+            KeyAction.MakeRoom(keys, "wheel"); Check(keys.Count == 0, "wheel: F4 when it is free");
+            keys["price"] = "F4"; KeyAction.MakeRoom(keys, "wheel"); Check(KeyAction.KeyOf(keys, "wheel").ToString() == "F3" && KeyAction.KeyOf(keys, "price").ToString() == "F4", "wheel: another key when the player uses F4");
+            KeyAction swapped;
+            Check(KeyAction.Choose(keys, "wheel", HotKey.Parse("Middle mouse"), out swapped) == null && KeyAction.KeyOf(keys, "wheel").Mouse && HotKey.Parse("Ctrl+Mouse 4").Problem() == null && HotKey.Parse("Left mouse") == null, "wheel: mouse buttons are keys");
+            var set = ser.Deserialize<AppSettings>(ser.Serialize(new AppSettings { Wheel = new List<WheelItem> { new WheelItem { Name = "Home", Line = "/hideout", Icon = "line:home" } } }));
+            Check(set.Wheel[0].Line == "/hideout" && set.Wheel[0].Kind == WheelItem.Chat && ser.Deserialize<AppSettings>("{}").Wheel == null, "wheel: saved with the settings");
+            Check(first[0].Copy().Id == first[0].Id, "a changed search stays in the wheel");
+
             Console.WriteLine(failed == 0 ? "All good." : failed + " FAILED");
             return failed == 0 ? 0 : 1;
         }

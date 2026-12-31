@@ -26,7 +26,7 @@ namespace AutoCraft
         readonly Dictionary<string, StashSearch> searchNow = new Dictionary<string, StashSearch>(); // what is on the page, for each kind
         string searchKind = StashSearch.Way, searchFind = "";
         StashSearch searchOpen;   // the saved one that is being changed
-        bool searchNaming;
+        bool searchNaming, searchInWheel;
         object searchCopied;      // the saved one, or "now" for the one on the page
 
         StashSearch SearchNow()
@@ -41,7 +41,12 @@ namespace AutoCraft
             searchBook = Read<SearchBook>("search-mods.json", ref problem) ?? searchBook;
             if (searchBook.Way.Count == 0 && problem == null) problem = "search-mods.json is missing. Keep the .json files next to AutoCraft.exe.";
             searches = (demo ? null : Read<List<StashSearch>>(SearchFile, ref problem)) ?? StashSearch.Examples(searchBook);
+            bool fresh = false;
+            foreach (StashSearch s in searches) if (string.IsNullOrEmpty(s.Id)) { s.Id = NewId(); fresh = true; }
+            if (fresh) SaveSearches(); // the wheel remembers them
         }
+
+        static string NewId() { return Guid.NewGuid().ToString("N").Substring(0, 12); }
 
         void SaveSearches()
         {
@@ -108,7 +113,7 @@ namespace AutoCraft
             var result = Ui.Box(Ui.Split(Ui.Col(text, size.At(8, 4)), buttons), 14, null, 18);
 
             var left = Page(Ui.Col(result, SearchFilter(s, show).At(0, 12, 0, 12)), SearchMods(s, show));
-            return Ui.Columns(new double[] { 0, 14, Wide() > 1500 ? 380 : 292 }, left, null, SavedSearches()).At(24, 4, 24, 24);
+            return Ui.Columns(new double[] { 0, 14, Wide() > 1500 ? 396 : 330 }, left, null, SavedSearches()).At(24, 4, 24, 24);
         }
 
         static TextBox Digits(int value, string name, double width, Action<int> set, Brush fill = null)
@@ -183,15 +188,17 @@ namespace AutoCraft
 
         void ClassMenu(Button at, StashSearch s)
         {
+            List<string> all = new[] { "" }.Concat(searchBook.Classes).ToList();
+            PopupList(at, all.Select(c => c.Length > 0 ? c : "Any item").ToList(), all.IndexOf(s.Type), i => { s.Type = all[i]; Render(); });
+        }
+
+        static void PopupList(Button at, List<string> names, int now, Action<int> pick)
+        {
             var p = new StackPanel();
             var popup = new System.Windows.Controls.Primitives.Popup { PlacementTarget = at, StaysOpen = false, AllowsTransparency = true, VerticalOffset = 6 };
-            foreach (string c in new[] { "" }.Concat(searchBook.Classes))
-            {
-                string name = c;
-                p.Children.Add(Ui.ListRow(Ui.Text(c.Length > 0 ? c : "Any item"), s.Type == c, () => { popup.IsOpen = false; s.Type = name; Render(); }, 38));
-            }
+            for (int i = 0; i < names.Count; i++) { int n = i; p.Children.Add(Ui.ListRow(Ui.Limit(Ui.Text(names[i]), 270), i == now, () => { popup.IsOpen = false; pick(n); }, 38)); }
             ScrollViewer list = Ui.Scroll(p); list.MaxHeight = 380;
-            popup.Child = new Border { Background = Ui.Panel, BorderBrush = Ui.Track, BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(14), Padding = new Thickness(6), Width = 250, Child = list };
+            popup.Child = new Border { Background = Ui.Panel, BorderBrush = Ui.Track, BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(14), Padding = new Thickness(6), Width = 310, Child = list };
             ((FrameworkElement)popup.Child).Resources = Ui.Shared();
             System.Windows.Documents.TextElement.SetFontFamily(popup.Child, Ui.Font);
             popup.IsOpen = true;
@@ -271,18 +278,19 @@ namespace AutoCraft
                 TextBlock name = Ui.Text(s.Name, 16, null, true);
                 var words = Ui.Col(name, Ui.Text(what, 14, done ? Green : lost > 0 ? Ui.Amber : Ui.Dim));
                 words.VerticalAlignment = VerticalAlignment.Center;
-                Button row = Ui.ListRow(words.At(0, 8, 78, 8), searchOpen == s, () => CopySearch(text, s), 56);
+                Button row = Ui.ListRow(words.At(0, 8, 106, 8), searchOpen == s, () => CopySearch(text, s), 56);
                 row.ToolTip = text;
                 AutomationProperties.SetName(row, "Copy " + s.Name);
                 // the two small buttons lie on top, because a button inside a button is hard to hit
-                var tools = Ui.Row(Ui.Icon(PenIcon, "Change " + s.Name, () => ShowSearch(s)), Ui.Icon(Ui.Bin, "Delete " + s.Name, () =>
+                bool inWheel = InWheel(s);
+                var tools = Ui.Row(Ui.Icon(WheelIcon_, inWheel ? "Take " + s.Name + " out of the quick wheel" : "Put " + s.Name + " in the quick wheel", () => WheelToggle(s), inWheel ? Ui.Ember : null), Ui.Icon(PenIcon, "Change " + s.Name, () => ShowSearch(s)), Ui.Icon(Ui.Bin, "Delete " + s.Name, () =>
                 {
                     int at = searches.IndexOf(s);
                     searches.Remove(s); if (searchOpen == s) searchOpen = null;
                     SaveSearches(); Render();
                     Toast("Deleted: " + s.Name, "Undo", () => { searches.Insert(Math.Min(at, searches.Count), s); SaveSearches(); Render(); });
                 }));
-                foreach (Button b in tools.Children) { b.Width = 38; b.MinHeight = 38; }
+                foreach (Button b in tools.Children) { b.Width = 35; b.MinHeight = 38; }
                 tools.HorizontalAlignment = HorizontalAlignment.Right; tools.VerticalAlignment = VerticalAlignment.Center;
                 var both = new Grid(); both.Children.Add(row); both.Children.Add(tools.At(0, 0, 4));
                 list.Children.Add(both.At(0, 0, 0, 2));
@@ -297,12 +305,17 @@ namespace AutoCraft
         FrameworkElement SearchName()
         {
             string name = searchOpen != null ? searchOpen.Name : "";
+            searchInWheel = searchOpen == null || InWheel(searchOpen);
+            var wheelRow = new ContentControl { Focusable = false };
+            Action show = null;
+            show = () => wheelRow.Content = Ui.Split(Ui.Text("Put it in the quick wheel", 15).At(4).Middle(), Ui.Switch("Put it in the quick wheel", searchInWheel, on => { searchInWheel = on; show(); }));
+            show();
             TextBox box = Ui.Input(name, x => name = x);
             AutomationProperties.SetName(box, "Name of this search");
             Action keep = () => KeepSearch(name.Trim()), stop = () => { searchNaming = false; Render(); };
             box.Loaded += delegate { box.Focus(); box.SelectAll(); };
             box.KeyDown += (o, e) => { if (e.Key == System.Windows.Input.Key.Enter) { e.Handled = true; keep(); } else if (e.Key == System.Windows.Input.Key.Escape) { e.Handled = true; stop(); } };
-            return Ui.Col(new Border { Height = 1, Background = Ui.Hover, Margin = new Thickness(0, 8, 0, 12) }, Ui.Hint("Name").At(4, 0, 0, 5), box, searchOpen != null ? Ui.Hint("A new name makes a second search.").At(4, 6) : null,
+            return Ui.Col(new Border { Height = 1, Background = Ui.Hover, Margin = new Thickness(0, 8, 0, 12) }, Ui.Hint("Name").At(4, 0, 0, 5), box, searchOpen != null ? Ui.Hint("A new name makes a second search.").At(4, 6) : null, wheelRow.At(0, 8),
                 Ui.Row(Ui.Primary("Keep", keep), Ui.Second("Cancel", stop).At(10)).At(0, 12)).At(6, 0, 6, 6);
         }
 
@@ -312,7 +325,8 @@ namespace AutoCraft
             StashSearch s = SearchNow().Copy();
             s.Name = name.Length > 0 ? name : (s.Kind == StashSearch.Way ? "Waystones" : s.Kind == StashSearch.Tab ? "Tablets" : s.Type.Length > 0 ? s.Type : "Gear");
             int at = searchOpen != null && searchOpen.Name == s.Name ? searches.IndexOf(searchOpen) : -1;
-            if (at >= 0) searches[at] = s; else searches.Add(s);
+            if (at >= 0) searches[at] = s; else { s.Id = NewId(); searches.Add(s); }
+            if (searchInWheel != InWheel(s)) { if (searchInWheel) Wheel_().Add(OfSearch(s)); else Wheel_().RemoveAll(x => x.Kind == WheelItem.Search && x.Id == s.Id); Save(); }
             searchOpen = s; searchNaming = false;
             SaveSearches(); Render();
         }

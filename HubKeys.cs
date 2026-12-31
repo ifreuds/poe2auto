@@ -29,7 +29,7 @@ namespace AutoCraft
             var right = Ui.Col(KeyAction.All.Skip(half).Select(a => (UIElement)row(a)).ToArray());
             Button reset = app.Keys.Count == 0 ? null : Ui.Second("Use the pre-set keys", () => { EndKeyAsk(null); app.Keys = new Dictionary<string, string>(); Hotkeys(true); Changed(); });
             if (reset != null) right.Children.Add(reset);
-            return Ui.Col(Ui.Hint(keyAsk != null ? "Press the new key now, alone or with Ctrl, Alt or Shift. Esc cancels." : "Click a key to change it.").At(0, 0, 0, 10), Ui.Columns(new double[] { 0, 0 }, left, right)).At(0, 0, 0, 18);
+            return Ui.Col(Ui.Hint(keyAsk != null ? "Press the new key or mouse button now, alone or with Ctrl, Alt or Shift. Esc cancels." : "Click a key to change it.").At(0, 0, 0, 10), Ui.Columns(new double[] { 0, 0 }, left, right)).At(0, 0, 0, 18);
         }
 
         // The keys must reach this window while it waits, so they do nothing else until then.
@@ -58,6 +58,20 @@ namespace AutoCraft
             if (key == System.Windows.Input.Key.Escape) { EndKeyAsk(null); Render(); return; }
             int vk = KeyInterop.VirtualKeyFromKey(key);
             if (vk == 0 || vk >= 0x10 && vk <= 0x12 || vk >= 0xA0 && vk <= 0xA5 || vk == 0x5B || vk == 0x5C) return; // Shift, Ctrl, Alt or Windows alone
+            TakeKey(vk);
+        }
+
+        // The left and the right button are needed for clicking.
+        void MousePressed(object sender, MouseButtonEventArgs e)
+        {
+            int vk = e.ChangedButton == MouseButton.Middle ? 4 : e.ChangedButton == MouseButton.XButton1 ? 5 : e.ChangedButton == MouseButton.XButton2 ? 6 : 0;
+            if (keyAsk == null || vk == 0) return;
+            e.Handled = true;
+            TakeKey(vk);
+        }
+
+        void TakeKey(int vk)
+        {
             ModifierKeys m = Keyboard.Modifiers;
             var k = new HotKey(vk, (m & ModifierKeys.Control) != 0, (m & ModifierKeys.Alt) != 0, (m & ModifierKeys.Shift) != 0);
             string id = keyAsk;
