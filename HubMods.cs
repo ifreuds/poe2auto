@@ -153,7 +153,14 @@ namespace AutoCraft
         static TextBlock AddTags(TextBlock t, IEnumerable<string> tags, bool off)
         {
             bool first = true;
-            foreach (string s in tags) { t.Inlines.Add(ModTags.Inline(s, off, first ? 10 : 4)); first = false; }
+            foreach (string s in tags)
+            {
+                if (first) t.Inlines.Add(new Run("  "));
+                first = false;
+                InlineUIContainer c = ModTags.Inline(s, off, 0);
+                ((Border)c.Child).Margin = new Thickness(0, 0, 3, 0); // behind it, so that a second line begins at the edge
+                t.Inlines.Add(c);
+            }
             return t;
         }
 
@@ -167,7 +174,10 @@ namespace AutoCraft
             return AddTags(t, TagOrder(l.Mod.Tags), l.Off);
         }
 
-        const double RowHigh = 24; // of every line in the lists, open tiers too
+        const double RowHigh = 20; // every line in the lists, open tiers too, with 2 above and below
+
+        // A number in such a line: the same line height, so that it stands exactly beside the text.
+        static TextBlock Cell(string s, double size, Brush color, bool bold = false) { TextBlock t = Words(s, size, color, bold); t.LineHeight = RowHigh; t.LineStackingStrategy = LineStackingStrategy.BlockLineHeight; return t; }
 
         // every second line stands on a lighter ground, so that the eye keeps the line
         static readonly Brush LineBand = Ui.Hex("#231e20");
@@ -177,7 +187,7 @@ namespace AutoCraft
         // ---------- the list: prefixes left, suffixes right, tiers open below a line ----------
 
         // Widths of a line: arrow or number of the tier, text with tags, item level of its highest tier, weight, % of its side. Where the room is small the weight goes, it is in the tooltip.
-        static double[] ListCells(double wide) { return new double[] { 28, 0, 46, wide > 620 ? 62 : 0.01, 66 }; }
+        static double[] ListCells(double wide) { return new double[] { 28, 0, 40, wide > 620 ? 58 : 0.01, 64 }; }
 
         static TextBlock Num(string s, Brush color, double size = 14, bool bold = false)
         {
@@ -206,7 +216,7 @@ namespace AutoCraft
         {
             string side = prefix ? "Prefix" : "Suffix";
             double[] w = ListCells(wide);
-            double before = pick != null ? 44 : show != null ? 12 : 10; // the arrows stand before the lines
+            double before = pick != null ? 46 : 12; // the arrows stand before the lines
             if (pick != null || show != null) w[0] = 0.01;
             TextBlock title = Ui.Text(side, 18, SideColor(prefix), true);
             title.Inlines.Add(new Run("\u2002" + set.Lines.Count(l => l.Mod.IsPrefix() == prefix)) { FontSize = 13, FontWeight = FontWeights.Normal, Foreground = Ui.Dim });
@@ -228,7 +238,7 @@ namespace AutoCraft
             ModLine any = set.Lines.FirstOrDefault(l => l.Mod.IsPrefix() == prefix && l.Side > 0);
             if (any != null && find.Length == 0) lines.Add(() => new Border
             {
-                BorderBrush = Ui.Hover, BorderThickness = new Thickness(0, 1, 0, 0), Margin = new Thickness(0, 5, 4, 0), Padding = new Thickness(before, 5, 10, 3),
+                BorderBrush = Ui.Hover, BorderThickness = new Thickness(0, 1, 0, 0), Margin = new Thickness(0, 5, 4, 0), Padding = new Thickness(before, 5, 12, 3),
                 Child = Ui.Columns(w, null, Ui.Text("Total", 14, Ui.Dim), null, w[3] < 1 ? null : Words(Weigh(any.Side), 14, Ui.Dim), Words("100%", 14, Ui.Dim))
             });
             FillRows(rows, "mods-" + side, 24, lines);
@@ -247,11 +257,11 @@ namespace AutoCraft
             var arrow = new RotateTransform(0, 8, 8);
             var turn = new Grid { Width = 16, Height = 16, HorizontalAlignment = HorizontalAlignment.Left, RenderTransform = arrow };
             turn.Children.Add(Ui.Line(Ui.Next, 16, Ui.Dim));
-            TextBlock chance = Words(l.SidePart, l.Known ? 14 : 13, l.Known && !l.Off ? Ui.Ink : Muted, l.Known);
+            TextBlock chance = Cell(l.SidePart, l.Known ? 14 : 13, l.Known && !l.Off ? Ui.Ink : Muted, l.Known);
             JewelTier t1 = l.Mod.Tiers[0];
-            TextBlock first = Words(t1.Level.ToString(), 14, set.Level > 0 && t1.Level > set.Level ? Ui.Amber : l.Off ? Muted : Soft);
+            TextBlock first = Cell(t1.Level.ToString(), 14, set.Level > 0 && t1.Level > set.Level ? Ui.Amber : l.Off ? Muted : Soft);
             first.ToolTip = "T1 needs " + Needs(t1) + (set.Level > 0 && t1.Level > set.Level ? ", too high for this item" : "");
-            Grid box = Ui.Columns(w, pick != null || show != null ? null : turn, GameName(l, picked).At(0, 0, 4), first, w[3] < 1 ? null : Words(l.Weight, 14, Ui.Dim), chance);
+            Grid box = Ui.Columns(w, pick != null || show != null ? null : turn, GameName(l, picked).At(0, 0, 4), first, w[3] < 1 ? null : Cell(l.Weight, 14, Ui.Dim), chance);
             chance.ToolTip = !l.Known && !l.Off ? "Nobody has published a weight for all of its tiers." : l.Borrowed && !l.Off ? "An estimate, taken from a similar item type" : null;
             var edge = new Border { BorderBrush = Ui.None, BorderThickness = new Thickness(3, 0, 0, 0), Padding = new Thickness(7, 0, 10, 0), Child = box };
             var tiers = new ContentControl { Focusable = false };
@@ -266,7 +276,7 @@ namespace AutoCraft
                 if (b != null) b.Background = open || chosen || picked ? Ui.Hover : rest;
             };
             Action flip = () => { if (!modsOpen.Remove(key)) modsOpen.Add(key); see(); };
-            b = Ui.Raw(edge, () => { if (pick != null) { if (!l.Off || picked) pick(l.Mod); } else if (show != null) show(l.Mod); else flip(); }, rest, Ui.Hover, Ui.Picked, 3, RowHigh, 0);
+            b = Ui.Raw(edge, () => { if (pick != null) { if (!l.Off || picked) pick(l.Mod); } else if (show != null) show(l.Mod); else flip(); }, rest, Ui.Hover, Ui.Picked, 3, 24, 0);
             b.HorizontalAlignment = HorizontalAlignment.Stretch; b.HorizontalContentAlignment = HorizontalAlignment.Stretch;
             b.ToolTip = Tip(l);
             System.Windows.Automation.AutomationProperties.SetName(b, l.Name + (pick == null ? ", show tiers" : picked ? ", picked" : ""));
@@ -295,10 +305,11 @@ namespace AutoCraft
                 double x = library.Weight(set.Kind, l.Mod, i + 1);
                 bool comes = !l.Off && l.Can.Contains(i + 1), high = set.Level > 0 && t.Level > set.Level;
                 string mark = x < 0 ? "~" : "";
-                Grid line = Ui.Columns(w, Ui.Text("T" + (i + 1), 12, comes ? Ui.Dim : Muted), GameLine(t.Text, comes ? GameLow : Muted, comes ? Ui.Ink : Muted).At(0, 0, 4), Words(t.Level.ToString(), 14, high ? Ui.Amber : comes ? Soft : Muted),
-                    w[3] < 1 ? null : Words(x == 0 ? "" : mark + Weigh(x), 14, Ui.Dim), Words(comes && x != 0 ? mark + Book.Percent(Math.Abs(x) / l.Side) : comes ? "no data" : "", comes && x == 0 ? 13 : 14, comes && x != 0 ? Soft : Muted));
+                TextBlock tier = Cell("T" + (i + 1), 12, comes ? Ui.Dim : Muted); tier.HorizontalAlignment = HorizontalAlignment.Left; tier.Margin = new Thickness(0);
+                Grid line = Ui.Columns(w, tier, GameLine(t.Text, comes ? GameLow : Muted, comes ? Ui.Ink : Muted).At(0, 0, 4), Cell(t.Level.ToString(), 14, high ? Ui.Amber : comes ? Soft : Muted),
+                    w[3] < 1 ? null : Cell(x == 0 ? "" : mark + Weigh(x), 14, Ui.Dim), Cell(comes && x != 0 ? mark + Book.Percent(Math.Abs(x) / l.Side) : comes ? "no data" : "", comes && x == 0 ? 13 : 14, comes && x != 0 ? Soft : Muted));
                 line.ToolTip = (t.Name.Length > 0 ? "\"" + t.Name + "\", " : "") + Needs(t) + (x != 0 ? "\nWeight " + mark + Weigh(x) + (comes ? ", " + mark + Book.Percent(Math.Abs(x) / l.All) + " of all" : "") : "");
-                p.Children.Add(new Border { Padding = new Thickness(indent, 0, 12, 0), Child = line });
+                p.Children.Add(new Border { Padding = new Thickness(indent, 2, 12, 2), Child = line });
             }
             FrameworkElement ways = AlsoFrom(l.Mod, set.Kind);
             if (ways != null) p.Children.Add(ways.At((w[0] < 1 ? 0 : w[0]) + indent, 2, 12, 1));
@@ -881,7 +892,7 @@ namespace AutoCraft
             t.Inlines.Add(new Run("\u2002" + e.Name) { Foreground = low ? Muted : Soft, FontSize = 12 });
             AddTags(t, TagOrder(e.Tags), low);
             bool prefix = e.Affix == "prefix";
-            return new Border { Background = band ? LineBand : Ui.None, Padding = new Thickness(8, 0, 8, 0), Child = Ui.Columns(new double[] { 0, 46, 58 }, t, e.Affix.Length == 0 ? null : Words(prefix ? "Prefix" : "Suffix", 13, SideColor(prefix)), Words(e.Level > 1 ? "level " + e.Level : "", 13, low ? Ui.Amber : Ui.Dim)) };
+            return new Border { Background = band ? LineBand : Ui.None, Padding = new Thickness(8, 2, 8, 2), Child = Ui.Columns(new double[] { 0, 46, 58 }, t, e.Affix.Length == 0 ? null : Words(prefix ? "Prefix" : "Suffix", 13, SideColor(prefix)), Words(e.Level > 1 ? "level " + e.Level : "", 13, low ? Ui.Amber : Ui.Dim)) };
         }
     }
 
@@ -906,6 +917,7 @@ namespace AutoCraft
             Brush c = off ? Ui.Quiet : Color(tag);
             TextBlock t = Ui.Text(tag, 11, c);
             t.TextWrapping = TextWrapping.NoWrap;
+            t.LineHeight = double.NaN; t.LineStackingStrategy = LineStackingStrategy.MaxHeight; // not those of the line around it
             return new Border { Background = Weak(c, 34), BorderBrush = Weak(c, 80), BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(5), Padding = new Thickness(4, 0, 4, 1), Child = t, VerticalAlignment = VerticalAlignment.Center };
         }
 
