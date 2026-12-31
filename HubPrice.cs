@@ -39,7 +39,7 @@ namespace AutoCraft
             box = new Border { Width = width, Background = Ui.Panel, CornerRadius = new CornerRadius(16), BorderBrush = Ui.Track, BorderThickness = new Thickness(1), Padding = new Thickness(12, 8, 12, 12) };
             Content = box;
             PreviewKeyDown += (o, e) => { if (e.Key == Key.Escape) { e.Handled = true; Close(); } };
-            box.MouseLeftButtonDown += (o, e) => { if (e.ButtonState == MouseButtonState.Pressed) try { DragMove(); } catch (InvalidOperationException) { } };
+            box.MouseLeftButtonDown += (o, e) => { if (!OnPage && e.ButtonState == MouseButtonState.Pressed) try { DragMove(); } catch (InvalidOperationException) { } };
             Loaded += delegate { Place(); };
         }
 
@@ -61,8 +61,20 @@ namespace AutoCraft
             Win32.SetWindowPos(h, IntPtr.Zero, x, Math.Max(screen.Top + 8, y), 0, 0, 0x1 | 0x4 | 0x10);
         }
 
+        // Its content, to show it on a page of the hub instead of over the game.
+        public bool OnPage;
+        public FrameworkElement TakeOut()
+        {
+            OnPage = true;
+            Content = null;
+            var was = box.Parent as Decorator;
+            if (was != null) was.Child = null;
+            return box;
+        }
+
         protected FrameworkElement Head(string name, string under)
         {
+            if (OnPage) return Ui.Col(Ui.Text(name, 16, null, true), Ui.Text(under, 12, Ui.Dim)).At(6, 4, 0, 8);
             Button x = Ui.Icon(Ui.Cross, "Close (Esc)", Close);
             x.Width = 34; x.MinHeight = 34;
             return Ui.Split(Ui.Col(Ui.Text(name, 16, null, true), Ui.Text(under, 12, Ui.Dim)), x.Top()).At(6, 0, 0, 6);
@@ -129,8 +141,8 @@ namespace AutoCraft
                 list.Content = null;
                 var was = list.Parent as Panel;
                 if (was != null) was.Children.Remove(list);
-                list.Content = rows;
-                p.Children.Add(list);
+                if (OnPage) p.Children.Add(rows); // the page scrolls
+                else { list.Content = rows; p.Children.Add(list); }
             }
             else p.Children.Add(Ui.Text(Search.Unique ? "A unique item is searched by its name." : "This item has no modifiers to search for.", 14, Ui.Dim).At(6, 0, 0, 6));
             if (Search.Unknown > 0) p.Children.Add(Ui.Text(Search.Unknown == 1 ? "1 modifier is left out: the trade site has no filter for it, or it is not revealed." : Search.Unknown + " modifiers are left out: the trade site has no filter for them, or they are not revealed.", 12, Ui.Dim).At(6, 4));
@@ -146,7 +158,7 @@ namespace AutoCraft
             go.HorizontalAlignment = HorizontalAlignment.Stretch;
             go.MinHeight = 42;
             p.Children.Add(go.At(0, 10));
-            if (Opened)
+            if (Opened && !OnPage)
             {
                 TextBox price = Ui.Input(typed, v => typed = v);
                 price.Width = 80; price.Height = 36;
@@ -433,33 +445,80 @@ namespace AutoCraft
             catch (Exception ex) { Toast("Could not open the browser: " + ex.Message, null, null); }
         }
 
-        // The page in the hub: how it works, and the prices that were saved.
+        const string ExampleItem = "Item Class: Boots\r\nRarity: Rare\r\nVengeance Track\r\nVaal Greaves\r\n--------\r\nArmour: 531 (augmented)\r\n--------\r\nItem Level: 80\r\n--------\r\n{ Prefix Modifier \"x\" (Tier: 1) }\r\n98(92-100)% increased Armour\r\n{ Prefix Modifier \"x\" (Tier: 2) }\r\n+139(120-149) to maximum Life\r\n"
+            + "{ Fractured Suffix Modifier \"x\" (Tier: 1) }\r\nImmune to Chill\r\n{ Suffix Modifier \"x\" (Tier: 1) }\r\n+26(24-27)% to Chaos Resistance\r\n";
+        PriceWindow priceExample; // made once, and keeps what the player tried
+        bool priceHelp;           // the example, although there are saved prices
+
+        // "Ctrl+D" as two keys to press.
+        static FrameworkElement KeyCap(string keys)
+        {
+            StackPanel p = Ui.Row();
+            foreach (string k in keys.Split('+'))
+            {
+                if (p.Children.Count > 0) p.Children.Add(Ui.Text("+", 18, Ui.Dim).At(8, 0, 8));
+                p.Children.Add(new Border
+                {
+                    Background = Ui.Picked, BorderBrush = Ui.Ember, BorderThickness = new Thickness(1.5, 1.5, 1.5, 5), CornerRadius = new CornerRadius(10), Padding = new Thickness(16, 5, 16, 5), MinWidth = 56,
+                    VerticalAlignment = VerticalAlignment.Center, Child = Ui.Text(k, 22, Brushes.White, true).Center()
+                });
+            }
+            System.Windows.Automation.AutomationProperties.SetName(p, keys);
+            return p;
+        }
+
+        static FrameworkElement HowTo(int n, string title, string text)
+        {
+            var dot = new Border { Width = 32, Height = 32, CornerRadius = new CornerRadius(16), Background = Ui.Raised, BorderBrush = Ui.Ember, BorderThickness = new Thickness(1.5), Child = Ui.Text(n.ToString(), 15, Ui.Ember, true).Center(), VerticalAlignment = VerticalAlignment.Top, HorizontalAlignment = HorizontalAlignment.Left };
+            return Ui.Columns(new double[] { 48, 0 }, dot, Ui.Col(Ui.Text(title, 17, null, true).At(0, 4, 0, 4), Ui.Text(text, 15, Ui.Dim))).At(0, 0, 0, 22);
+        }
+
+        // How it works, next to an example that can be tried.
+        FrameworkElement PriceHelp()
+        {
+            if (priceExample == null)
+            {
+                priceExample = new PriceWindow(PriceSearch.Of(ExampleItem, jewelMods, tradeStats, new List<string>()).With(tradeStats), new Rect_(0, 0, 1920, 1080), new System.Drawing.Point(0, 0));
+                priceExample.League = () => app.League;
+                priceExample.Open = () => OpenLink(TradeSite.Link(app.League, priceExample.Search.Query()));
+                priceExample.PickLeague = () => { settingsAt = "league"; Go("settings"); };
+                priceExample.TakeOut();
+                priceExample.Close(); // it is never shown as a window
+            }
+            FrameworkElement example = priceExample.TakeOut();
+            priceExample.Draw();
+            var steps = Ui.Box(Ui.Col(Ui.Text("How it works", 20, null, true).At(0, 0, 0, 20),
+                HowTo(1, "Press " + K("price") + " on an item", "A small window opens next to it, like the example here. Currency, runes and omens show their price at once."),
+                HowTo(2, "Tick what makes it valuable", "Pick a lower tier or any roll to find more items."),
+                HowTo(3, "Open the trade search", "Your browser opens it, filled in. You must be signed in on the trade site."),
+                HowTo(4, "Save the price you found", "It is listed on this page, and you see it again when you check a similar item.")), 28).Top();
+            var side = new Border { Child = example, HorizontalAlignment = HorizontalAlignment.Left, VerticalAlignment = VerticalAlignment.Top };
+            return Keep("price-help", Ui.Columns(new double[] { 0, 20, 520 }, steps, null, Ui.Col(side, Ui.Hint("This is an example. Click around, nothing is saved.").At(8, 8))));
+        }
+
+        // The page in the hub: what to press, then how it works or the prices that were saved.
         FrameworkElement PricePage()
         {
-            Func<string, string, FrameworkElement> step = (n, s) => Ui.Columns(new double[] { 34, 0 }, Ui.Text(n, 16, Ui.Ember, true).Top(), Ui.Text(s)).At(0, 0, 0, 14);
             Button league = Ui.Second(app.League.Length > 0 ? app.League : "Choose your league", () => { settingsAt = "league"; Go("settings"); });
-            var how = Ui.Box(Ui.Col(Ui.Text("Check an item", 20, null, true).At(0, 0, 0, 18),
-                step("1", "Hover the item in the game and press " + K("price") + "."), step("2", "Tick what makes it valuable."), step("3", "Open the search, it is filled in for you."), step("4", "Type the price you found, to see it next time."),
-                Ui.Hint("Your browser must be signed in on the trade site.").At(0, 4, 0, 20), Ui.Hint("League").At(0, 0, 0, 6), league, Ui.Hint("Key").At(0, 16, 0, 6), Ui.Second(K("price"), () => { settingsAt = "keys"; Go("settings"); })), 24).Top();
-            FrameworkElement saved;
-            if (priceNotes.Count == 0) saved = Ui.Text("No saved prices yet.", 16, Ui.Dim);
-            else
+            league.ToolTip = "The league to search in";
+            var act = Ui.Wrap(Ui.Text("Hover an item in the game, then press", 20, null, true).At(0, 0, 16), KeyCap(K("price")));
+            act.VerticalAlignment = VerticalAlignment.Center;
+            FrameworkElement top = Ui.Box(Ui.Split(act, Ui.Row(Ui.Ghost("Change key", () => { settingsAt = "keys"; Go("settings"); }).At(12, 0, 8), league)), 22).At(24, 4, 24, 16);
+            if (priceNotes.Count == 0) return Page(top, PriceHelp().At(24, 0, 24, 24));
+            if (priceHelp) return Page(top, Page(Ui.Second("Back to your saved prices", () => { priceHelp = false; Render(); }).At(24, 0, 0, 12), PriceHelp().At(24, 0, 24, 24)));
+            var l = new StackPanel();
+            foreach (PriceNote n in Enumerable.Reverse(priceNotes).Take(100))
             {
-                var l = new StackPanel();
-                foreach (PriceNote n in Enumerable.Reverse(priceNotes).Take(100))
-                {
-                    PriceNote note = n;
-                    l.Children.Add(Ui.Box(Ui.Split(Ui.Col(Ui.Text(n.Item, 16, null, true), Ui.Hint(string.Join(", ", n.Asked.ToArray())).At(0, 2)),
-                        Ui.Row(Ui.Col(Ui.Text(n.Say(), 16, Ui.Ember, true), Ui.Hint(n.Day())).At(20, 0, 8), Ui.Icon(Ui.Bin, "Delete this price", () =>
-                        {
-                            int place = priceNotes.IndexOf(note);
-                            priceNotes.Remove(note); SaveNotes();
-                            Toast("Price deleted: " + note.Item, "Undo", () => { priceNotes.Insert(Math.Min(place, priceNotes.Count), note); SaveNotes(); });
-                        }))), 16, Ui.Raised, 14).At(0, 0, 0, 8));
-                }
-                saved = Keep("price", l);
+                PriceNote note = n;
+                l.Children.Add(Ui.Box(Ui.Split(Ui.Col(Ui.Text(n.Item, 16, null, true), Ui.Hint(string.Join(", ", n.Asked.ToArray())).At(0, 2)),
+                    Ui.Row(Ui.Col(Ui.Text(n.Say(), 16, Ui.Ember, true), Ui.Hint(n.Day())).At(20, 0, 8), Ui.Icon(Ui.Bin, "Delete this price", () =>
+                    {
+                        int place = priceNotes.IndexOf(note);
+                        priceNotes.Remove(note); SaveNotes();
+                        Toast("Price deleted: " + note.Item, "Undo", () => { priceNotes.Insert(Math.Min(place, priceNotes.Count), note); SaveNotes(); });
+                    }))), 16, Ui.Raised, 14).At(0, 0, 0, 8));
             }
-            return TwoParts(how, Ui.Box(Page(Ui.Text("Your saved prices", 20, null, true).At(0, 0, 0, 16), saved), 24));
+            return Page(top, Ui.Box(Page(Ui.Split(Ui.Text("Your saved prices", 20, null, true), Ui.Ghost("How it works", () => { priceHelp = true; Render(); })).At(0, 0, 0, 12), Keep("price", l)), 24).At(24, 0, 24, 24));
         }
 
         // Made-up items, only for the pictures and as a check that the window can draw them.
@@ -494,7 +553,12 @@ namespace AutoCraft
             }
             list = before;
             page = "price"; take("83-price-page");
-            var keep = priceNotes; priceNotes = new List<PriceNote>(); take("83-price-page-empty"); priceNotes = keep;
+            priceHelp = true; take("83-price-page-help"); priceHelp = false;
+            var keep = priceNotes; priceNotes = new List<PriceNote>(); take("83-price-page-empty");
+            if (priceExample.Search.Rows.Count != 4 || priceExample.Search.Unknown > 0) throw new Exception("the example of the price check is not complete");
+            app.Keys["price"] = "Ctrl+D"; priceExample.Search.Rows[1].On = false; root.Width = FoldedWidth + SmallPage; root.Height = 600; take("83-price-page-small"); app.Keys.Clear();
+            root.Width = 1920; root.Height = 1010; take("83-price-page-big"); root.Width = MenuWidth + PageWidth; root.Height = 740;
+            priceNotes = keep;
             page = "jewel";
         }
     }
