@@ -412,6 +412,35 @@ namespace AutoCraft
 
         public static BitmapSource Picture(string name) { return Load(name); }
 
+        // An icon in every size that Windows asks for. Windows would make the small ones itself, but rough ones.
+        public static BitmapFrame InSizes(BitmapSource big)
+        {
+            var all = new List<KeyValuePair<int, byte[]>>();
+            foreach (int s in new[] { 16, 20, 24, 32, 40, 48, 64 })
+            {
+                var v = new DrawingVisual();
+                RenderOptions.SetBitmapScalingMode(v, BitmapScalingMode.HighQuality);
+                using (DrawingContext d = v.RenderOpen()) d.DrawImage(big, new Rect(0, 0, s, s));
+                var small = new RenderTargetBitmap(s, s, 96, 96, PixelFormats.Pbgra32);
+                small.Render(v);
+                var png = new PngBitmapEncoder();
+                png.Frames.Add(BitmapFrame.Create(small));
+                using (var m = new MemoryStream()) { png.Save(m); all.Add(new KeyValuePair<int, byte[]>(s, m.ToArray())); }
+            }
+            var file = new MemoryStream();
+            var w = new BinaryWriter(file);
+            w.Write((short)0); w.Write((short)1); w.Write((short)all.Count);
+            int at = 6 + 16 * all.Count;
+            foreach (KeyValuePair<int, byte[]> x in all)
+            {
+                w.Write((byte)x.Key); w.Write((byte)x.Key); w.Write((short)0); w.Write((short)1); w.Write((short)32); w.Write(x.Value.Length); w.Write(at);
+                at += x.Value.Length;
+            }
+            foreach (KeyValuePair<int, byte[]> x in all) w.Write(x.Value);
+            w.Flush(); file.Position = 0;
+            return BitmapFrame.Create(file, BitmapCreateOptions.None, BitmapCacheOption.OnLoad);
+        }
+
         // An empty space of the same size stands in until the picture is there.
         public static Image Get(string name, double height, bool shadow = false)
         {

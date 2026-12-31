@@ -139,7 +139,7 @@ namespace AutoCraft
             };
             Closing += Quit;
             // the game's own picture, as soon as it is on this PC. Until then, and on the file, it is AutoCraft.ico
-            Action<string> face = name => { BitmapSource i = name == AppPicture ? Icons.Picture(name) : null; if (i != null) Icon = i; };
+            Action<string> face = name => { BitmapSource i = name == AppPicture ? Icons.Picture(name) : null; if (i != null) Icon = Icons.InSizes(i); };
             face(AppPicture);
             if (!demo) Icons.Came += face;
         }
