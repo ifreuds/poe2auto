@@ -68,7 +68,7 @@ namespace AutoCraft
 
         void OpenCrafter(string which, string where)
         {
-            CommitName();
+            CommitName(); Leave();
             if (kind != which) { kind = which; picked = 0; last = null; setupAt = "source"; }
             Go("craft", where);
         }
@@ -76,7 +76,7 @@ namespace AutoCraft
         void OpenLog()
         {
             if (jewelMods.Kinds.Count == 0) { OpenJewel(); return; }
-            CloseStory();
+            Leave(); CloseStory();
             result = null; resultText = ""; jewelPick = null; jewelView = "craft";
             UseRates();
             Go("jewel");
@@ -140,8 +140,9 @@ namespace AutoCraft
             }
             top.Children.Add(MenuRow(HomeIcon, "Home", at == "home", folded, () => Go("home")));
             string group = "";
-            foreach (Place p in Places())
+            foreach (Place each in Places())
             {
+                Place p = each;
                 if (p.Group != group)
                 {
                     Brush[] c = SectionBrushes[p.Group];
@@ -154,7 +155,7 @@ namespace AutoCraft
                     }
                 }
                 group = p.Group;
-                top.Children.Add(MenuRow(p.Icon, p.Name, at == p.Id, folded, p.Open, p.Group, p.Also));
+                top.Children.Add(MenuRow(p.Icon, p.Name, at == p.Id, folded, () => Visit(p), p.Group, p.Also));
             }
             FrameworkElement pins = MarketPins(folded);
             if (pins != null) top.Children.Add(pins);
@@ -197,7 +198,8 @@ namespace AutoCraft
             Button b = Ui.Raw(g, open, on ? c[1] : Ui.None, on ? c[1] : Ui.Raised, Ui.Hover, 10, 0, 0);
             b.HorizontalAlignment = HorizontalAlignment.Stretch; b.HorizontalContentAlignment = HorizontalAlignment.Stretch;
             b.IsEnabled = !running; // a run needs its own page
-            if (folded) { b.ToolTip = also.Length > 0 ? name + " (" + also + ")" : name; ToolTipService.SetPlacement(b, System.Windows.Controls.Primitives.PlacementMode.Right); }
+            if (on && section.Length > 0) b.ToolTip = "Back to the first page of " + name;
+            if (folded) { if (b.ToolTip == null) b.ToolTip = also.Length > 0 ? name + " (" + also + ")" : name; ToolTipService.SetPlacement(b, System.Windows.Controls.Primitives.PlacementMode.Right); }
             AutomationProperties.SetName(b, name + (on ? ", open" : ""));
             return b;
         }
@@ -237,7 +239,7 @@ namespace AutoCraft
             string at = app.LastAt;
             Place p = Places().FirstOrDefault(x => x.Id == at);
             var words = Ui.Row(Ui.Text("Last session:", 16, Ui.Dim).At(0, 0, 8), Ui.Limit(Ui.Text(app.LastRun), 420), Ui.Line(Ui.Next, 18, Ui.Ember).At(8));
-            Button b = Ui.Raw(words, () => { if (p != null) p.Open(); else Go("home"); }, Ui.None, Ui.Raised, Ui.Hover, 12, 44, 12);
+            Button b = Ui.Raw(words, () => { if (p != null) Visit(p); else Go("home"); }, Ui.None, Ui.Raised, Ui.Hover, 12, 44, 12);
             b.IsEnabled = p != null;
             AutomationProperties.SetName(b, "Last session: " + app.LastRun);
             return b;
@@ -326,7 +328,7 @@ namespace AutoCraft
             var dark = new Border { CornerRadius = new CornerRadius(16), Background = DarkEdge, IsHitTestVisible = false }; // keeps the words readable
             g.Children.Add(back); g.Children.Add(light); g.Children.Add(place); g.Children.Add(dark); g.Children.Add(words.At(18, 0, 18, 14));
             g.SizeChanged += delegate { g.Clip = new RectangleGeometry(new Rect(0, 0, g.ActualWidth, g.ActualHeight), 16, 16); line.MaxWidth = Math.Max(120, g.ActualWidth * 0.66); size.ScaleX = size.ScaleY = Math.Max(0.76, Math.Min(1, Math.Min(g.ActualWidth / 320, g.ActualHeight / 176))); };
-            Button b = Ui.Raw(g, p.Open, Ui.Panel, Ui.Panel, Ui.Raised, 18, 0, 0);
+            Button b = Ui.Raw(g, () => Visit(p), Ui.Panel, Ui.Panel, Ui.Raised, 18, 0, 0);
             b.HorizontalAlignment = HorizontalAlignment.Stretch; b.VerticalAlignment = VerticalAlignment.Stretch;
             b.HorizontalContentAlignment = HorizontalAlignment.Stretch; b.VerticalContentAlignment = VerticalAlignment.Stretch;
             b.IsEnabled = !running;

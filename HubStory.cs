@@ -47,6 +47,7 @@ namespace AutoCraft
 
         void OpenStory(Story s, bool play)
         {
+            Leave();
             story = s; storyStep = play ? 0 : s.Steps.Count - 1; playing = play && !demo;
             jewelView = "craft";
             Go("jewel");

@@ -3,7 +3,7 @@ name: Build and test on Windows
 on:
   push:
     branches: [main, "claude/**"]
-    paths: ["**.cs", "**.xaml", "**.json", "tools/market-sample.json.gz", "**.ps1", "notes.txt", "build.bat", ".github/workflows/build.yml"]
+    paths: ["**.cs", "**.xaml", "**.ico", "**.json", "tools/market-sample.json.gz", "**.ps1", "notes.txt", "build.bat", ".github/workflows/build.yml"]
   workflow_dispatch:
 
 permissions:
@@ -26,7 +26,7 @@ jobs:
         shell: cmd
         run: |
           set FW=%WINDIR%\Microsoft.NET\Framework64\v4.0.30319
-          set SRC=AutoCraft.cs Waystone.cs WaystoneForm.cs Tablet.cs TabletPlan.cs Jewel.cs Odds.cs Book.cs Keys.cs Setup.cs Market.cs Ui.cs Hub.cs HubHome.cs HubRun.cs HubPick.cs HubTablet.cs HubOdds.cs Rolls.cs LogFile.cs HubJewel.cs HubMods.cs Craft.cs Fit.cs HubCraft.cs HubFinish.cs Story.cs Gif.cs HubStory.cs HubGuide.cs HubKeys.cs HubStart.cs HubTimes.cs Update.cs HubUpdate.cs Price.cs HubPrice.cs MarketList.cs HubMarket.cs Search.cs HubSearch.cs Wheel.cs HubWheel.cs
+          set SRC=AutoCraft.cs Waystone.cs WaystoneForm.cs Tablet.cs TabletPlan.cs Jewel.cs Odds.cs Book.cs Keys.cs Setup.cs Market.cs Ui.cs Hub.cs HubHome.cs HubPlaces.cs HubRun.cs HubPick.cs HubTablet.cs HubOdds.cs Rolls.cs LogFile.cs HubJewel.cs HubMods.cs Craft.cs Fit.cs HubCraft.cs HubFinish.cs Story.cs Gif.cs HubStory.cs HubGuide.cs HubKeys.cs HubStart.cs HubTimes.cs Update.cs HubUpdate.cs Price.cs HubPrice.cs MarketList.cs HubMarket.cs Search.cs HubSearch.cs Wheel.cs HubWheel.cs
           set REF=/lib:"%FW%\WPF" /r:System.Web.Extensions.dll /r:System.IO.Compression.dll /r:PresentationFramework.dll /r:PresentationCore.dll /r:WindowsBase.dll /r:System.Xaml.dll
           for %%T in (Waystone Tablet Jewel Craft Price Setup Update Market Search) do (
             %FW%\csc.exe /nologo /target:exe /main:AutoCraft.%%TTest /out:%%TTest.exe %REF% %SRC% Test%%T.cs || exit /b 1
@@ -37,6 +37,10 @@ jobs:
         run: |
           $old = '{"StartTier":15,"GridSize":24,"TabWaitMs":700,"Currency":{"Folder":{},"Tab":{"X":750,"Y":104,"Set":true}},"OrbSlots":{"Exalted Orb":{"X":64,"Y":383,"Set":true}},"Rules":[{"Enabled":true,"Target":"T16","Tier":16,"Corrupted":"Any","Avoid":""}]}'
           Set-Content waystone.json $old
+          Add-Type -AssemblyName System.Drawing
+          Add-Type -Name Msg -Namespace Win -MemberDefinition '[DllImport("user32.dll")] public static extern IntPtr SendMessage(IntPtr h, uint m, IntPtr w, IntPtr l);'
+          New-Item shots -ItemType Directory -Force | Out-Null
+          [Drawing.Icon]::ExtractAssociatedIcon("$PWD/AutoCraft.exe").ToBitmap().Save("$PWD/shots/icon-exe.png")
           foreach ($mode in '', '/gear', '/old') {
             $p = if ($mode) { Start-Process .\AutoCraft.exe $mode -PassThru } else { Start-Process .\AutoCraft.exe -PassThru }
             # a slow machine can need more than 5 seconds to show the window, and only a shown window can be closed
@@ -44,6 +48,10 @@ jobs:
             while (-not $p.HasExited -and $w.Elapsed.TotalSeconds -lt 40) { $p.Refresh(); if ($p.MainWindowHandle -ne 0) { break }; Start-Sleep -Milliseconds 200 }
             Write-Host "AutoCraft.exe $mode shows its window after $($w.ElapsedMilliseconds) ms"
             Start-Sleep 5
+            # the window (and with it the taskbar) must carry the app's own icon, not the plain one of Windows
+            $h = [Win.Msg]::SendMessage($p.MainWindowHandle, 0x7F, [IntPtr]1, [IntPtr]::Zero)
+            if ($h -eq [IntPtr]::Zero) { throw "the window of AutoCraft.exe $mode has no icon" }
+            [Drawing.Icon]::FromHandle($h).ToBitmap().Save("$PWD/shots/icon-window$($mode.Replace('/', '-')).png")
             if ($p.HasExited) { Get-Content error.log -ErrorAction Ignore; throw "AutoCraft.exe $mode closed by itself" }
             $p.CloseMainWindow() | Out-Null
             if (-not $p.WaitForExit(8000)) { $p.Kill(); throw "AutoCraft.exe $mode did not close" }

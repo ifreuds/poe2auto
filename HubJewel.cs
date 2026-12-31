@@ -65,6 +65,7 @@ namespace AutoCraft
         void OpenJewel()
         {
             if (jewelMods.Kinds.Count == 0) { Toast("gear-data.json is missing. Keep the .json files next to AutoCraft.exe.", null, null); return; }
+            Leave();
             jewelPick = "start"; jewelView = "roll"; result = null; resultText = "";
             UseRates(); // the league may have been changed on another page
             FetchRates(false);
@@ -81,7 +82,7 @@ namespace AutoCraft
             tabs.IsEnabled = !running;
             bool craft = jewelView == "craft";
             if (craft && story != null && !running) return StoryPage();
-            Button rate = Ui.Ghost(RateText(), () => { jewelView = "roll"; result = null; resultText = ""; jewelPick = jewelPick == "rate" ? null : "rate"; find = ""; FetchRates(false); Go("jewel"); });
+            Button rate = Ui.Ghost(RateText(), () => { Leave(); jewelView = "roll"; result = null; resultText = ""; jewelPick = jewelPick == "rate" ? null : "rate"; find = ""; FetchRates(false); Go("jewel"); });
             rate.HorizontalAlignment = HorizontalAlignment.Right;
             rate.IsEnabled = !running;
             FrameworkElement right = rate;
@@ -99,7 +100,7 @@ namespace AutoCraft
                 right.HorizontalAlignment = HorizontalAlignment.Right;
                 right.IsEnabled = !running;
             }
-            var links = Ui.Row(craft && craftAt != null && Story.Worth(craftAt) ? Link("Summary", () => OpenStory(craftAt, true)) : null, craft ? Link("Chaos rolling", () => { jewelView = "roll"; Go("jewel"); }) : Link("Crafting log", OpenLog), right);
+            var links = Ui.Row(craft && craftAt != null && Story.Worth(craftAt) ? Link("Summary", () => OpenStory(craftAt, true)) : null, craft ? Link("Chaos rolling", () => Visit("roll")) : Link("Crafting log", () => Visit("log")), right);
             links.HorizontalAlignment = HorizontalAlignment.Right;
             return Page(TopBar(craft ? "Crafting log" : "Chaos rolling", craft ? null : tabs, links), running ? Rolling() : jewelView == "log" ? LogPage() : jewelView == "craft" ? CraftPage() : jewelPick == "start" ? StartPage() : jewelPick == "gear" ? GearPage() : result != null || resultText.Length > 0 ? JewelResult() : jewelPick == "mods" ? JewelPicker() : RollPage());
         }

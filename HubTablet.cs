@@ -142,12 +142,12 @@ namespace AutoCraft
 
         FrameworkElement TabletPages()
         {
-            if (view == "odds") return Page(TopBar("Tablet chances", null, Link("Go to Tablets", () => OpenCrafter("tab", "lists"))), OddsPage());
+            if (view == "odds") return Page(TopBar("Tablet chances", null, Link("Go to Tablets", () => Visit("tab"))), OddsPage());
             Action lists = () => Go("craft", "lists");
             int open = Spots().Count(s => !s.Ok) + (app.Currency.Tab.Set ? 0 : 1);
             if (view == "setup") return Page(TopBar("Tablet setup", null, Link(tab.List == null ? "Tablet lists" : "Back to " + tab.List.Name, () => { if (tab.List == null) lists(); else OpenList(tab.ListAt); })), Setup());
             if (tab.List == null || view == "lists" && !running)
-                return Page(TopBar("Tablets", null, Right(Ui.Row(Link(open > 0 ? "Setup (" + open + ")" : "Setup", () => Go("craft", "setup")), Link("Tablet chances", () => OpenCrafter("tab", "odds"))))), ListsPage());
+                return Page(TopBar("Tablets", null, Right(Ui.Row(Link(open > 0 ? "Setup (" + open + ")" : "Setup", () => Go("craft", "setup")), Link("Tablet chances", () => Visit("odds"))))), ListsPage());
             if (oddsState == "" && (tabOdds == null || tabOdds.Old())) FetchOdds();
             if (view != "prices" && view != "plan") view = "craft";
             var steps = Ui.Seg(view, v => { if (v == "plan" && !Priced()) return; last = null; Go("craft", v); }, "prices", "1. Prices", "plan", "2. Plan", "craft", "3. Craft and sort").Center();

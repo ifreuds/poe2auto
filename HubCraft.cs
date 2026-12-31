@@ -25,7 +25,7 @@ namespace AutoCraft
         bool keepTray, snapping;
         string matGroup = "", matFind = "";                  // "" = used most
 
-        void OpenCraft(CraftRecord r) { CloseStory(); craftAt = r; tray.Clear(); ShowNewest(); matFind = ""; jewelView = "craft"; Go("jewel"); }
+        void OpenCraft(CraftRecord r) { Leave(); CloseStory(); craftAt = r; tray.Clear(); ShowNewest(); matFind = ""; jewelView = "craft"; Go("jewel"); }
 
         void NewCraft() { var r = new CraftRecord { Start = DateTime.Now.ToString("yyyy-MM-ddTHH:mm:ss"), League = app.League }; crafts.Add(r); OpenCraft(r); }
 
@@ -612,7 +612,7 @@ namespace AutoCraft
                 }
                 foreach (string k in new[] { "craft-", "sheet-", "step-" }) scrolled.Remove(k + r.Start);
             }
-            if (page != "jewel" || jewelView != "craft") { jewelView = "craft"; Go("jewel"); }
+            if (page != "jewel" || jewelView != "craft") { Leave(); jewelView = "craft"; Go("jewel"); }
             Changed();
             Flash(what, side, dot);
         }
