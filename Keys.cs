@@ -82,7 +82,7 @@ namespace AutoCraft
             new KeyAction { Id = "price", Default = "F10", Name = "Check the price of an item" },
             new KeyAction { Id = "start", Default = "F8", Name = "Start" },
             new KeyAction { Id = "stop", Default = "F9", Name = "Stop at once" },
-            new KeyAction { Id = "item", Default = "F7", Name = "Save an item to the crafting log" },
+            new KeyAction { Id = "item", Default = "F7", Name = "Save to the crafting log" },
             new KeyAction { Id = "save", Default = "F6", Name = "Save a position" }
         };
 
