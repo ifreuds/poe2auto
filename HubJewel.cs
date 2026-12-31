@@ -332,7 +332,7 @@ namespace AutoCraft
             if (r.Mod != null && r.Mod.Tags.Count > 0) words.Children.Add(Ui.Wrap(r.Mod.Tags.Select(t => (UIElement)ModTags.Chip(t)).ToArray()).At(0, 2));
             if (level < 0) return Ui.Columns(new double[] { 0, 44 }, words, badge).At(0, 6, 0, 8);
             bool low = whittled.Length > 0;
-            if (low) words.Children.Add(Ui.Row(Icons.Get("Omen of Whittling", 20).At(0, 0, 6), Ui.Text(whittled, 14, Ui.Hex("#ff9a85"), true)).At(0, 3, 0, 1));
+            if (low) words.Children.Add(Ui.Text(whittled, 14, Ui.Hex("#ff9a85"), true).At(0, 3, 0, 1));
             var needs = new Border { Width = 40, Height = 26, CornerRadius = new CornerRadius(7), VerticalAlignment = VerticalAlignment.Top, Background = low ? Ui.Hex("#5a2219") : Ui.None, Child = Ui.Text(level > 0 ? level.ToString() : "?", 18, low ? Ui.Hex("#ffb3a3") : level > 0 ? Ui.Ink : Ui.Quiet, true).Center() };
             needs.ToolTip = level > 0 ? "Modifier level " + level : "The level of this modifier is not in the game data";
             return Ui.Columns(new double[] { 0, LevelWidth, 44 }, words, needs, badge).At(0, 6, 0, 8);
