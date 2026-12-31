@@ -181,6 +181,7 @@ Hover an item in the game and press the price check key (F10 by default). A smal
 
 - **Armour, evasion, energy shield and DPS** are counted at 20% quality (or the item's own, if it is higher) and without runes. A modifier that is part of such a number starts switched off, also a fractured one.
 - **Any element** also finds the same tier of another element or damage type. Chaos resistance is searched by itself, unless you switch on **Or elemental**.
+- **Total resistance** adds up fire, cold and lightning. Chaos counts double, so "Fire and Chaos" counts three times, like "all Elemental". Chaos resistance that is searched by itself does not count again.
 - **This tier, 1 lower, Roll, Any** set the lowest value, for all or for one line. You can also type it.
 - **Tablets** are searched by kind, rarity, uses left and modifiers. **Waystones** by tier, drop chance and whether they are corrupted; pack size, item rarity, monster effectiveness, monster rarity and modifiers can be added.
 - **Flasks, charms, relics and gems** are searched by name, with their modifiers, level or quality.

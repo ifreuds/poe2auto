@@ -248,12 +248,12 @@ namespace AutoCraft
             PriceTotal t = Search.Total;
             FrameworkElement which = Small(Search.AsTotal, v => { Search.SetTotal(v); ChoseTotal(); Draw(); }, true, "Total", false, "One by one");
             if (!Search.AsTotal) return Ui.Split(Ui.Text("Elemental resistance", 13, Ui.Dim).At(8), which).At(0, 0, 6, 3);
-            Button left = Ticked(t.On, "+" + Say(t.Of(PriceSearch.ThisRoll)) + "% total elemental resistance", () => { t.On = !t.On; Draw(); });
-            TextBlock note = Ui.Text(t.From.Count == 0 ? "Only from the implicit and runes" : t.Fixed > 0 ? "Modifiers " + Say(t.Of(PriceSearch.ThisRoll) - (t.WithImplicit ? t.Fixed : 0)) + "%, implicit and runes " + Say(t.Fixed) + "%" : "Fire, cold and lightning together", 12, Ui.Dim);
+            Button left = Ticked(t.On, "+" + Say(t.Of(PriceSearch.ThisRoll)) + "% total resistance", () => { t.On = !t.On; Draw(); });
+            TextBlock note = Ui.Text(t.From.Count == 0 ? "Only from the implicit and runes" : t.Fixed > 0 ? "Modifiers " + Say(t.Of(PriceSearch.ThisRoll) - (t.WithImplicit ? t.Fixed : 0)) + "%, implicit and runes " + Say(t.Fixed) + "%. Chaos counts double." : "Chaos counts double", 12, Ui.Dim);
             var quick = new Border();
             Action ways = () => quick.Child = Small(t.Way, v => { t.Set(v); Draw(); }, PriceSearch.ThisTier, "This tier", PriceSearch.OneLower, "1 lower", PriceSearch.ThisRoll, "Roll", PriceSearch.AnyRoll, "Any");
             ways();
-            TextBox b = Box(t.Min, "At least, total elemental resistance", v => { if (v == t.Min) return; t.Min = v; t.Way = PriceSearch.Typed; ways(); });
+            TextBox b = Box(t.Min, "At least, total resistance", v => { if (v == t.Min) return; t.Min = v; ways(); });
             var all = (Border)Line(t.On, left, note, t.On ? Ui.Row(quick, b) : null);
             if (t.From.Count == 0) return all; // nothing to choose one by one
             var one = (FrameworkElement)all.Child; all.Child = null;

@@ -329,18 +329,8 @@ namespace AutoCraft
                 string go = rowOf.TryGetValue(has, out r) ? r.Choice : Fits(has, false) >= 0 ? Regal : Alchemy;
                 return go == Keep ? null : go == Regal ? TabletOrbs.Regal : Orbs.Alchemy;
             }
-            if (it.Rarity != "Rare" || it.Mods.Count >= TabletConfig.FullMods) return null;
-            if (Fits(has, false) >= 0) return Orbs.Exalted;
-            // nothing listed on it: only when the next modifier is likely enough to be a good one
-            double sum = 0, all = 0;
-            for (int s = 0; s < 2; s++)
-            {
-                List<RolledMod> there = it.Mods.Where(m => m.IsPrefix == (s == 1)).ToList();
-                if (there.Count >= 2) continue;
-                all += total[s];
-                foreach (KeyValuePair<ulong, double> n in Second(s, there.Count > 0 ? there[0].Mod : null)) sum += total[s] * n.Value * Rare(has | n.Key);
-            }
-            return all > 0 && sum / all - Cost(Orbs.Exalted) > Rare(has) ? Orbs.Exalted : null;
+            // a rare one always gets all its modifiers, also when the regal missed (the player wants no tablet with 3)
+            return it.Rarity == "Rare" && it.Mods.Count < TabletConfig.FullMods ? Orbs.Exalted : null;
         }
 
         // Which price a finished tablet has: its place in Prices, or -1 for nothing good.

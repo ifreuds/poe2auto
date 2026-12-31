@@ -284,6 +284,7 @@ namespace AutoCraft
             {
                 bool mine = x.Uses == 10 && x.Type == c.List.Type;
                 if (!mine && x.Alched > 0) return "touched: " + Parsed(x).Summary();
+                if (mine && x.Rarity == "Rare" && x.Mods.Count != 4) return "only " + x.Mods.Count + " modifiers";
                 if (mine && c.Next(Parsed(x), mods) != null) return "not finished: " + Parsed(x).Summary();
                 if (x.Alched > 1) return "rerolled twice";
                 if (x.Alched == 1 && x.Lost.Count == 2)
@@ -532,7 +533,8 @@ namespace AutoCraft
             };
             Func<string, string[], string> next = (rarity, texts) => c.Next(Parsed(item(rarity, texts, 0)), mods);
             Check(next("Magic", new[] { Exp, Champions }) == TabletOrbs.Regal && next("Magic", new[] { Exp, Shrine }) == Orbs.Alchemy, "a valuable modifier: regal, nothing: alchemy");
-            Check(next("Rare", new[] { Exp, Champions, Shrine }) == Orbs.Exalted && next("Rare", new[] { Exp, Shrine, Gold }) == Orbs.Exalted, "after the regal: exalt while a good modifier is likely enough");
+            Check(next("Rare", new[] { Exp, Champions, Shrine }) == Orbs.Exalted && next("Rare", new[] { Exp, Shrine, Gold }) == Orbs.Exalted, "after the regal: always an exalt");
+            Check(c.Next(Parsed(item("Rare", new[] { Exp, Gold }, 1)), mods) == Orbs.Exalted && c.Next(Parsed(item("Rare", new[] { Exp, Shrine, Depths }, 1)), mods) == Orbs.Exalted, "also when nothing on it has a price");
             Check(c.Plan.PriceOf(Parsed(item("Rare", new[] { Exp, Champions, Shrine, Gold }, 0))) == 1, "the magic price counts for the rare one too");
             Check(c.Plan.PriceOf(Parsed(item("Rare", new[] { Exp, Depths, Shrine, Gold }, 1))) == -1, "a roll below the minimum does not count");
             c.List.Prices.Add(P(40, false, W(Champions, 0))); Plan(c);
