@@ -257,6 +257,7 @@ namespace AutoCraft
             return g;
         }
 
+        static Button AtLeft(Button b) { b.HorizontalAlignment = HorizontalAlignment.Left; return b; }
         Button LeagueLink() { return Link("League: " + (app.League.Length > 0 ? app.League : "not chosen"), () => { picking = "league"; Render(); }); }
 
         FrameworkElement MarkSide(string title, IEnumerable<TabletMod> mods, bool prefix, Action all)
@@ -376,7 +377,7 @@ namespace AutoCraft
             var right = Ui.Col(Ui.Split(Ui.Text(l.Last.Few ? "Your last few tablets" : "Your tab", 18, null, true), Ui.Hint(RunNote.Ago(When(l.Last), DateTime.Now))).At(0, 0, 0, 10), Slots(size, 276, slot => { Came x; return of.TryGetValue(slot, out x) ? x.Color : Ui.Bg; }, cells),
                 Ui.Hint("Point at a combination to see where it lies.").At(0, 8, 0, 14), l.Last.Few ? null : sort, l.Last.Few ? null : Ui.Hint("Puts them in the order of your new prices. No orbs.").At(0, 6, 0, 0),
                 ThinLine().At(0, 14, 0, 6), Ui.Text("To compare with", 16, null, true), Compare("Normal tablet", tab.MinUses + " uses, not crafted", l.Normal, "normal"), Compare("Rare, nothing good", "No marked modifier", l.Nothing, "rare"),
-                l.Last.Crafted > 0 ? Link("Was it worth it?", () => { Save(); Go("craft", "worth"); }).At(-10, 6) : null, LeagueLink().At(-10));
+                l.Last.Crafted > 0 ? AtLeft(Link("Was it worth it?", () => { Save(); Go("craft", "worth"); })).At(-12, 6) : null, AtLeft(LeagueLink()).At(-12, 0, -16));
             return Ui.Columns(new double[] { 0, 16, 320 }, Ui.Box(left, 22), null, Ui.Box(Keep("foundside", right), 22)).At(28, 4, 24, 24);
         }
 
