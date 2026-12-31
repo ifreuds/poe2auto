@@ -1765,6 +1765,7 @@ namespace AutoCraft
             Application.SetCompatibleTextRenderingDefault(false);
             string mode = args.Length > 0 ? args[0].ToLowerInvariant() : "";
             if (mode == "/shots") return HubShots.Run(args.Length > 1 ? args[1] : "shots");
+            if (mode == "/times" && args.Length > 1) return HubTimes.Run(args[1]);
             if (mode == "/updated" && args.Length > 1) // started by the version before, see HubUpdate.cs
             {
                 try { System.Diagnostics.Process.GetProcessById(int.Parse(args[1])).WaitForExit(15000); } catch { } // already closed

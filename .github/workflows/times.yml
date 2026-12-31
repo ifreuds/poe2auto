@@ -1,0 +1,29 @@
+name: Times
+on:
+  push:
+    branches: ["claude/project-thread-fqza4g"]
+    paths: ["**.cs", ".github/workflows/times.yml"]
+permissions:
+  contents: read
+jobs:
+  times:
+    runs-on: windows-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+      - shell: cmd
+        run: build.bat nopause
+      - shell: pwsh
+        run: |
+          Start-Process .\AutoCraft.exe '/times','fill' -Wait
+          Get-ChildItem *log.json | Format-Table Name, Length
+          foreach ($i in 1..3) {
+            Write-Host "===== run $i"
+            $p = Start-Process .\AutoCraft.exe '/times',"times$i.txt" -PassThru
+            if (-not $p.WaitForExit(100000)) { $p.Kill(); Write-Host "too long" }
+            Get-Content times$i.txt, error.log -ErrorAction Ignore
+          }
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Times
+          path: times*.txt

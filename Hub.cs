@@ -104,14 +104,18 @@ namespace AutoCraft
             if (demo) { var free = new Canvas(); free.Children.Add(root); Content = free; } // not cut off at the edge of a small screen
             else Content = root;
             if (!demo) Icons.DownloadInBackground(Dispatcher);
+            HubTimes.Mark("before the files");
             string problem = Load();
+            HubTimes.Mark("the files are read");
             if (app.LookForUpdates) LookForUpdate(false);
             if (!demo) LoadList();
             foreach (TabRef t in new[] { app.Currency, way.Source, tab.Source }) if (t.Folder.Set) lastFolder = t.Folder;
             loaded = true;
+            HubTimes.Mark("the prices are read");
             ApplyShared();
             Topmost = app.OnTop;
             Render();
+            HubTimes.Mark("the home page is made");
             if (problem != null) Toast(problem, null, null);
             SourceInitialized += delegate
             {
