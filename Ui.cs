@@ -412,55 +412,6 @@ namespace AutoCraft
 
         public static BitmapSource Picture(string name) { return Load(name); }
 
-        // Every new pixel is the average of all the old ones it covers. WPF's own scaling leaves most of them out.
-        static BitmapSource Smaller(BitmapSource big, int size)
-        {
-            var from = new FormatConvertedBitmap(big, PixelFormats.Pbgra32, null, 0);
-            int w = from.PixelWidth, h = from.PixelHeight;
-            byte[] old = new byte[w * h * 4], now = new byte[size * size * 4];
-            from.CopyPixels(old, w * 4, 0);
-            double sx = (double)w / size, sy = (double)h / size;
-            for (int y = 0; y < size; y++)
-                for (int x = 0; x < size; x++)
-                {
-                    var sum = new double[4];
-                    double all = 0;
-                    for (int v = (int)(y * sy); v < Math.Min(h, (y + 1) * sy); v++)
-                        for (int u = (int)(x * sx); u < Math.Min(w, (x + 1) * sx); u++)
-                        {
-                            double part = (Math.Min(v + 1, (y + 1) * sy) - Math.Max(v, y * sy)) * (Math.Min(u + 1, (x + 1) * sx) - Math.Max(u, x * sx));
-                            all += part;
-                            for (int c = 0; c < 4; c++) sum[c] += part * old[(v * w + u) * 4 + c];
-                        }
-                    for (int c = 0; c < 4; c++) now[(y * size + x) * 4 + c] = (byte)Math.Round(sum[c] / all);
-                }
-            return BitmapSource.Create(size, size, 96, 96, PixelFormats.Pbgra32, null, now, size * 4);
-        }
-
-        // An icon in every size that Windows asks for. Windows would make the small ones itself, but rough ones.
-        public static BitmapFrame InSizes(BitmapSource big)
-        {
-            var all = new List<KeyValuePair<int, byte[]>>();
-            foreach (int s in new[] { 16, 20, 24, 32, 40, 48, 64 })
-            {
-                var png = new PngBitmapEncoder();
-                png.Frames.Add(BitmapFrame.Create(Smaller(big, s)));
-                using (var m = new MemoryStream()) { png.Save(m); all.Add(new KeyValuePair<int, byte[]>(s, m.ToArray())); }
-            }
-            var file = new MemoryStream();
-            var w = new BinaryWriter(file);
-            w.Write((short)0); w.Write((short)1); w.Write((short)all.Count);
-            int at = 6 + 16 * all.Count;
-            foreach (KeyValuePair<int, byte[]> x in all)
-            {
-                w.Write((byte)x.Key); w.Write((byte)x.Key); w.Write((short)0); w.Write((short)1); w.Write((short)32); w.Write(x.Value.Length); w.Write(at);
-                at += x.Value.Length;
-            }
-            foreach (KeyValuePair<int, byte[]> x in all) w.Write(x.Value);
-            w.Flush(); file.Position = 0;
-            return BitmapFrame.Create(file, BitmapCreateOptions.None, BitmapCacheOption.OnLoad);
-        }
-
         // An empty space of the same size stands in until the picture is there.
         public static Image Get(string name, double height, bool shadow = false)
         {
@@ -621,13 +572,10 @@ namespace AutoCraft
             return missing;
         }
 
-        public static event Action<string> Came; // a picture was downloaded
-
         static void Show(string name)
         {
             List<WeakReference> l;
             BitmapSource b = Load(name);
-            if (b != null && Came != null) Came(name);
             if (b == null || !Waiting.TryGetValue(name, out l)) return;
             foreach (WeakReference r in l) { var i = r.Target as Image; if (i != null) i.Source = i.Tag is Cut ? Part(name, b, (Cut)i.Tag) : b; }
             Waiting.Remove(name);

@@ -82,8 +82,6 @@ namespace AutoCraft
 
         public Hub() : this(false) { }
 
-        const string AppPicture = "Vaal Orb"; // AutoCraft.ico is our own drawing of the same thing
-
         internal Hub(bool demo)
         {
             this.demo = demo;
@@ -138,10 +136,6 @@ namespace AutoCraft
                 if (ActualWidth > area.Width) { Width = area.Width; Left = area.Left; }
             };
             Closing += Quit;
-            // the game's own picture, as soon as it is on this PC. Until then, and on the file, it is AutoCraft.ico
-            Action<string> face = name => { BitmapSource i = name == AppPicture ? Icons.Picture(name) : null; if (i != null) Icon = Icons.InSizes(i); };
-            face(AppPicture);
-            if (!demo) Icons.Came += face;
         }
 
         // ---------- pages ----------

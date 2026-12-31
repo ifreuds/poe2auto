@@ -1,3 +1,3 @@
 Every section reopens where you left it, with the item, search, open lines and scroll position. This lasts until you close the app.
 Click the open menu entry again to go to the first page of that section.
-New app icon: the Vaal Orb, on the window, in the taskbar and on the file.
+AutoCraft has its own icon, on the window, in the taskbar and on the file.
