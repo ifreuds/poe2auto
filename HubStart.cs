@@ -201,7 +201,7 @@ namespace AutoCraft
             }
             TabletPlan plan = MakePlan(tab);
             int at = 0;
-            foreach (TabletKind k in TabletPlan.InOrder(rolled.Select(x => plan.Kind(x)))) { foreach (TabletItem it in rolled.Where(x => plan.Kind(x) == k)) o.Add(it, at++, at < 40 ? "n" : at < 52 ? "m" : "r", true); at = (at + 23) / 24 * 24; }
+            foreach (TabletKind k in TabletPlan.InOrder(rolled.Select(x => plan.Kind(x)))) { foreach (TabletItem it in rolled.Where(x => plan.Kind(x) == k)) o.Add(it, at++, o.Found.Count < 40 ? "n" : o.Found.Count < 52 ? "m" : "r", true); at = (at + 23) / 24 * 24; }
             tab.List.Last = o;
             take("25-tab-found");
             List<Came> came = CameOut(plan);

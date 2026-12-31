@@ -1,3 +1,8 @@
 Tablets, good modifiers: point anywhere on a line to see the full modifier as the game writes it.
 Tablets: the slider for high rolls now says which two groups it makes. Low rolls are never left out.
 Small help texts come up faster in the whole app and stay longer.
+When a run ends, the mouse only points at the name of the tab. The app no longer sends a mouse button release at the end, which most likely picked up the last item. This is for tablets, waystones and chaos rolling.
+Tablets: "First 20" now means the first 20 tablets, finished ones too, and also works for "Sort only". It no longer searches the rest of the tab.
+Tablets, step 3: combinations below the price of a normal tablet stand apart, and a line shows what the tablets were worth at the start and now.
+Tablets, step 3: the app proposes better marks from your prices, with the reason. One click changes them.
+Tablets, step 1: "Price alone" searches a magic tablet with only one modifier and keeps the price.
