@@ -467,6 +467,7 @@ namespace AutoCraft
             RunNote.Add(app.Runs, "tab", 130, new Dictionary<string, int> { { "Orb of Transmutation", 130 }, { "Regal Orb", 41 } }, DateTime.Now);
             app.LastRun = "130 tablets in 14 min"; app.LastAt = "tab";
             page = "home"; take("01-home-full"); root.Width = 1920; root.Height = 1009; take("01-home-wide"); root.Width = FoldedWidth + SmallPage; root.Height = 600; take("01-home-full-small"); root.Width = MenuWidth + PageWidth; root.Height = 740;
+            CheckPlaces();
             page = "jewel"; jewelView = "craft";
         }
 

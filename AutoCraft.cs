@@ -508,6 +508,7 @@ namespace AutoCraft
         void BuildUi()
         {
             Text = "AutoCraft — clipboard craft watcher";
+            Icon = Icon.ExtractAssociatedIcon(Application.ExecutablePath);
             Font = new Font("Segoe UI", 9f);
             FormBorderStyle = FormBorderStyle.FixedSingle;
             MaximizeBox = false;
