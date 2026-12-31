@@ -39,6 +39,10 @@ jobs:
           Set-Content waystone.json $old
           foreach ($mode in '', '/gear', '/old') {
             $p = if ($mode) { Start-Process .\AutoCraft.exe $mode -PassThru } else { Start-Process .\AutoCraft.exe -PassThru }
+            # a slow machine can need more than 5 seconds to show the window, and only a shown window can be closed
+            $w = [Diagnostics.Stopwatch]::StartNew()
+            while (-not $p.HasExited -and $w.Elapsed.TotalSeconds -lt 40) { $p.Refresh(); if ($p.MainWindowHandle -ne 0) { break }; Start-Sleep -Milliseconds 200 }
+            Write-Host "AutoCraft.exe $mode shows its window after $($w.ElapsedMilliseconds) ms"
             Start-Sleep 5
             if ($p.HasExited) { Get-Content error.log -ErrorAction Ignore; throw "AutoCraft.exe $mode closed by itself" }
             $p.CloseMainWindow() | Out-Null

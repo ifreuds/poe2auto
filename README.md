@@ -97,7 +97,7 @@ One list for each kind of tablet. A run uses only the list you open.
 
 1. **Prices**: tick 1 to 4 modifiers, set the lowest roll, and click **Trade search**. It opens the trade site in your browser, filled in. Type the price you see, in chaos, exalted or divine, and add it. The highest price is always first. A magic price also counts for a rare tablet, unless you add a rare price for the same modifiers. Add what a normal tablet and a rare one without anything good cost, to compare.
 2. **Plan**: the app works out what each magic tablet is worth on average with regal and exalt, and with alchemy, orbs already paid. The highest number wins, and you can click another one. **Allow stopping at magic** adds the choice to leave a good magic tablet as it is. The plan is shown again only when a price has changed.
-3. **Craft and sort** (F8): the app reads the whole tab, crafts the tablets of this type, and puts them in groups inside the same tab, the best price first, column by column. **Automatic** starts a new column for each group when there is room, or leaves one empty slot between groups when the tab is full.
+3. **Craft and sort** (F8): the app reads the whole tab, crafts the tablets of this type, and puts them in groups inside the same tab, the best price first, column by column. **Automatic** starts a new column for each group when there is room, or leaves one empty slot between groups when the tab is full. **Scroll of Wisdom** puts one scroll between two groups instead: the tablets then go through your inventory with Ctrl+Shift+click, and the scrolls come from your currency tab. Keep at least 3 inventory slots free. The next sort takes the old scrolls away first.
 
 After the run the app shows what the tablets are worth with your prices, minus the orbs, next to selling them as normal.
 
@@ -107,7 +107,7 @@ Left alone: tablets of another type, unique and corrupted ones, and tablets with
 
 **Setup** needs only the tab with your tablets and the currency tab.
 
-**Test first:** choose **Try 3 first** with cheap tablets. Sorting picks tablets up with the cursor and puts them down in another slot. If a run stops, look at your cursor first: it may hold a tablet. Put it in an empty slot of the tab and start again. Everything is written to `tablet.log`.
+**Test first:** choose **Try 3 first** with cheap tablets. Sorting picks tablets up with the cursor and puts them down in another slot. If a run stops, look at your cursor first: it may hold a tablet. Put it in an empty slot of the tab and start again. With scrolls, tablets can also still be in your inventory: put them back in the tab. Everything is written to `tablet.log`.
 
 The modifier list is `tablet-mods.json`, from the game data of version 1.0.1.2.2. Keep it next to the exe.
 
