@@ -98,6 +98,40 @@ namespace AutoCraft
         }
     }
 
+    // An unidentified unique: the game shows only its base, so the player picks the one that looks the same.
+    public class UniquesWindow : OverGame
+    {
+        public UniquesWindow(MarketLeague l, List<MarketItem> can, string on, string unit, Action<MarketItem> pick, Rect_ screen, System.Drawing.Point mouse) : base(screen, mouse, 440)
+        {
+            var p = Ui.Col(Head("Which " + on + " is it?", "Unidentified unique. Click the picture that looks the same to open its trade search."));
+            var rows = new StackPanel();
+            foreach (MarketItem i in can)
+            {
+                MarketItem one = i;
+                FrameworkElement price = Ui.Text(new Quote(l, i, unit).Price, 15, null, true);
+                price.VerticalAlignment = VerticalAlignment.Center;
+                FrameworkElement name = Ui.Col(Ui.Text(i.Name, 15, null, true), Ui.Text(MarketList.Volume(i), 12, i.Unsure ? Ui.Amber : Ui.Dim));
+                name.VerticalAlignment = VerticalAlignment.Center;
+                Button b = Ui.Raw(Ui.Split(Ui.Columns(new double[] { 76, 0 }, Picture(i, 56), name), price.At(8)), () => pick(one), Ui.Raised, Ui.Hover, Ui.Picked, 12, 68, 10);
+                b.HorizontalAlignment = HorizontalAlignment.Stretch; b.HorizontalContentAlignment = HorizontalAlignment.Stretch;
+                System.Windows.Automation.AutomationProperties.SetName(b, i.Name);
+                rows.Children.Add(b.At(0, 0, 0, 6));
+            }
+            list.Content = rows;
+            p.Children.Add(list);
+            p.Children.Add(Ui.Text("Asking prices from poe.ninja", 12, Ui.Dim).At(6, 2));
+            p.Children.Add(Ui.Ghost("None of these", () => pick(null)).At(0, 4));
+            box.Child = p;
+        }
+
+        internal static FrameworkElement Picture(MarketItem i, double height)
+        {
+            Image pic = Icons.Art(i.Art, height);
+            pic.MaxWidth = 64; pic.HorizontalAlignment = HorizontalAlignment.Center; pic.VerticalAlignment = VerticalAlignment.Center;
+            return new Border { Width = 64, Height = height, Child = pic, HorizontalAlignment = HorizontalAlignment.Left };
+        }
+    }
+
     // The search window. Everything it changes is in the PriceSearch, so it can be drawn again at any time.
     // Each modifier is one line: what it is on the left, all its choices on the right.
     public class PriceWindow : OverGame
@@ -111,6 +145,8 @@ namespace AutoCraft
         public Action ChoseTotal = () => { };           // total or single resistances, with or without the implicit
         public Action<double, string> Keep = (price, coin) => { };
         public bool Opened;
+        public MarketItem Picked;                        // an unidentified unique: which one it is
+        public Action NotThis;                           // it is another one after all
         string coin = "divine", typed = "";
 
         public PriceWindow(PriceSearch search, Rect_ screen, System.Drawing.Point mouse) : base(screen, mouse, 520)
@@ -128,13 +164,14 @@ namespace AutoCraft
             var p = Ui.Col(Head(it.Name.Length > 0 ? it.Name : it.Base, (it.Name.Length > 0 ? it.Base + ", " : "") + (it.Level > 0 ? "item level " + it.Level : it.Rarity.ToLowerInvariant())));
             if (Search.Rows.Count > 0 || Search.Total != null || Search.Values.Count > 0)
             {
-                if (!Search.Other) p.Children.Add(Ui.Split(Ui.Text("Set all to at least", 13, Ui.Dim).At(6), Small(AllWay(), v => { Search.SetAll(v); Draw(); }, PriceSearch.ThisTier, "This tier", PriceSearch.OneLower, "1 tier lower", PriceSearch.ThisRoll, "This roll", PriceSearch.AnyRoll, "Any roll")).At(0, 0, 0, 4));
+                if (Search.Unidentified && !Search.Other) { }
+                else if (!Search.Other) p.Children.Add(Ui.Split(Ui.Text("Set all to at least", 13, Ui.Dim).At(6), Small(AllWay(), v => { Search.SetAll(v); Draw(); }, PriceSearch.ThisTier, "This tier", PriceSearch.OneLower, "1 tier lower", PriceSearch.ThisRoll, "This roll", PriceSearch.AnyRoll, "Any roll")).At(0, 0, 0, 4));
                 else if (Search.Rows.Count > 0) p.Children.Add(Ui.Split(Ui.Text("Set all to at least", 13, Ui.Dim).At(6), Small(AllWay(), v => { foreach (PriceRow r in Search.Rows) r.Set(v); Draw(); }, PriceSearch.ThisTier, "Lowest of the tier", PriceSearch.ThisRoll, "This roll", PriceSearch.AnyRoll, "Any roll")).At(0, 0, 0, 4));
                 var rows = new StackPanel();
                 if (Search.Values.Count > 0)
                 {
                     foreach (PriceValue v in Search.Values) rows.Children.Add(Value(v));
-                    if (!Search.Other) rows.Children.Add(Ui.Text("Counted at 20% quality, without runes.", 12, Ui.Dim).At(38, 0, 0, 4));
+                    if (!Search.Other && !Search.Unidentified) rows.Children.Add(Ui.Text("Counted at 20% quality, without runes.", 12, Ui.Dim).At(38, 0, 0, 4));
                 }
                 if (Search.Total != null && (Search.AsTotal || Search.Total.From.Count > 0)) rows.Children.Add(Resistances());
                 foreach (PriceRow r in Search.Rows.Where(x => !Search.InTotal(x))) rows.Children.Add(Row(r));
@@ -144,12 +181,15 @@ namespace AutoCraft
                 if (OnPage) p.Children.Add(rows); // the page scrolls
                 else { list.Content = rows; p.Children.Add(list); }
             }
-            else p.Children.Add(Ui.Text(Search.Unique ? "A unique item is searched by its name." : "This item has no modifiers to search for.", 14, Ui.Dim).At(6, 0, 0, 6));
+            else if (Picked != null) p.Children.Add(Ui.Row(UniquesWindow.Picture(Picked, 72), NotThis == null ? null : Ui.Ghost("It is another one", NotThis).At(10)).At(6, 0, 0, 6));
+            else p.Children.Add(Ui.Text(Search.Unique && it.Name.Length == 0 ? "The price list has no name for it, so every unique " + Search.BaseName + " is searched." : Search.Unique ? "A unique item is searched by its name." : "This item has no modifiers to search for.", 14, Ui.Dim).At(6, 0, 0, 6));
             if (Search.Unknown > 0) p.Children.Add(Ui.Text(Search.Unknown == 1 ? "1 modifier is left out: the trade site has no filter for it, or it is not revealed." : Search.Unknown + " modifiers are left out: the trade site has no filter for them, or they are not revealed.", 12, Ui.Dim).At(6, 4));
             if (Search.AnyBase && Search.BaseName.Length > 0)
                 p.Children.Add(Ui.Row(Ui.Text("Base", 13, Ui.Dim).At(6, 0, 10), Small(Search.SameBase, v => { Search.SameBase = v; Draw(); }, false, "Any " + Kind(it.ItemClass), true, Search.BaseName)).At(0, 6));
             if (Search.Waystone)
                 p.Children.Add(Ui.Row(Ui.Text("Corrupted", 13, Ui.Dim).At(6, 0, 10), Small(Search.SameCorrupted, v => { Search.SameCorrupted = v; Draw(); }, true, it.Corrupted ? "Yes, like this one" : "No, like this one", false, "Any")).At(0, 6));
+            if (Search.Unidentified)
+                p.Children.Add(Ui.Row(Ui.Text("Listings", 13, Ui.Dim).At(6, 0, 10), Small(Search.OnlyUnidentified, v => { Search.OnlyUnidentified = v; Draw(); }, true, "Only unidentified", false, "All")).At(0, 6));
             string market = Market();
             if (market.Length > 0) p.Children.Add(Ui.Text(market, 13, Ui.Dim).At(6, 6));
 
@@ -372,12 +412,42 @@ namespace AutoCraft
                 s = PriceSearch.Of(text, jewelMods, tradeStats, app.PriceExact, tabMods).With(tradeStats);
                 MarketItem x = OnExchange(s.Item);
                 if (x != null) { ShowOver(new ExchangeWindow(Prices(), x, StackItem.Parse(text).Count, Unit, System.Windows.Forms.Screen.FromPoint(at).Bounds, at)); return; }
+                if (s.Unique && s.Unidentified) { ShowUnique(text, s, at); return; }
                 if (!s.Known) problem = Prices() == null ? "The market prices are not loaded yet" : "No price for " + s.Item.Base + " on the exchange";
-                else if (s.Item.Unidentified) problem = "Identify the item first";
-                else if (s.Rows.Count == 0 && s.Unknown == 0 && !s.Unique && (s.Item.Rarity == "Magic" || s.Item.Rarity == "Rare")) problem = "No modifiers in the copied text";
+                else if (!s.Unidentified && s.Rows.Count == 0 && s.Unknown == 0 && !s.Unique && (s.Item.Rarity == "Magic" || s.Item.Rarity == "Rare")) problem = "No modifiers in the copied text";
             }
             if (problem != null) { Flash(problem, "", Ui.Amber); return; }
             ShowOver(PriceWindowFor(s, System.Windows.Forms.Screen.FromPoint(at).Bounds, at));
+        }
+
+        // The game does not say which unique it is. One possible name: that is it. More: the player picks. None: all uniques of the base.
+        void ShowUnique(string text, PriceSearch s, System.Drawing.Point at)
+        {
+            Rect_ screen = System.Windows.Forms.Screen.FromPoint(at).Bounds;
+            MarketLeague l = Prices();
+            List<MarketItem> can = l == null ? new List<MarketItem>() : l.UniquesOn(s.BaseName);
+            if (can.Count > 1) ShowOver(new UniquesWindow(l, can, s.BaseName, Unit, i => ShowNamed(text, i, at, true, true), screen, at));
+            else ShowNamed(text, can.FirstOrDefault(), at, false, false);
+        }
+
+        // i: null = any unique of the base
+        void ShowNamed(string text, MarketItem i, System.Drawing.Point at, bool open, bool more)
+        {
+            PriceWindow w = Named(text, i, at, more);
+            if (open && app.League.Length > 0) { w.Open(); w.Opened = true; w.Draw(); }
+            ShowOver(w);
+        }
+
+        PriceWindow Named(string text, MarketItem i, System.Drawing.Point at, bool more)
+        {
+            PriceSearch s = PriceSearch.Of(text, jewelMods, tradeStats, app.PriceExact, tabMods).With(tradeStats);
+            if (i != null) { s.Item.Unidentified = true; s.Item.Name = i.Name; }
+            PriceWindow w = PriceWindowFor(s, System.Windows.Forms.Screen.FromPoint(at).Bounds, at);
+            w.Picked = i;
+            if (more) w.NotThis = () => ShowUnique(text, s, at);
+            else if (i != null) w.NotThis = () => ShowNamed(text, null, at, false, false);
+            w.Draw();
+            return w;
         }
 
         // Currency, runes, omens, uncut gems and so on. Null = it is not traded there, or the list is not loaded.
@@ -394,7 +464,7 @@ namespace AutoCraft
         {
             MarketLeague l = Prices();
             if (l == null || !s.Unique && !s.Tablet) return "";
-            MarketItem i = l.Items.FirstOrDefault(x => !x.Exchange && (s.Unique ? x.Kind == MarketList.Uniques && x.Name == s.Item.Name && x.Base == s.Item.Base : x.Kind == MarketList.Tablets && x.Name == s.BaseName && x.Base == s.Item.Rarity));
+            MarketItem i = l.Items.FirstOrDefault(x => !x.Exchange && (s.Unique ? x.Kind == MarketList.Uniques && x.Name == s.Item.Name && x.Base == s.BaseName : x.Kind == MarketList.Tablets && x.Name == s.BaseName && x.Base == s.Item.Rarity));
             return i == null ? "" : (s.Unique ? "" : "Any " + s.Item.Rarity.ToLowerInvariant() + " " + s.BaseName + ": ") + "about " + new Quote(l, i, Unit).Price + " on poe.ninja, " + MarketList.Volume(i);
         }
 
@@ -552,6 +622,22 @@ namespace AutoCraft
                 if (OnExchange(JewelItem.Parse("Item Class: Stackable Currency\r\nRarity: Currency\r\n" + div.Name + "\r\n--------\r\nStack Size: 12/20\r\n", jewelMods)) != div) throw new Exception("the price check does not find " + div.Name);
                 var ex = new ExchangeWindow(list.Leagues[0], div, 12, Unit, new Rect_(0, 0, 1920, 1080), new System.Drawing.Point(300, 500));
                 ex.Show(); shot("83-price-exchange", ex); ex.Close();
+
+                // unidentified: a unique that can be several, one that can be only one, one that is not in the list, a rare one
+                var at = new System.Drawing.Point(300, 500);
+                Func<string, string, string, string> unknown = (cls, rarity, name) => "Item Class: " + cls + "\r\nRarity: " + rarity + "\r\n" + name + "\r\n--------\r\nItem Level: 82\r\n--------\r\nUnidentified\r\n";
+                List<MarketItem> can = list.Leagues[0].UniquesOn("Irradiated Tablet");
+                if (can.Count < 3) throw new Exception("the price check does not find the unique tablets");
+                MarketItem said = null;
+                var which = new UniquesWindow(list.Leagues[0], can, "Irradiated Tablet", Unit, i => said = i, new Rect_(0, 0, 1920, 1080), at);
+                which.Show(); shot("84-price-unidentified", which); which.Close();
+                foreach (string[] x in new[] { new[] { "picked", "Tablet", "Unique", "Irradiated Tablet" }, new[] { "one", "Belts", "Unique", "Utility Belt" }, new[] { "none", "Belts", "Unique", "Superior Long Belt" }, new[] { "rare", "Boots", "Rare", "Superior Vaal Greaves" } })
+                {
+                    string copied = unknown(x[1], x[2], x[3]);
+                    PriceWindow one = Named(copied, x[2] == "Unique" ? list.Leagues[0].UniquesOn(x[3]).FirstOrDefault() : null, at, x[0] == "picked");
+                    if (x[0] == "picked") one.Opened = true;
+                    one.Draw(); one.Show(); shot("84-price-unidentified-" + x[0], one); one.Close();
+                }
             }
             list = before;
             page = "price"; take("83-price-page");

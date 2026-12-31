@@ -44,6 +44,13 @@ namespace AutoCraft
 
         public MarketLeague() { Name = ""; Chaos = new List<double?>(); Exalted = new List<double?>(); Items = new List<MarketItem>(); }
 
+        // Which uniques an item with this base can be, the most expensive first. A base with a rune has the same uniques.
+        public List<MarketItem> UniquesOn(string on)
+        {
+            Func<string, string> plain = b => b.StartsWith("Runeforged ") ? b.Substring(11) : b.StartsWith("Runemastered ") ? b.Substring(13) : b;
+            return Items.Where(i => i.Kind == MarketList.Uniques && plain(i.Base) == plain(on)).GroupBy(i => i.Name).Select(g => g.OrderByDescending(i => i.Base == on).ThenByDescending(i => i.Base == plain(on)).First()).OrderByDescending(i => i.Price).ToList();
+        }
+
         public MarketItem Get(string id) { return Items.FirstOrDefault(i => i.Id == id); }
 
         // How much of a unit one Divine Orb was worth, this many points ago. A gap takes the closest point.

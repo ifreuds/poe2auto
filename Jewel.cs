@@ -285,7 +285,7 @@ namespace AutoCraft
                 else if (line.StartsWith("Item Level: ")) int.TryParse(line.Substring(12), out it.Level);
                 else if (line == "Corrupted" || line == "Twice Corrupted") it.Corrupted = true;
                 else if (line == "Mirrored") it.Mirrored = true;
-                else if (line == "Unidentified") it.Unidentified = true;
+                else if (line.StartsWith("Unidentified")) it.Unidentified = true;
             }
             it.ReadSheet(lines);
             it.Kind = mods.KindOf(it.ItemClass, it.Base, wanted);

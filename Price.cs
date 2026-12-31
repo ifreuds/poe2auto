@@ -341,11 +341,13 @@ namespace AutoCraft
         public bool Known { get { return Category.Length > 0 || Item.Kind.Length > 0 || Other; } }
         public bool Tablet { get { return Item.ItemClass.StartsWith("Tablet"); } }
         public bool Waystone { get { return Item.ItemClass == "Waystones"; } }
+        public bool Unidentified { get { return Item.Unidentified || Unique && Item.Name.Length == 0; } } // a unique without its own name is not identified
+        public bool OnlyUnidentified;    // only listings that are not identified either
         public bool SameCorrupted;       // waystones: only corrupted ones, or only the others, like this one
         bool named;                      // Item.Base was found in the name of a magic item
 
         // "" = a magic item whose base is not known
-        public string BaseName { get { return Base != null ? Base.Name : named || Item.Rarity != "Magic" ? Item.Base : ""; } }
+        public string BaseName { get { return Base != null ? Base.Name : named || Unidentified || Item.Rarity != "Magic" ? Item.Base : ""; } }
 
         public string Category { get { string c; return Categories.TryGetValue(Item.ItemClass, out c) || Others.TryGetValue(Item.ItemClass, out c) ? c : ""; } }
         public bool Unique { get { return Item.Rarity == "Unique"; } }
@@ -357,11 +359,14 @@ namespace AutoCraft
         public static PriceSearch Of(string text, JewelMods mods, TradeStats stats, ICollection<string> exact, TabletMods tablets = null)
         {
             JewelItem it = JewelItem.Parse(text, mods);
-            var s = new PriceSearch { Item = it, Base = BaseOf(it, mods) };
+            var s = new PriceSearch { Item = it };
+            if (s.Unidentified) it.Base = Regex.Replace(it.Base, "^(Superior|Exceptional) ", "");
+            s.Base = BaseOf(it, mods);
             // a magic item has its modifiers in its name, so its type was only a guess
             if (s.Base != null) it.Kind = s.Base.Kind;
             if (s.Base != null || it.Kind.Length == 0) it.Mods = CraftParser.Parse(it.Text).Select(b => mods.Find(it.Kind, b)).ToList();
-            s.SameBase = !s.AnyBase && !s.Waystone;
+            s.SameBase = (!s.AnyBase || s.Unidentified) && !s.Waystone;
+            s.OnlyUnidentified = s.Unidentified && !s.Unique; // nobody knows its modifiers, so identified ones have other prices; a unique is known by its name
             s.SameCorrupted = s.Waystone;
             if (s.Other) s.FindName();
             List<AffixBlock> blocks = s.Other ? CraftParser.Parse(it.Text) : null;
@@ -376,7 +381,7 @@ namespace AutoCraft
                 row.OnlyFractured = row.CanFracture;
                 s.Rows.Add(row);
             }
-            s.Values = s.Other ? s.Numbers() : PriceSheet.Of(s);
+            s.Values = s.Other ? s.Numbers() : s.Unidentified ? s.Levels() : PriceSheet.Of(s);
             foreach (PriceRow r in s.Rows) if (s.Inside(r) != null) r.On = false; // the armour or the damage asks for it already, fractured or not
             var total = new PriceTotal { From = s.Rows.Where(r => r.Resist > 0).ToList(), Search = s, Elements = it.Fixed.Sum(l => Elements(l) * Number(l)), Chaos = it.Fixed.Where(l => CraftParser.Normalize(l) == PlainChaos || Worth(l) > Elements(l)).Sum(l => Number(l)) };
             if (total.From.Count > 0 || total.Elements > 0) { total.On = total.From.Count > 0; total.Set(ThisTier); s.Total = total; }
@@ -389,6 +394,21 @@ namespace AutoCraft
             Match m = Regex.Match(Item.Base, Tablet ? "\\b(" + string.Join("|", TabletMods.Types) + ") Tablet\\b" : "\\b(\\w+ (Life|Mana) Flask|Anemic Flask|\\w+ Charm|\\w+ Relic)\\b");
             if (Unique || !m.Success) return;
             Item.Base = m.Value; named = true;
+        }
+
+        // What an unidentified item is worth depends on its base and what it can still become.
+        List<PriceValue> Levels()
+        {
+            var l = new List<PriceValue>();
+            if (Unique) return l;
+            Match tier = Regex.Match(Item.Text, "^Unidentified\\b.*?(\\d+)", RegexOptions.Multiline);
+            foreach (PriceValue v in new[] { new PriceValue { Group = "type_filters", Id = "ilvl", Name = "Item level", At = way => Item.Level }, new PriceValue { Group = "misc_filters", Id = "unidentified_tier", Name = "Tier of the unidentified item", At = way => tier.Success ? Num(tier.Groups[1].Value) : 0 } })
+            {
+                if (v.At(ThisRoll) <= 0) continue;
+                v.Plain = true; v.On = true; v.Set(ThisTier);
+                l.Add(v);
+            }
+            return l;
         }
 
         // The numbers printed on tablets, waystones, gems and the like.
@@ -555,6 +575,8 @@ namespace AutoCraft
             var type = TradeSite.Obj();
             if (Tablet && !Unique) type["rarity"] = TradeSite.Obj("option", Item.Rarity.ToLowerInvariant()); // a magic one can still become rare, so it has its own price
             else if (!Unique && Regex.IsMatch(Item.Rarity, "Normal|Magic|Rare")) type["rarity"] = TradeSite.Obj("option", "nonunique");
+            else if (Unique && Item.Name.Length == 0) type["rarity"] = TradeSite.Obj("option", "unique"); // any unique of this base
+            if (OnlyUnidentified && !Unique) type["rarity"] = TradeSite.Obj("option", Item.Rarity.ToLowerInvariant());
             if (!Unique && Category.Length > 0) type["category"] = TradeSite.Obj("option", Category);
             Dictionary<string, object> q = TradeSite.Obj("status", TradeSite.Obj("option", "securable"), "stats", stats);
             var filters = TradeSite.Obj();
@@ -566,9 +588,15 @@ namespace AutoCraft
                 foreach (PriceValue v in g) some[v.Id] = v.Same ? TradeSite.Obj("min", v.Min, "max", v.Min) : TradeSite.Obj("min", v.Min);
                 filters[g.Key] = TradeSite.Obj("filters", some, "disabled", false); // the site leaves such a group off unless it is told
             }
-            if (SameCorrupted) filters["misc_filters"] = TradeSite.Obj("filters", TradeSite.Obj("corrupted", TradeSite.Obj("option", Item.Corrupted ? "true" : "false")), "disabled", false);
+            if (SameCorrupted || OnlyUnidentified)
+            {
+                if (!filters.ContainsKey("misc_filters")) filters["misc_filters"] = TradeSite.Obj("filters", TradeSite.Obj(), "disabled", false);
+                var misc = (Dictionary<string, object>)((Dictionary<string, object>)filters["misc_filters"])["filters"];
+                if (SameCorrupted) misc["corrupted"] = TradeSite.Obj("option", Item.Corrupted ? "true" : "false");
+                if (OnlyUnidentified) misc["identified"] = TradeSite.Obj("option", "false");
+            }
             if (filters.Count > 0) q["filters"] = filters;
-            if (Unique) q["name"] = Item.Name.Length > 0 ? Item.Name : Item.Base;
+            if (Unique && Item.Name.Length > 0) q["name"] = Item.Name;
             if (SameBase && BaseName.Length > 0) q["type"] = BaseName;
             return q;
         }
@@ -649,12 +677,12 @@ namespace AutoCraft
         public PriceSearch With(TradeStats stats) { list = stats; return this; }
 
         // Two items with the same key were searched for the same things, whatever the rolls.
-        public string Key() { return (Unique ? Item.Name : Item.ItemClass + (Other && SameBase ? ", " + BaseName : "") + (Tablet ? ", " + Item.Rarity : "") + (SameCorrupted ? Item.Corrupted ? ", corrupted" : ", not corrupted" : "")) + " | " + string.Join(" | ", Asking.Select(r => r.Key()).Concat(AsTotal && Total != null && Total.On ? new[] { "total resistance" + (Total.WithImplicit ? "" : ", explicit") } : new string[0]).Concat(Values.Where(v => v.On).Select(v => v.Same ? v.Name + " " + v.Say() : v.Name)).OrderBy(k => k, StringComparer.Ordinal).ToArray()); }
+        public string Key() { return (Unique ? Item.Name.Length > 0 ? Item.Name : "any unique " + BaseName : Item.ItemClass + (Other && SameBase ? ", " + BaseName : "") + (Tablet ? ", " + Item.Rarity : "") + (SameCorrupted ? Item.Corrupted ? ", corrupted" : ", not corrupted" : "") + (OnlyUnidentified ? ", " + Item.Rarity + (SameBase ? " " + BaseName : "") : "")) + (OnlyUnidentified ? ", unidentified" : "") + " | " + string.Join(" | ", Asking.Select(r => r.Key()).Concat(AsTotal && Total != null && Total.On ? new[] { "total resistance" + (Total.WithImplicit ? "" : ", explicit") } : new string[0]).Concat(Values.Where(v => v.On).Select(v => v.Same ? v.Name + " " + v.Say() : v.Name)).OrderBy(k => k, StringComparer.Ordinal).ToArray()); }
 
         public List<string> Asked()
         {
             var total = AsTotal && Total != null && Total.On ? new[] { Total.Min.ToString("0.##", CultureInfo.InvariantCulture) + "%+ total resistance" + (Total.WithImplicit ? "" : " without implicits") } : new string[0];
-            return Values.Where(v => v.On).Select(v => v.Same ? v.Name + " " + v.Say() : (v.Min > 0 ? v.Min.ToString("0.##", CultureInfo.InvariantCulture) + "+ " : "any ") + v.Name).Concat(total).Concat(Asking.Select(r => (r.Similar ? (r.ByTier ? "T" + r.Tier + "+ " : r.Lines[0].Min > 0 ? r.Lines[0].Min.ToString("0.##", CultureInfo.InvariantCulture) + "+ " : "") + Regex.Replace(r.Roll.Mod.Text, Words, r.Chaos ? "chaos or elemental" : r.Any == "Any element" ? "any-element" : "any-type").Replace("+#% to ", "").Replace("Adds # to # ", "added ") : r.Roll.Text) + (r.OnlyFractured && r.CanFracture ? " (fractured)" : ""))).ToList();
+            return (OnlyUnidentified ? new[] { "unidentified" } : new string[0]).Concat(Values.Where(v => v.On).Select(v => v.Same ? v.Name + " " + v.Say() : (v.Min > 0 ? v.Min.ToString("0.##", CultureInfo.InvariantCulture) + "+ " : "any ") + v.Name)).Concat(total).Concat(Asking.Select(r => (r.Similar ? (r.ByTier ? "T" + r.Tier + "+ " : r.Lines[0].Min > 0 ? r.Lines[0].Min.ToString("0.##", CultureInfo.InvariantCulture) + "+ " : "") + Regex.Replace(r.Roll.Mod.Text, Words, r.Chaos ? "chaos or elemental" : r.Any == "Any element" ? "any-element" : "any-type").Replace("+#% to ", "").Replace("Adds # to # ", "added ") : r.Roll.Text) + (r.OnlyFractured && r.CanFracture ? " (fractured)" : ""))).ToList();
         }
     }
 
