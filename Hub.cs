@@ -57,7 +57,7 @@ namespace AutoCraft
 
     public partial class Hub : Window
     {
-        public const string Version = "1.25"; // raise with every build that is handed out
+        public const string Version = "1.26"; // raise with every build that is handed out
 
         string page = "home", kind = "way", view = "craft"; // page: home / craft / jewel / mods / price / market / search / wheel / settings, see PlaceNow()
         int mode;          // 0 craft and sort, 1 craft only, 2 sort only
@@ -79,6 +79,13 @@ namespace AutoCraft
         WaystoneConfig Cfg { get { return kind == "tab" ? tab : way; } }
         bool Tablets { get { return kind == "tab"; } }
         string Things { get { return Tablets ? "tablets" : "waystones"; } }
+
+        // help texts come up quickly and stay until they are read
+        static Hub()
+        {
+            ToolTipService.InitialShowDelayProperty.OverrideMetadata(typeof(FrameworkElement), new FrameworkPropertyMetadata(200));
+            ToolTipService.ShowDurationProperty.OverrideMetadata(typeof(FrameworkElement), new FrameworkPropertyMetadata(60000));
+        }
 
         public Hub() : this(false) { }
 

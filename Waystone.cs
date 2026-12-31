@@ -859,7 +859,7 @@ namespace AutoCraft
             // the last gap, or the slot the last stone came from.
             foreach (int slot in new[] { gaps[gaps.Count - 1], from[gaps.Count - 1] })
             {
-                if (Read(cfg.GridSlot(slot), ReadMode.Normal) != null) continue;
+                if (Read(cfg.GridSlot(slot), ReadMode.Sure) != null) continue; // a slow answer must not count as empty: the click would pick the stone up
                 game.Click(cfg.GridSlot(slot), ClickKind.Left);
                 break;
             }

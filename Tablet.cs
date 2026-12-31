@@ -328,7 +328,7 @@ namespace AutoCraft
 
     public class TabletRunner
     {
-        class Tab { public int Slot; public TabletItem Item; public bool Made; public int Group, Place; } // Place: see Places
+        class Tab { public int Slot; public TabletItem Item; public string From = ""; public bool Made { get { return From.Length > 0; } } public int Group, Place; } // Place: see Places
 
         readonly TabletConfig cfg;
         readonly TabletMods mods;
@@ -355,7 +355,7 @@ namespace AutoCraft
         public Action<List<int>> OnFilled; // keep this in Filled for the next run
 
         public bool Few { get { return few; } }
-        bool few;       // only some are crafted: the rest of the tab is not read and not moved
+        bool few;       // only the first ones: the rest of the tab is not read and not moved
         bool everything; // read every slot: a tablet turned up where none was expected
         HashSet<int> filled = new HashSet<int>(); // where tablets were after the last run, or where this one puts them
         readonly HashSet<int> read = new HashSet<int>(); // slots that were read
@@ -375,7 +375,7 @@ namespace AutoCraft
             {
                 if (craft) CheckCurrencyTab();
                 OpenTab(cfg.Source);
-                few = craft && cfg.StoneLimit > 0;
+                few = cfg.StoneLimit > 0;
                 filled = new HashSet<int>(cfg.Filled.Count > 0 || cfg.SortUntil == 0 ? cfg.Filled : Enumerable.Range(0, cfg.SortUntil + 1)); // version 1.18 only kept the last slot
                 all = ReadAll();
                 if (!few) Keep(all.Select(t => t.Slot));
@@ -460,11 +460,14 @@ namespace AutoCraft
                 int had = found.Count;
                 if (!ReadSlot(slot, found, empty >= Enough)) { empty++; continue; }
                 empty = 0; tops = 0;
-                if (few && found.Count > had && cfg.Next(found[had].Item, mods) != null && ++work >= cfg.StoneLimit) { log("Reading ends here: " + work + " tablet(s) to craft."); break; }
+                if (few && found.Count > had && Mine(found[had].Item) && ++work >= cfg.StoneLimit) { log("Reading ends here: the first " + work + " tablet(s) of this kind, as set."); break; }
             }
             if (found.Count == 0 && hand.Count == 0) throw new StopRun("No tablet at the start of the source tab. Put them in from the top left, and use \"Show it in the game\" to check the slots.", true);
             return found;
         }
+
+        // For a run with only the first ones: every tablet of this kind counts, also a finished one.
+        bool Mine(TabletItem it) { return cfg.Finished(it, mods) || cfg.Next(it, mods) != null; }
 
         // Returns false when the slot is empty.
         bool ReadSlot(int slot, List<Tab> found, bool quick)
@@ -483,7 +486,7 @@ namespace AutoCraft
 
         void Choose(bool craft)
         {
-            int used = 0, other = 0;
+            int used = 0, other = 0, work = 0;
             foreach (Tab t in all)
             {
                 TabletItem it = t.Item;
@@ -491,11 +494,12 @@ namespace AutoCraft
                 if (it.Blank) log("  No modifiers in its text, so it counts as unidentified: " + it.Text.Replace("\r", "").Replace("\n", " | "));
                 foreach (RolledMod r in it.Mods.Where(r => r.Mod == null)) log("  Not in the modifier list: " + r.Line);
                 if (it.UsesLeft < cfg.MinUses) used++; else if (it.Type != cfg.List.Type) other++;
-                if (!craft || cfg.Next(it, mods) == null || cfg.StoneLimit > 0 && tablets.Count >= cfg.StoneLimit) continue;
-                t.Made = true;
-                tablets.Add(t);
+                bool todo = craft && cfg.Next(it, mods) != null;
+                if (todo) { t.From = TabletOutcome.Letter(it.Rarity); work++; }
+                if (todo || few && Mine(it)) tablets.Add(t);
             }
-            log(all.Count + " tablet(s) read, " + tablets.Count + " to craft. Left alone: " + used + " with fewer than " + cfg.MinUses + " uses, " + other + " of another type.");
+            log(all.Count + " tablet(s) read, " + work + " to craft. Left alone: " + used + " with fewer than " + cfg.MinUses + " uses, " + other + " of another type.");
+            if (craft && work == 0) Note = few ? (tablets.Count == 1 ? "The first tablet is" : "The first " + tablets.Count + " tablets are") + " finished already, so nothing was crafted. Choose a higher number or All for more." : "Every tablet is finished already, so nothing was crafted.";
         }
 
         // ---------- crafting ----------
@@ -716,10 +720,11 @@ namespace AutoCraft
                 if (MoveAll(tablets, holes, round == 0 ? Math.Max(60, cfg.ActionDelayMs) : 250)) { Sorted = tablets.Count - Left; log("Sorted in their own slots: " + string.Join(", ", counts.Select(c => c.ToString()).ToArray()) + "."); return; }
                 log("Not every tablet is in its place, reading them again.");
                 all = all.Except(tablets).ToList();
+                List<Tab> made = tablets.ToList();
                 tablets.Clear();
                 foreach (int slot in slots)
                     if (!ReadSlot(slot, tablets, false)) throw new StopRun("A tablet is missing from the tab. Check your cursor: it may hold it. Put it in an empty slot, then start again.", true);
-                foreach (Tab t in tablets) t.Made = true;
+                Recognise(tablets, made);
                 all.AddRange(tablets);
             }
             if (tablets.Count > 0) throw new StopRun(NotMoved, true);
@@ -741,13 +746,20 @@ namespace AutoCraft
                 if (MoveAll(all, holes, round == 0 ? Math.Max(60, cfg.ActionDelayMs) : 250)) { Keep(all.Select(t => t.Slot)); Sorted = all.Count - Left; log("Sorted: " + string.Join(", ", counts.Select(c => c.ToString()).ToArray()) + "."); return; }
                 log("Not every tablet is in its place, reading the tab again.");
                 // the tablets that were crafted in this run are found again by their text
-                List<string> made = all.Where(t => t.Made).Select(t => t.Item.Text).ToList();
+                List<Tab> made = all.Where(t => t.Made).ToList();
                 int before = all.Count;
                 all = ReadAll();
-                foreach (Tab t in all) t.Made = made.Remove(t.Item.Text);
+                Recognise(all, made);
                 if (all.Count < before) throw new StopRun("A tablet is missing from the tab. Check your cursor: it may hold it. Put it in an empty slot, then start again.", true);
             }
             throw new StopRun(NotMoved, true);
+        }
+
+        // The crafted ones are found again by their text, after the tab was read anew.
+        static void Recognise(IEnumerable<Tab> now, List<Tab> made)
+        {
+            var left = made.Select(t => new { t.Item.Text, t.From }).ToList();
+            foreach (Tab t in now) { int i = left.FindIndex(x => x.Text == t.Item.Text); t.From = i < 0 ? "" : left[i].From; if (i >= 0) left.RemoveAt(i); }
         }
 
         // Moves these tablets. slots: where each place is. Returns false when the tab does not look as expected.
@@ -791,12 +803,13 @@ namespace AutoCraft
                 bool good = true;
                 foreach (int slot in path.Skip(1).Reverse())
                 {
-                    string text = Read(cfg.GridSlot(slot), ReadMode.Normal);
+                    // a tablet that was just put down can take a moment to answer. Look long enough: a click on it would pick it up again
+                    string text = Read(cfg.GridSlot(slot), ReadMode.Sure);
                     if (text == null)
                     {
-                        // a lost click: the tablet is still on the cursor, and this puts it down. Without one the click does nothing
+                        log("Nothing at " + Where(slot) + " after the move, so its click was lost. Putting the tablet down again.");
                         ClickSlot(slot, 250);
-                        text = Read(cfg.GridSlot(slot), ReadMode.Normal);
+                        text = Read(cfg.GridSlot(slot), ReadMode.Sure);
                     }
                     if (text != at[slot].Item.Text) good = false;
                 }
@@ -979,7 +992,7 @@ namespace AutoCraft
                 }
                 log("Not every tablet is in its place, reading the tab again.");
                 // the tablets that were crafted in this run are found again by their text
-                List<string> made = all.Where(t => t.Made).Select(t => t.Item.Text).ToList();
+                List<Tab> made = all.Where(t => t.Made).ToList();
                 int before = all.Count;
                 hand.Clear();
                 foreach (int i in room)
@@ -989,7 +1002,7 @@ namespace AutoCraft
                     if (it != null && it.IsTablet) hand[i] = new Tab { Slot = -1, Item = it };
                 }
                 all = ReadAll();
-                foreach (Tab t in all.Concat(hand.Values)) t.Made = made.Remove(t.Item.Text);
+                Recognise(all.Concat(hand.Values), made);
                 if (all.Count + hand.Count < before) throw new StopRun("A tablet is missing. Look at your cursor and your inventory, put it back in the tab, then start again.", true);
                 if (scrolls.Count > 0) { TakeScrollsAway(); most = -1; }
                 if (!noScrolls) continue;
@@ -1113,7 +1126,7 @@ namespace AutoCraft
         readonly HashSet<int> placed = new HashSet<int>(); // slots with a scroll of this run
 
         // Every tablet this run knows about, with the slot it has now.
-        public void Tell(TabletOutcome o) { foreach (Tab t in (few ? tablets : all).OrderBy(t => t.Slot)) o.Add(t.Item, t.Slot, t.Made, cfg.Finished(t.Item, mods)); }
+        public void Tell(TabletOutcome o) { foreach (Tab t in (few ? tablets : all).OrderBy(t => t.Slot)) o.Add(t.Item, t.Slot, t.From, cfg.Finished(t.Item, mods)); }
 
         public string Totals() { return Crafted + " crafted, " + Sorted + " sorted, " + Left + " not finished, " + Used + " currency used"; }
     }
