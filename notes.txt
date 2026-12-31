@@ -1,2 +1,1 @@
-Tablets: every rare tablet now ends with 4 modifiers. Before, it stayed at 3 when no price could be reached any more. Tablets left at 3 get their Exalted Orb in the next run.
-Price check: a fractured or desecrated resistance no longer counts twice, and chaos resistance counts double in the total.
+Tablets: inside each group, the highest rolls of your priced modifiers now come first, for example 60% omen chance before 35%. When those are about equal, your other listed modifiers decide, then the rest, and rarer ones count more.

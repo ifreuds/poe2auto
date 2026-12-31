@@ -322,7 +322,7 @@ namespace AutoCraft
 
     public class TabletRunner
     {
-        class Tab { public int Slot; public TabletItem Item; public bool Made; public int Group; }
+        class Tab { public int Slot; public TabletItem Item; public bool Made; public int Group, Place; } // Place: see Places
 
         readonly TabletConfig cfg;
         readonly TabletMods mods;
@@ -667,6 +667,25 @@ namespace AutoCraft
             return counts;
         }
 
+        // Inside a group the best rolls come first. A place is one or more slots in a row for tablets that are equally good.
+        // slots: the slots of each group. Returns the slots of each place.
+        List<int>[] Places(List<Tab> which, Func<int, List<int>> slots)
+        {
+            var places = new List<List<int>>();
+            foreach (IGrouping<int, Tab> g in which.GroupBy(t => t.Group).OrderBy(g => g.Key))
+            {
+                List<int> mine = slots(g.Key);
+                int at = 0;
+                foreach (IGrouping<long, Tab> same in g.GroupBy(t => g.Key > cfg.Plan.Prices.Count ? 0 : cfg.Plan.Quality(t.Item)).OrderByDescending(s => s.Key))
+                {
+                    foreach (Tab t in same) t.Place = places.Count;
+                    places.Add(mine.Skip(at).Take(same.Count()).ToList());
+                    at += same.Count();
+                }
+            }
+            return places.ToArray();
+        }
+
         // Every tablet goes to its group inside the same tab. Tablets swap places, so it also works when the tab is almost full.
         void Arrange()
         {
@@ -683,13 +702,9 @@ namespace AutoCraft
             {
                 int[] counts = Count(tablets);
                 List<int> slots = tablets.Select(t => t.Slot).OrderBy(i => i).ToList();
-                var holes = new List<int>[counts.Length];
-                for (int g = 0, at = 0; g < counts.Length; at += counts[g++])
-                {
-                    holes[g] = slots.Skip(at).Take(counts[g]).ToList();
-                }
+                List<int>[] holes = Places(tablets, g => slots.Skip(counts.Take(g).Sum()).Take(counts[g]).ToList());
                 // the picture of the tab only knows groups in one piece
-                if (slots[slots.Count - 1] - slots[0] == slots.Count - 1) for (int g = 0; g < counts.Length; g++) if (counts[g] > 0) Groups[g].Start = holes[g][0];
+                if (slots[slots.Count - 1] - slots[0] == slots.Count - 1) for (int g = 0; g < counts.Length; g++) if (counts[g] > 0) Groups[g].Start = slots[counts.Take(g).Sum()];
                 if (MoveAll(tablets, holes, round == 0 ? Math.Max(60, cfg.ActionDelayMs) : 250)) { Sorted = tablets.Count - Left; log("Sorted in their own slots: " + string.Join(", ", counts.Select(c => c.ToString()).ToArray()) + "."); return; }
                 log("Not every tablet is in its place, reading them again.");
                 all = all.Except(tablets).ToList();
@@ -711,7 +726,7 @@ namespace AutoCraft
             {
                 int total = cfg.GridSize * cfg.GridSize;
                 int[] counts = Count(all), start = TabletLayout.Starts(counts, total, cfg.GridSize, gaps);
-                List<int>[] holes = counts.Select((n, i) => Enumerable.Range(start[i], n).ToList()).ToArray();
+                List<int>[] holes = Places(all, g => Enumerable.Range(start[g], counts[g]).ToList());
                 Keep(holes.SelectMany(l => l).Concat(all.Select(t => t.Slot)).ToList()); // a run that stops in the middle leaves some in the old and some in the new slots
                 for (int i = 0; i < Groups.Count; i++) if (counts[i] > 0) Groups[i].Start = start[i];
                 if (MoveAll(all, holes, round == 0 ? Math.Max(60, cfg.ActionDelayMs) : 250)) { Keep(all.Select(t => t.Slot)); Sorted = all.Count - Left; log("Sorted: " + string.Join(", ", counts.Select(c => c.ToString()).ToArray()) + "."); return; }
@@ -726,7 +741,7 @@ namespace AutoCraft
             throw new StopRun(NotMoved, true);
         }
 
-        // Moves these tablets. slots: where each group goes. Returns false when the tab does not look as expected.
+        // Moves these tablets. slots: where each place is. Returns false when the tab does not look as expected.
         bool MoveAll(List<Tab> which, List<int>[] slots, int wait)
         {
             var at = all.ToDictionary(t => t.Slot);
@@ -734,7 +749,7 @@ namespace AutoCraft
             List<int>[] holes = slots.Select(l => l.ToList()).ToArray();
             for (int g = 0; g < holes.Length; g++)
             {
-                foreach (int slot in holes[g].ToList()) { Tab t; if (at.TryGetValue(slot, out t) && t.Group == g) { holes[g].Remove(slot); wrong.Remove(t); } }
+                foreach (int slot in holes[g].ToList()) { Tab t; if (at.TryGetValue(slot, out t) && t.Place == g) { holes[g].Remove(slot); wrong.Remove(t); } }
             }
             int todo = wrong.Count;
             while (wrong.Count > 0)
@@ -746,7 +761,7 @@ namespace AutoCraft
                 while (hand != null)
                 {
                     wrong.Remove(hand);
-                    List<int> mine = holes[hand.Group];
+                    List<int> mine = holes[hand.Place];
                     int to = mine.Any(i => at.ContainsKey(i)) ? mine.First(i => at.ContainsKey(i)) : mine[0];
                     mine.Remove(to);
                     Tab next;
@@ -982,9 +997,10 @@ namespace AutoCraft
         bool MoveByInventory(List<Tab> here, int[] counts, int[] start, List<int> gaps, List<int> room)
         {
             var at = here.ToDictionary(t => t.Slot);
-            var goal = new SortedDictionary<int, int>(); // slot, group
-            for (int g = 0; g < counts.Length; g++) for (int i = 0; i < counts[g]; i++) goal[start[g] + i] = g;
-            Func<Tab, bool> right = t => { int g; return goal.TryGetValue(t.Slot, out g) && g == t.Group; };
+            var goal = new SortedDictionary<int, int>(); // slot, place
+            List<int>[] places = Places(all, g => Enumerable.Range(start[g], counts[g]).ToList());
+            for (int p = 0; p < places.Length; p++) foreach (int slot in places[p]) goal[slot] = p;
+            Func<Tab, bool> right = t => { int g; return goal.TryGetValue(t.Slot, out g) && g == t.Place; };
 
             // the scrolls first: they are put into exact slots, everything else falls around them
             List<Tab> inWay = gaps.Where(s => at.ContainsKey(s)).Select(s => at[s]).ToList();
@@ -998,7 +1014,7 @@ namespace AutoCraft
             int todo = here.Count(t => !right(t)) + hand.Count;
             while (true)
             {
-                List<int> wrong = goal.Keys.Where(s => !at.ContainsKey(s) || at[s].Group != goal[s]).ToList();
+                List<int> wrong = goal.Keys.Where(s => !at.ContainsKey(s) || at[s].Place != goal[s]).ToList();
                 if (wrong.Count == 0) return hand.Count == 0;
                 Progress("Moving tablets, " + Math.Max(1, todo - wrong.Count + 1) + " of " + Math.Max(todo, wrong.Count));
                 var outs = new List<Tab>();
@@ -1009,8 +1025,8 @@ namespace AutoCraft
                     int g = goal[slot];
                     Tab lies;
                     if (at.TryGetValue(slot, out lies) && outs.Contains(lies)) lies = null;
-                    Tab next = pool.FirstOrDefault(t => t.Group == g), fetch = null;
-                    if (next == null) next = fetch = at.Values.Where(t => t.Group == g && !right(t) && !outs.Contains(t)).OrderBy(t => t.Slot).First();
+                    Tab next = pool.FirstOrDefault(t => t.Place == g), fetch = null;
+                    if (next == null) next = fetch = at.Values.Where(t => t.Place == g && !right(t) && !outs.Contains(t)).OrderBy(t => t.Slot).First();
                     if (hand.Count + outs.Count + (lies == null ? 0 : 1) + (fetch == null ? 0 : 1) > room.Count) break;
                     if (lies != null) { outs.Add(lies); pool.Add(lies); }
                     if (fetch != null) outs.Add(fetch);
