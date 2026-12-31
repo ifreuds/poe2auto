@@ -13,6 +13,7 @@ using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Documents;
 using System.Windows.Media;
+using System.Windows.Media.Imaging;
 using System.Windows.Threading;
 
 namespace AutoCraft
@@ -357,29 +358,60 @@ namespace AutoCraft
 
         static readonly Dictionary<string, string> Lights = new Dictionary<string, string> { { "Str", "6b2418" }, { "Dex", "1f5a34" }, { "Int", "223c7a" }, { "Jewellery", "553c16" }, { "Off-hand", "3d3335" }, { "One-handed", "4d2118" }, { "Two-handed", "4d2118" } };
 
-        static Brush Light(string color, double x, double y)
+        // The shared background: old carved stone, lit in the given colours from left to right.
+        // scenes/stone.jpg keeps the stone in red, the carved lines in green and the smoke in blue.
+        static readonly Dictionary<string, Brush> Stones = new Dictionary<string, Brush>();
+
+        static Brush Stone(string[] colors, bool turned)
         {
-            var b = new RadialGradientBrush { Center = new Point(x, y), GradientOrigin = new Point(x, y), RadiusX = 0.7, RadiusY = 0.9 };
-            b.GradientStops.Add(new GradientStop((Color)ColorConverter.ConvertFromString("#ff" + color), 0));
-            b.GradientStops.Add(new GradientStop((Color)ColorConverter.ConvertFromString("#00" + color), 1));
-            b.Freeze();
-            return b;
+            string key = string.Join(" ", colors) + turned;
+            Brush made;
+            if (Stones.TryGetValue(key, out made)) return made;
+            BitmapSource s = Scene("stone");
+            if (s == null) return TileBack;
+            var f = new FormatConvertedBitmap(s, PixelFormats.Bgra32, null, 0);
+            int w = f.PixelWidth, h = f.PixelHeight, row = w * 4;
+            byte[] from = new byte[row * h], to = new byte[row * h];
+            f.CopyPixels(from, row, 0);
+            Color[] c = colors.Select(x => (Color)ColorConverter.ConvertFromString("#" + x)).ToArray();
+            double[] at = c.Length == 1 ? new[] { 0.5 } : c.Length == 2 ? new[] { 0.15, 0.85 } : new[] { 0.05, 0.5, 0.95 };
+            double wide = c.Length == 1 ? 0.62 : 0.5;
+            Func<double, double, double, double, double> spot = (dx, dy, rx, ry) => dx * dx / (rx * rx) + dy * dy / (ry * ry);
+            for (int y = 0; y < h; y++)
+                for (int x = 0; x < w; x++)
+                {
+                    int i = y * row + x * 4, o = y * row + (turned ? w - 1 - x : x) * 4;
+                    double px = x / (double)w, py = y / (double)h, r = 0, g = 0, b = 0;
+                    for (int n = 0; n < c.Length; n++)
+                    {
+                        double l = Math.Exp(-1.5 * spot(px - at[n], py - 0.6, wide, 0.75));
+                        r += c[n].R * l; g += c[n].G * l; b += c[n].B * l;
+                    }
+                    double lit = Math.Exp(-1.3 * spot(px - 0.5, py - 0.5, 0.62, 0.7));
+                    double calm = 1 - 0.45 * Math.Exp(-1.2 * spot(px - 0.5, py - 0.47, 0.3, 0.36)); // darker right behind the item
+                    double rough = (1 + (from[o + 2] / 127.5 - 1) * 0.85) * (0.5 + 0.5 * lit) * calm, tint = 0.48 + 0.62 * from[o] / 255, line = from[o + 1] / 255.0 * lit * 0.55;
+                    to[i + 2] = Shine((22 + r * tint) * rough + (r * 1.5 + 10) * line);
+                    to[i + 1] = Shine((20 + g * tint) * rough + (g * 1.5 + 10) * line);
+                    to[i] = Shine((20.8 + b * tint) * rough + (b * 1.5 + 10) * line);
+                    to[i + 3] = 255;
+                }
+            made = new ImageBrush(BitmapSource.Create(w, h, 96, 96, PixelFormats.Bgra32, null, to, row)) { Stretch = Stretch.UniformToFill };
+            made.Freeze();
+            return Stones[key] = made;
         }
+
+        static byte Shine(double v) { return (byte)Math.Max(0, Math.Min(255, v)); }
 
         static readonly Brush TileBack = Ui.Hex("#171415"), Shade = Shade_();
         static Brush Shade_() { var b = new LinearGradientBrush((Color)ColorConverter.ConvertFromString("#000b0a0b"), (Color)ColorConverter.ConvertFromString("#d90b0a0b"), 90); b.Freeze(); return b; }
 
-        // A type as a picture, lit in the colours of its attributes. name = "" for pictures in a table that says what they are.
+        // A type as a picture, on stone lit in the colours of its attributes. name = "" for pictures in a table that says what they are.
         Button Tile(GearKind k, string name, double height, Action click)
         {
             string[] lit = k.Variant.Split(' ').Where(Lights.ContainsKey).ToArray();
             if (lit.Length == 0) lit = new[] { Lights.ContainsKey(k.Group) ? k.Group : "Off-hand" };
             var g = new Grid { Height = height };
-            Action<Brush> back = b => g.Children.Add(new Border { Background = b });
-            back(TileBack);
-            back(Light(Lights[lit[0]], 0.5, 1));
-            if (lit.Length > 1) back(Light(Lights[lit[1]], 1, 0.6));
-            if (lit.Length > 2) back(Light(Lights[lit[2]], 0, 0.6));
+            g.Children.Add(new Border { Background = Stone(lit.Select(l => Lights[l]).ToArray(), k.Id.Sum(x => x) % 2 == 1) });
             bool zoom = Icons.Zooms(k.Type), low = name.Length > 0;
             double size = zoom ? height : height * (low ? 0.74 : 0.86);
             Image i = Icons.Gear(Book.Face(jewelMods, k.Id).Art, k.Type, size);
