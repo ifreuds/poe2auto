@@ -94,10 +94,11 @@ namespace AutoCraft
             root.Width = MenuWidth + PageWidth; root.Height = 740;
             root.SizeChanged += delegate { MenuFits(); };
             WindowStartupLocation = WindowStartupLocation.CenterScreen;
-            root.Children.Add(body); root.Children.Add(toast); root.Children.Add(guide);
+            root.Children.Add(body); root.Children.Add(toast); root.Children.Add(finish); root.Children.Add(guide);
             PreviewKeyDown += KeyPressed;
             PreviewMouseDown += MousePressed;
             PreviewKeyDown += GuideKeys;
+            PreviewKeyDown += FinishKeys;
             Deactivated += delegate { if (keyAsk != null) { EndKeyAsk(null); Render(); } };
             if (demo) { var free = new Canvas(); free.Children.Add(root); Content = free; } // not cut off at the edge of a small screen
             else Content = root;

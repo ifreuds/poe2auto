@@ -214,6 +214,7 @@ Desecrated Prefix
             var log = new List<CraftRecord> { new CraftRecord { Cost = 2, Worth = 10, Status = CraftRecord.Sold }, new CraftRecord { Cost = 3, Worth = 9, Status = CraftRecord.Failed }, new CraftRecord { Cost = 4, Worth = 20, Status = CraftRecord.ForSale }, new CraftRecord { Cost = 5 }, new CraftRecord { Cost = 6, Status = CraftRecord.Kept }, new CraftRecord { Cost = 7, Status = CraftRecord.Sold } };
             CraftTotals t = CraftTotals.Of(log);
             Check(Near(t.Profit, 5) && t.Sold == 2 && t.Failed == 1 && t.NoWorth == 1 && Near(t.SpentOpen, 9) && Near(t.Asking, 20), "profit = 10 - 2 sold, - 3 failed; the rest is not counted");
+            Check(Near(t.Hope, 16) && Near(new CraftRecord { Cost = 10, RollCost = 3, Steps = { new CraftStep { Uses = { at(annul, 0.5, 2) } } } }.StepCost(), 4), "for sale: 20 - 4 if it sells; the steps cost 4 without the item");
             var both = new List<CraftRecord> { r, c };
             c.Log(new List<CraftUse> { at(dextral, 0.5, 1), at(exalt, 2, 1) }, day.AddMinutes(5));
             List<List<CraftUse>> recent = CraftLog.Recent(both, 4);

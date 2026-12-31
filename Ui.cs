@@ -55,6 +55,7 @@ namespace AutoCraft
 
         public static T Top<T>(this T e) where T : FrameworkElement { e.VerticalAlignment = VerticalAlignment.Top; return e; }
 
+        public static T Bottom_<T>(this T e) where T : FrameworkElement { e.VerticalAlignment = VerticalAlignment.Bottom; return e; }
         public static T Middle<T>(this T e) where T : FrameworkElement { e.VerticalAlignment = VerticalAlignment.Center; return e; }
         public static T Center<T>(this T e) where T : FrameworkElement
         {
