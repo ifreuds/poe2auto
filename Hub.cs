@@ -1,4 +1,4 @@
-// The hub: Home, Waystones, Tablets and Settings (HubJewel.cs: gear rolling). Pages are built in code and built again after a change.
+// The hub: Home, Waystones, Tablets and Settings (HubJewel.cs: chaos rolling). Pages are built in code and built again after a change.
 // HubRun.cs has the files, hotkeys and runs, Ui.cs the look.
 //
 // C# 5 only: build.bat uses the compiler that ships with Windows.
@@ -147,8 +147,84 @@ namespace AutoCraft
             CommitName();
             commitName = null;
             if (keyAsk != null && (page != "settings" || settingsAt != "keys") && page != "wheel") EndKeyAsk(null);
-            body.Child = WithMenu(page == "home" ? Home() : page == "settings" ? Settings() : page == "jewel" ? Gear() : page == "mods" ? Page(TopBar("Mod book", null, null), ModBook()) : page == "price" ? Page(TopBar("Price check", null, null), PricePage()) : page == "market" ? Page(TopBar("Market prices", null, null), MarketPage()) : page == "search" ? Page(TopBar("Stash search (Regex)", SearchTop(), ToWheel()), SearchPage()) : page == "wheel" ? Page(TopBar("Quick wheel and keys", null, Link("Stash search", () => Go("search"))), WheelPage()) : Crafter());
+            int mine = ++drawn;
+            string key = PageKey();
+            bool fresh = key != shownPage && IsLoaded && !demo;
+            var w = System.Diagnostics.Stopwatch.StartNew();
+            if (!fresh || !Heavy(key)) { Show(WithMenu(PageNow()), key, fresh, w); return; }
+            // a heavy page shows its outline at once, and the page itself follows right after
+            Grid frame = WithMenu(Outline());
+            body.Child = frame;
+            Dispatcher.BeginInvoke((Action)(() =>
+            {
+                if (mine != drawn) return; // drawn again, or another page is open
+                w.Restart();
+                UIElement now = PageNow();
+                frame.Children.RemoveAt(1);
+                Grid.SetColumn(now, 1); frame.Children.Add(now);
+                Show(frame, key, true, w);
+            }), DispatcherPriority.Input);
+        }
+
+        int drawn;               // goes up with every Render
+        string shownPage = "";
+        readonly Dictionary<string, double> needed = new Dictionary<string, double>(); // milliseconds of every page on this PC
+
+        UIElement PageNow()
+        {
+            return page == "home" ? Home() : page == "settings" ? Settings() : page == "jewel" ? Gear() : page == "mods" ? Page(TopBar("Mod book", null, null), ModBook()) : page == "price" ? Page(TopBar("Price check", null, null), PricePage()) : page == "market" ? Page(TopBar("Market prices", null, null), MarketPage()) : page == "search" ? Page(TopBar("Stash search (Regex)", SearchTop(), ToWheel()), SearchPage()) : page == "wheel" ? Page(TopBar("Quick wheel and keys", null, Link("Stash search", () => Go("search"))), WheelPage()) : Crafter();
+        }
+
+        // What makes it a different page, and not the same one after a click.
+        string PageKey()
+        {
+            return string.Join("/", new[] { page, page == "craft" ? kind + view + (picking ?? "") + (last != null) : page == "jewel" ? jewelView + (jewelPick ?? "") + (craftAt != null ? craftAt.Start : "") + (story != null) + (result != null) : page == "mods" ? bookKind + bookSection + app.BookView :
+                page == "settings" ? settingsAt : "", running ? "run" : "" });
+        }
+
+        // The first time by experience, then by what this PC really needed.
+        bool Heavy(string key)
+        {
+            double ms;
+            return needed.TryGetValue(key, out ms) ? ms > 70 : page == "mods" || page == "market" || page == "jewel" && jewelPick != null;
+        }
+
+        void Show(Grid frame, string key, bool fresh, System.Diagnostics.Stopwatch w)
+        {
+            body.Child = frame;
             if (loaded && !demo) Dispatcher.BeginInvoke((Action)GuideFirstTime, DispatcherPriority.Background);
+            bool first = shownPage.Length == 0;
+            shownPage = PageKey(); // a page can choose its first view while it is made
+            if (!fresh || first) return;
+            Dispatcher.BeginInvoke((Action)(() => needed[key] = w.Elapsed.TotalMilliseconds), DispatcherPriority.Loaded);
+            // the page comes in softly; it can be clicked from the first moment
+            if (!SystemParameters.ClientAreaAnimation || RenderCapability.Tier >> 16 == 0) return;
+            var now = (UIElement)frame.Children[1];
+            var move = new TranslateTransform();
+            now.RenderTransform = move;
+            var ease = new System.Windows.Media.Animation.CubicEase { EasingMode = System.Windows.Media.Animation.EasingMode.EaseOut };
+            var time = TimeSpan.FromMilliseconds(160);
+            now.BeginAnimation(OpacityProperty, new System.Windows.Media.Animation.DoubleAnimation(0, 1, time) { EasingFunction = ease, FillBehavior = System.Windows.Media.Animation.FillBehavior.Stop });
+            move.BeginAnimation(TranslateTransform.YProperty, new System.Windows.Media.Animation.DoubleAnimation(8, 0, time) { EasingFunction = ease, FillBehavior = System.Windows.Media.Animation.FillBehavior.Stop });
+        }
+
+        // Grey bars where the title and two lists will be.
+        FrameworkElement Outline()
+        {
+            Func<double, double, Brush, FrameworkElement> bar = (wide, high, color) => new Border { Width = wide, Height = high, CornerRadius = new CornerRadius(6), Background = color, HorizontalAlignment = HorizontalAlignment.Left };
+            Func<int, FrameworkElement> list = seed =>
+            {
+                var p = Ui.Col(bar(120, 18, Ui.Hover).At(0, 0, 0, 18));
+                for (int i = 0; i < 14; i++) p.Children.Add(Ui.Split(bar(170 + (i * 67 + seed * 41) % 130, 13, Ui.Raised), bar(44, 13, Ui.Raised)).At(0, 0, 0, 17));
+                return Ui.Box(p, 24);
+            };
+            Place at = Places().FirstOrDefault(p => p.Id == PlaceNow());
+            FrameworkElement title = Ui.Text(at == null ? "" : at.Name, 22, null, true).At(28, 16, 0, 12);
+            title.MinHeight = 46;
+            var rest = Page(bar(440, 40, Ui.Panel).At(0, 0, 0, 14), Ui.Columns(new double[] { 0, 14, 0 }, list(1), null, list(2)));
+            var all = Page(title, rest.At(28, 4, 24, 24));
+            all.IsHitTestVisible = false;
+            return all;
         }
 
         void Go(string page, string view = null)
@@ -335,12 +411,73 @@ namespace AutoCraft
             else start = Ui.Primary("Start (" + K("start") + ")", () => Start(mode != 2, mode != 1)).At(0, 4);
             var amount = new List<object> { 0, "Whole tab", 3, "Try 3 first" };
             if (Cfg.StoneLimit != 0 && Cfg.StoneLimit != 3) { amount.Add(Cfg.StoneLimit); amount.Add("First " + Cfg.StoneLimit); }
-            p = Ui.Col(Icons.Get(icon, 124, true), Ui.Text(missing.Count > 0 ? "Almost ready" : "Ready to craft", 34, null, true).Center().At(0, 24),
-                Ui.Text("Open your stash in the game first. Don't touch the mouse during a run.", 16, Ui.Dim).Center().At(0, 8, 0, 30),
-                Ui.Row(Ui.Seg(mode, v => { mode = v; Render(); }, 0, "Craft and sort", 1, "Craft only", 2, "Sort only"), Ui.Seg(Cfg.StoneLimit, v => { Cfg.StoneLimit = v; Changed(); }, amount.ToArray()).At(14)).Center(),
-                start.Center().At(0, 32));
-            p.VerticalAlignment = VerticalAlignment.Center;
-            return p.At(0, 0, 0, 30);
+            return WayStart(missing.Count > 0, start, amount.ToArray());
+        }
+
+        // A drawn scene behind a part of a page, with round corners.
+        static Grid OnScene(string scene, double radius, params UIElement[] items)
+        {
+            var g = new Grid();
+            BitmapSource b = Scene(scene);
+            g.Children.Add(new Border { CornerRadius = new CornerRadius(radius), Background = b == null ? Ui.Panel : new ImageBrush(b) { Stretch = Stretch.UniformToFill, AlignmentX = AlignmentX.Right } });
+            g.Children.Add(new Border { CornerRadius = new CornerRadius(radius), Background = DarkSide });
+            foreach (UIElement i in items) g.Children.Add(i);
+            return g;
+        }
+
+        static readonly Brush DarkSide = new LinearGradientBrush(new GradientStopCollection { new GradientStop(Color.FromArgb(242, 16, 14, 15), 0.12), new GradientStop(Color.FromArgb(150, 16, 14, 15), 0.52), new GradientStop(Color.FromArgb(30, 16, 14, 15), 1) }, new Point(0, 0.8), new Point(1, 0.2));
+
+        FrameworkElement WayStart(bool notReady, FrameworkElement start, object[] amount)
+        {
+            var words = Ui.Col(Ui.Text(notReady ? "Almost ready" : "Ready to craft", 38, null, true),
+                Ui.Text("Open your stash in the game first. Don't touch the mouse during a run.", 16, NameInk).At(0, 4, 0, 18),
+                Ui.Wrap(Ui.Seg(mode, v => { mode = v; Render(); }, 0, "Craft and sort", 1, "Craft only", 2, "Sort only").At(0, 0, 14, 12), Ui.Seg(Cfg.StoneLimit, v => { Cfg.StoneLimit = v; Changed(); }, amount).At(0, 0, 0, 12)),
+                start.At(0, 6));
+            words.VerticalAlignment = VerticalAlignment.Bottom;
+            FrameworkElement stone = Icons.Get(Icons.Waystone(way.StartTier), 200, true);
+            stone.HorizontalAlignment = HorizontalAlignment.Right; stone.VerticalAlignment = VerticalAlignment.Top;
+            Grid hero = OnScene("way", 20, stone.At(0, 40, 60), words.At(34, 34, 34, 34));
+
+            Func<string, string, string, bool, FrameworkElement> orb = (icon, name, what, on) =>
+            {
+                var t = Ui.Col(Ui.Text(name, 16, null, true), Ui.Hint(what)); t.VerticalAlignment = VerticalAlignment.Center;
+                FrameworkElement e = Ui.Columns(new double[] { 52, 0 }, Icons.Get(icon, 40).At(-10), t);
+                if (!on) e.Opacity = 0.35;
+                return e;
+            };
+            bool craft = mode != 2, sort = mode != 1;
+            Func<FrameworkElement> next = () => Ui.Line(Ui.Next, 20, Ui.Dim).At(0, 0, 14);
+            var steps = Ui.Box(Ui.Columns(new double[] { 0, 36, 0, 36, 0, 36, 0 }, orb("Orb of Alchemy", "Alchemy", "Makes it rare", craft), next(), orb("Exalted Orb", "Exalt", "Until it is full", craft), next(), orb("Vaal Orb", "Corrupt", "Can change the tier", craft), next(),
+                orb(Icons.Waystone(16), "Sort", "Into your tabs", sort)), 16, null, 18);
+
+            var rules = new StackPanel();
+            for (int i = 0; i < way.Rules.Count; i++)
+            {
+                SortRule r = way.Rules[i];
+                int at = i;
+                var t = Ui.Col(Ui.Limit(Ui.Text(r.Target.Length > 0 ? r.Target : "No name", 16, null, true), 210), Ui.Hint(Say(r))); t.VerticalAlignment = VerticalAlignment.Center;
+                Button row = Ui.ListRow(Ui.Columns(new double[] { 22, 46, 0 }, Ui.Hint((i + 1).ToString()), Icons.Get(Icons.Waystone(r.Tier), 34).At(-8), t).At(0, 6, 0, 6), false, () => { picked = at; Go("craft", "sort"); }, 52);
+                row.Padding = new Thickness(8, 0, 8, 0);
+                if (!r.Enabled || !sort) row.Opacity = 0.45;
+                System.Windows.Automation.AutomationProperties.SetName(row, "Rule " + (i + 1) + ": " + r.Target);
+                rules.Children.Add(row);
+            }
+            if (way.Rules.Count == 0) rules.Children.Add(Ui.Hint("No rules yet. Add one to say which stones go to which tab.").At(8, 8));
+            var where = Ui.Box(Page(Ui.Split(Ui.Text("Where they go", 18, null, true).At(8), Link("Change", () => Go("craft", "sort"))), Page(Ui.Hint("The first rule that fits wins.").At(8, 0, 0, 8), Keep("way-rules", rules))), 14);
+            RunNote n = app.Runs.LastOrDefault(r => r.What == "way" && r.Count > 0);
+            FrameworkElement done = null;
+            if (n != null)
+            {
+                TextBlock big = Ui.Text(n.Count.ToString("N0", System.Globalization.CultureInfo.InvariantCulture), 32, null, true);
+                done = Ui.Box(Ui.Col(Ui.Hint("Last run"), Ui.Row(big, Ui.Text((n.Count == 1 ? "waystone " : "waystones ") + RunNote.Ago(n.Time(), DateTime.Now), 16, Ui.Dim).At(10, 8))), 20, null, 18).At(0, 14);
+            }
+            var side = new DockPanel();
+            if (done != null) { DockPanel.SetDock(done, Dock.Bottom); side.Children.Add(done); }
+            side.Children.Add(where);
+            var left = new DockPanel();
+            DockPanel.SetDock(steps, Dock.Bottom);
+            left.Children.Add(steps.At(0, 14)); left.Children.Add(hero);
+            return Ui.Columns(new double[] { 0, 14, Wide() > 1500 ? 380 : 320 }, left, null, side).At(24, 4, 24, 24);
         }
 
         FrameworkElement Result()

@@ -165,23 +165,25 @@ namespace AutoCraft
 
         FrameworkElement ListsPage()
         {
-            var cards = new UniformGrid { Columns = 3, Margin = new Thickness(-9, 0, -9, 9) };
+            var cards = new UniformGrid { Columns = Math.Max(2, Math.Min(tab.Lists.Count, Wide() > 1500 ? 3 : 2)), Margin = new Thickness(-9, 0, -9, 9) };
             for (int i = 0; i < tab.Lists.Count; i++) cards.Children.Add(ListCard(i));
-            var types = Ui.Wrap();
+            var types = new UniformGrid { Columns = Wide() > 1400 || TabletMods.Types.Length < 5 ? TabletMods.Types.Length : 4, Margin = new Thickness(-6, 0, -6, 0) };
             foreach (string t in TabletMods.Types)
             {
                 string type = t;
-                Button b = Ui.Raw(Ui.Row(Icons.Get(TabletIcon(type), 34).At(0, 0, 12), Ui.Text(type).Center()), () =>
+                Button b = Ui.Raw(Ui.Col(Icons.Get(TabletIcon(type), 72, true).Center(), Ui.Text(type).Center().At(0, 10)), () =>
                 {
                     int same = tab.Lists.Count(l => l.Type == type);
                     tab.Lists.Add(new TabletList { Type = type, Name = type + (same > 0 ? " " + (same + 1) : ""), Normal = new TabletPrice { Coin = tab.PriceIn }, Nothing = new TabletPrice { Coin = tab.PriceIn } });
                     OpenList(tab.Lists.Count - 1);
-                }, Ui.Raised, Ui.Hover, Ui.Picked, 12, 48, 14);
+                }, Ui.Panel, Ui.Raised, Ui.Hover, 16, 136, 8);
+                b.HorizontalAlignment = HorizontalAlignment.Stretch;
                 AutomationProperties.SetName(b, "New " + type + " list");
-                types.Children.Add(b.At(0, 0, 10, 10));
+                types.Children.Add(b.At(6, 0, 6, 12));
             }
             var p = Ui.Col(Ui.Text("What do you craft today?", 32, null, true), Ui.Text("One list for one kind of tablet. A run uses only the list you open.", 16, Ui.Dim).At(2, 4, 0, 22),
-                cards, Ui.Box(Ui.Col(Ui.Text("New list", 18, null, true), Ui.Hint("Click the tablet you craft. The name is filled in, you can change it later.").At(0, 4, 0, 14), types), 24));
+                tab.Lists.Count > 0 ? cards : null, Ui.Row(Ui.Text(tab.Lists.Count > 0 ? "Start a new list" : "Start your first list", 18, null, true), Ui.Hint("Click the tablet you craft.").At(12, 2)).At(0, 4, 0, 12), types);
+            p.MaxWidth = 1500;
             return Keep("tablists", p.At(28, 10, 24, 24));
         }
 
@@ -193,28 +195,37 @@ namespace AutoCraft
             string state = old > 0 ? Many(old, "price") + (old == 1 ? " is" : " are") + " older than a week or from another league."
                 : l.Last != null && l.Last.Crafted > 0 ? "Last run: " + Many(l.Last.Crafted, "tablet") + (l.Last.Normal > 0 ? ", " + Cash(Math.Abs(l.Last.More()), l) + (l.Last.More() < 0 ? " less" : " more") + " than selling them as normal." : ".")
                 : l.Prices.Count == 0 ? "No prices yet." : "Not crafted yet.";
-            var words = Ui.Col(Cut(Ui.Text(l.Name, 18, null, true)), Cut(Ui.Hint(l.Type + (best == null ? "" : ", " + Many(l.Prices.Count, "price") + ", best " + SayPrice(best)))));
-            words.VerticalAlignment = VerticalAlignment.Center;
-            TextBlock line = Ui.Text(state, 14, old > 0 ? Ui.Amber : Ui.Dim).At(0, 12, 0, 12);
-            line.MinHeight = 40;
-            Button open = at == tab.ListAt ? Ui.Primary("Open", () => OpenList(at)) : Ui.Second("Open", () => OpenList(at));
-            AutomationProperties.SetName(open, "Open " + l.Name);
-            var foot = Ui.Split(Ui.Row(open, Ui.Ghost("Copy", () =>
+            // the whole card opens the list; the small buttons lie on top, because a button inside a button is hard to hit
+            Border open = new Border { Background = at == tab.ListAt ? Ui.Main : Ui.Picked, CornerRadius = new CornerRadius(12), Padding = new Thickness(24, 11, 24, 11), Margin = new Thickness(16, 0, 0, 0), Child = Ui.Text("Open", 16, Brushes.White, true), VerticalAlignment = VerticalAlignment.Bottom };
+            var words = Ui.Col(Cut(Ui.Text(l.Name, 24, null, true)), Cut(Ui.Text((l.Name.StartsWith(l.Type) ? "" : l.Type + ", ") + (best == null ? "no prices yet" : Many(l.Prices.Count, "price") + ", best " + SayPrice(best)), 16, NameInk)),
+                l.Prices.Count == 0 ? null : Ui.Text(state, 14, old > 0 ? Ui.Amber : l.Last != null && l.Last.Crafted > 0 && l.Last.More() > 0 ? Green : Ui.Dim).At(0, 6));
+            var foot = Ui.Split(words, open).At(22, 0, 22, 20);
+            foot.VerticalAlignment = VerticalAlignment.Bottom;
+            FrameworkElement art = Icons.Get(TabletIcon(l.Type), 132, true);
+            art.HorizontalAlignment = HorizontalAlignment.Right; art.VerticalAlignment = VerticalAlignment.Top;
+            Button card = Ui.Raw(OnScene("tab", 18, art.At(0, 24, 32), foot), () => OpenList(at), Ui.Panel, Ui.Raised, Ui.Hover, 20, 250, 0);
+            card.HorizontalAlignment = HorizontalAlignment.Stretch; card.HorizontalContentAlignment = HorizontalAlignment.Stretch; card.VerticalContentAlignment = VerticalAlignment.Stretch;
+            AutomationProperties.SetName(card, "Open " + l.Name);
+            Button copyIt = Ui.Icon(Ui.Copy, "Copy " + l.Name, () =>
             {
                 TabletList copy = ser.Deserialize<TabletList>(ser.Serialize(l));
                 copy.Name = l.Name + " copy"; copy.Last = null;
                 tab.Lists.Insert(at + 1, copy);
                 if (tab.ListAt > at) tab.ListAt++;
                 Changed();
-            }).At(6)), Ui.Icon(Ui.Bin, "Delete " + l.Name, () =>
+            }, NameInk), binIt = Ui.Icon(Ui.Bin, "Delete " + l.Name, () =>
             {
                 int was = tab.ListAt;
                 tab.Lists.RemoveAt(at);
                 if (tab.ListAt > at || tab.ListAt >= tab.Lists.Count) tab.ListAt = Math.Max(0, tab.ListAt - 1);
                 Changed();
                 Toast("List deleted: " + l.Name, "Undo", () => { tab.Lists.Insert(Math.Min(at, tab.Lists.Count), l); tab.ListAt = was; Changed(); });
-            }));
-            return Ui.Box(Ui.Col(Ui.Columns(new double[] { 58, 0 }, Icons.Get(TabletIcon(l.Type), 46).At(-4), words), line, foot), 22, at == tab.ListAt ? Ui.Raised : null).At(9, 0, 9, 18);
+            }, NameInk);
+            var small = Ui.Row(copyIt, binIt.At(2));
+            small.HorizontalAlignment = HorizontalAlignment.Left; small.VerticalAlignment = VerticalAlignment.Top;
+            var both = new Grid();
+            both.Children.Add(card); both.Children.Add(small.At(14, 14));
+            return both.At(9, 0, 9, 18);
         }
 
         // ---------- prices ----------

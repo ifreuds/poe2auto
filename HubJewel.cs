@@ -99,9 +99,9 @@ namespace AutoCraft
                 right.HorizontalAlignment = HorizontalAlignment.Right;
                 right.IsEnabled = !running;
             }
-            var links = Ui.Row(craft && craftAt != null && Story.Worth(craftAt) ? Link("Summary", () => OpenStory(craftAt, true)) : null, craft ? Link("Gear rolling", () => { jewelView = "roll"; Go("jewel"); }) : Link("Crafting log", OpenLog), right);
+            var links = Ui.Row(craft && craftAt != null && Story.Worth(craftAt) ? Link("Summary", () => OpenStory(craftAt, true)) : null, craft ? Link("Chaos rolling", () => { jewelView = "roll"; Go("jewel"); }) : Link("Crafting log", OpenLog), right);
             links.HorizontalAlignment = HorizontalAlignment.Right;
-            return Page(TopBar(craft ? "Crafting log" : "Gear rolling", craft ? null : tabs, links), running ? Rolling() : jewelView == "log" ? LogPage() : jewelView == "craft" ? CraftPage() : jewelPick == "start" ? StartPage() : jewelPick == "gear" ? GearPage() : result != null || resultText.Length > 0 ? JewelResult() : jewelPick == "mods" ? JewelPicker() : RollPage());
+            return Page(TopBar(craft ? "Crafting log" : "Chaos rolling", craft ? null : tabs, links), running ? Rolling() : jewelView == "log" ? LogPage() : jewelView == "craft" ? CraftPage() : jewelPick == "start" ? StartPage() : jewelPick == "gear" ? GearPage() : result != null || resultText.Length > 0 ? JewelResult() : jewelPick == "mods" ? JewelPicker() : RollPage());
         }
 
         // ---------- roll ----------
@@ -197,7 +197,7 @@ namespace AutoCraft
             {
                 if (got == null) { Toast(end ?? "Could not read the item.", "Try again", ReadItem); return; }
                 Log("Read: " + got.Summary());
-                if (!UseItem(got)) Toast((got.Base.Length > 0 ? got.Base : "This item") + " is not a type that gear rolling knows.", null, null);
+                if (!UseItem(got)) Toast((got.Base.Length > 0 ? got.Base : "This item") + " is not a type that chaos rolling knows.", null, null);
             }, 1);
         }
 
@@ -386,7 +386,7 @@ namespace AutoCraft
                 if (rows.Children.Count == 0) rows.Children.Add(Ui.Text("Nothing found", 16, Ui.Dim).At(14, 6));
             };
             fill();
-            TextBox box = Ui.Input(find, s => { find = s; fill(); });
+            TextBox box = Ui.Input(find, s => { find = s; fill(); }).Renews();
             System.Windows.Automation.AutomationProperties.SetName(box, "Search bases");
             var hint = Ui.Text("Search", 16, Ui.Dim).At(16); hint.IsHitTestVisible = false;
             Action see = () => hint.Visibility = box.Text.Length == 0 ? Visibility.Visible : Visibility.Hidden;
@@ -508,7 +508,7 @@ namespace AutoCraft
                 body.Content = Halves(ModList(true, set, each, on, pick, null), ModList(false, set, each, on, pick, null));
             };
             fill();
-            TextBox box = Ui.Input(find, s => { find = s; fill(); });
+            TextBox box = Ui.Input(find, s => { find = s; fill(); }).Renews();
             System.Windows.Automation.AutomationProperties.SetName(box, "Search modifiers");
             box.Loaded += delegate { box.Focus(); };
             var hint = Ui.Text("Search", 16, Ui.Dim).At(16); hint.IsHitTestVisible = false;
@@ -590,7 +590,7 @@ namespace AutoCraft
         {
             if (running || demo) return;
             // never put chaos orbs on an item that is being crafted by hand
-            if (jewelView == "craft") { Flash("Open Gear rolling first, then press " + K("start") + " to roll.", "", Ui.Amber); return; }
+            if (jewelView == "craft") { Flash("Open Chaos rolling first, then press " + K("start") + " to roll.", "", Ui.Amber); return; }
             if (jewelView != "log" && jewelPick == "start") { ReadItem(); return; }
             Save();
             List<string> missing = JewelMissing();

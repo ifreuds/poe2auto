@@ -262,7 +262,7 @@ namespace AutoCraft
                 if (later.Count > 0) Dispatcher.BeginInvoke(next, System.Windows.Threading.DispatcherPriority.Background);
             };
             fill();
-            TextBox find = Ui.Input(searchFind, x => { searchFind = x; fill(); });
+            TextBox find = Ui.Input(searchFind, x => { searchFind = x; fill(); }).Renews();
             AutomationProperties.SetName(find, "Find a modifier");
             var which = new Border();
             Action choose = null;

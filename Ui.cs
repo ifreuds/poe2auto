@@ -258,6 +258,10 @@ namespace AutoCraft
 
         // ---------- fields ----------
 
+        const string All = "all";
+        // For search boxes: the next click starts a new search.
+        public static TextBox Renews(this TextBox b) { b.Tag = All; return b; }
+
         static ControlTemplate InputTemplate(bool line, Brush fill)
         {
             string key = "input/" + line + "/" + fill;
@@ -284,6 +288,17 @@ namespace AutoCraft
         {
             var b = new TextBox { Text = value, Template = InputTemplate(line, fill ?? Raised), Foreground = Ink, CaretBrush = Ink, SelectionBrush = Main, FontSize = size, FontWeight = line ? FontWeights.SemiBold : FontWeights.Normal, Height = 44, FocusVisualStyle = null };
             b.TextChanged += delegate { changed(b.Text); };
+            // a number is nearly always replaced, so the first click or Tab selects all of it
+            Func<bool> whole = () => Equals(b.Tag, All) || b.Text.Length > 0 && b.Text.All(c => char.IsDigit(c) || c == '.' || c == ',');
+            b.PreviewMouseLeftButtonDown += (o, e) =>
+            {
+                if (b.IsKeyboardFocusWithin || !whole()) return;
+                b.Focus(); b.SelectAll();
+                e.Handled = true;
+            };
+            b.GotKeyboardFocus += delegate { if (whole()) b.SelectAll(); };
+            // Enter = done
+            b.KeyDown += (o, e) => { if (e.Key == Key.Enter && !e.Handled && whole()) Keyboard.ClearFocus(); };
             return b;
         }
 

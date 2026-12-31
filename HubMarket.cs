@@ -225,6 +225,8 @@ namespace AutoCraft
             return pinsHere;
         }
 
+        static readonly Brush PinsBack = Ui.Hex("#0f0d0e");
+
         void PinsChanged()
         {
             MarketLeague l = Prices();
@@ -239,7 +241,7 @@ namespace AutoCraft
                 Image pic = Icons.Art(i.Art, pinsThin ? 22 : 24);
                 TextBlock price = NoWrap(Ui.Text(pinsThin ? q.Tiny : q.Price, pinsThin ? 12 : 15));
                 UIElement face = pinsThin ? (UIElement)Ui.Col(pic.Center(), price.Center()) : Ui.Split(Ui.Row(pic.At(0, 0, 12), price), ChangeText(q, 14));
-                Button b = Ui.Raw(face, () => { mktAt = id; Go("market"); }, Ui.None, Ui.Raised, Ui.Hover, 10, pinsThin ? 42 : 28, pinsThin ? 0 : 12);
+                Button b = Ui.Raw(face, () => { mktAt = id; Go("market"); }, Ui.None, Ui.Raised, Ui.Hover, 10, pinsThin ? 38 : 27, pinsThin ? 0 : 8);
                 b.HorizontalAlignment = HorizontalAlignment.Stretch;
                 if (!pinsThin) b.HorizontalContentAlignment = HorizontalAlignment.Stretch;
                 b.ToolTip = FullName(i) + "\n" + (q.Unit == MarketList.PerDivine ? MarketList.Number(q.Now) + " for 1 Divine Orb" : q.Price) + (q.Moved.Length > 0 ? ", " + q.Moved + " in 24 hours" : "") + "\nDrag to move it. Right-click to change the currency.";
@@ -252,7 +254,8 @@ namespace AutoCraft
             pinsHere.Margin = pinsThin ? new Thickness(-9, 0, -9, 0) : new Thickness(0);
             if (rows.Count == 0) { pinsHere.Content = null; return; }
             FrameworkElement all = Draggable(p, rows, (a, b) => MovePin(ids[a], ids[b]));
-            pinsHere.Content = Ui.Col(new Border { Height = 1, Background = Ui.Hover, Margin = new Thickness(pinsThin ? 17 : 12, 4, pinsThin ? 17 : 12, 5) }, all);
+            if (pinsThin) pinsHere.Content = Ui.Col(new Border { Height = 1, Background = Ui.Hover, Margin = new Thickness(19, 6, 19, 5) }, all);
+            else pinsHere.Content = new Border { Background = PinsBack, CornerRadius = new CornerRadius(12), Padding = new Thickness(2, 4, 2, 4), Margin = new Thickness(0, 11, 0, 0), Child = all };
         }
 
         void MovePin(string id, string to)
@@ -387,7 +390,7 @@ namespace AutoCraft
             };
             mktFill = fill;
 
-            TextBox find = Ui.Input(mktFind, s => { mktFind = s; mktShow = 40; scrolled.Remove("market"); fill(); });
+            TextBox find = Ui.Input(mktFind, s => { mktFind = s; mktShow = 40; scrolled.Remove("market"); fill(); }).Renews();
             AutomationProperties.SetName(find, "Search all prices");
             var hint = Ui.Text("Search all prices", 16, Ui.Dim).At(16); hint.IsHitTestVisible = false;
             Action see = () => hint.Visibility = find.Text.Length == 0 ? Visibility.Visible : Visibility.Hidden;

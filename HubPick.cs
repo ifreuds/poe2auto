@@ -64,7 +64,7 @@ namespace AutoCraft
                 }
             };
             fill();
-            TextBox box = Ui.Input(find, s => { find = s; fill(); });
+            TextBox box = Ui.Input(find, s => { find = s; fill(); }).Renews();
             System.Windows.Automation.AutomationProperties.SetName(box, "Search modifiers");
             box.Loaded += delegate { box.Focus(); };
             var search = new Grid();

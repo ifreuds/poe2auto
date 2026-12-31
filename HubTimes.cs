@@ -125,10 +125,10 @@ namespace AutoCraft
             time("Waystones, pick modifiers", () => { picking = "must"; Render(); }); picking = null;
             if (tab.Lists.Count == 0) { tab.Lists.Add(new TabletList { Name = "Ritual", Type = "Ritual" }); tab.ListAt = 0; }
             foreach (string v in new[] { "lists", "prices", "plan", "craft", "odds" }) { string x = v; time("Tablets, " + v, () => OpenCrafter("tab", x)); }
-            UseKind("Amulet"); jewelPick = null; jewelView = "roll"; time("Gear rolling", () => Go("jewel"));
-            jewelPick = "gear"; time("Gear rolling, pick an item", Render);
-            jewelPick = "mods"; time("Gear rolling, modifiers", Render); jewelPick = null;
-            jewelView = "log"; time("Gear rolling, past rolls", Render);
+            UseKind("Amulet"); jewelPick = null; jewelView = "roll"; time("Chaos rolling", () => Go("jewel"));
+            jewelPick = "gear"; time("Chaos rolling, pick an item", Render);
+            jewelPick = "mods"; time("Chaos rolling, modifiers", Render); jewelPick = null;
+            jewelView = "log"; time("Chaos rolling, past rolls", Render);
             jewelView = "craft"; craftAt = null; time("Crafting log, list", Render);
             craftAt = crafts.Count > 0 ? crafts[0] : null; story = null; time("Crafting log, one item", Render); craftAt = null; jewelView = "roll";
             page = "mods"; bookKind = ""; time("Mod book", Render);

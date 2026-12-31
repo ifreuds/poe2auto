@@ -489,7 +489,7 @@ namespace AutoCraft
                 tiles.Children.Add(w);
             };
             fill();
-            TextBox box = Ui.Input(matFind, s => { matFind = s; fill(); });
+            TextBox box = Ui.Input(matFind, s => { matFind = s; fill(); }).Renews();
             System.Windows.Automation.AutomationProperties.SetName(box, "Search materials");
             var hint = Ui.Text("Search all materials", 16, Ui.Dim).At(16); hint.IsHitTestVisible = false;
             Action see = () => hint.Visibility = box.Text.Length == 0 ? Visibility.Visible : Visibility.Hidden;

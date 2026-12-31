@@ -347,7 +347,7 @@ namespace AutoCraft
                 find = s;
                 if (wait != null) wait.Stop();
                 wait = After(120, fill);
-            });
+            }).Renews();
             System.Windows.Automation.AutomationProperties.SetName(box, words);
             box.Loaded += delegate { box.Focus(); box.CaretIndex = box.Text.Length; };
             var hint = Ui.Text(words, 16, Ui.Dim).At(16); hint.IsHitTestVisible = false; hint.TextWrapping = TextWrapping.NoWrap;
