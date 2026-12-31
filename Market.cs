@@ -23,7 +23,7 @@ namespace AutoCraft
     public static class Market
     {
         public class Rates { public string League; public double Traded, Exalted; /* Exalted Orbs per Divine Orb, 0 = not traded */ public Dictionary<string, double> PerDivine = new Dictionary<string, double>();
-            public Dictionary<string, double> Prices = new Dictionary<string, double>(); /* everything traded, in Divine Orbs, by id without "Metadata/Items/" */ }
+            public Dictionary<string, double> Prices = new Dictionary<string, double>(); /* everything traded, in Divine Orbs, by id without "Metadata/Items/" */ internal List<Trade> Trades = new List<Trade>(); }
 
         const string Items = "Metadata/Items/", Path = Items + "Currency/";
         static readonly string[] Ids = { "CurrencyRerollRare", "CurrencyRerollRare2", "CurrencyRerollRare3" }; // as ChaosOrbs.All
@@ -67,6 +67,7 @@ namespace AutoCraft
                 r.Exalted = Math.Round(per(ExaltedId, DivineId), 1);
                 double[] t;
                 if (l.Value.TryGetValue(DivineId + "|" + Ids[0], out t)) r.Traded = t[0];
+                if (trades.ContainsKey(l.Key)) r.Trades = trades[l.Key];
                 if (trades.ContainsKey(l.Key)) Fill(r.Prices, trades[l.Key], per(ExaltedId, DivineId), chaos);
                 if (r.PerDivine.Count > 0) all.Add(r);
             }
@@ -75,7 +76,19 @@ namespace AutoCraft
 
         // ---------- the price of everything ----------
 
-        struct Trade { public string What, For; public double Units, Paid; }
+        // The prices of several hours together, in Divine Orbs. Empty when the league has too few trades.
+        public static Dictionary<string, double> Together(IEnumerable<List<Rates>> hours, string league)
+        {
+            List<Trade> all = hours.SelectMany(h => h.Where(r => r.League == league)).SelectMany(r => r.Trades).GroupBy(t => t.What + "|" + t.For)
+                .Select(g => new Trade { What = g.First().What, For = g.First().For, Units = g.Sum(t => t.Units), Paid = g.Sum(t => t.Paid) }).ToList();
+            Func<string, double> per = id => all.Where(t => t.What == "Currency/" + id && t.For == DivineId).Select(t => t.Units / t.Paid).FirstOrDefault();
+            var prices = new Dictionary<string, double>();
+            double exalted = per(ExaltedId), chaos = per(Ids[0]);
+            if (exalted > 0 && chaos > 0) Fill(prices, all, exalted, chaos);
+            return prices;
+        }
+
+        internal struct Trade { public string What, For; public double Units, Paid; }
 
         static void Note(Dictionary<string, List<Trade>> trades, string league, Dictionary<string, object> v)
         {
@@ -89,7 +102,7 @@ namespace AutoCraft
                     l.Add(new Trade { What = ids[i].Substring(Items.Length), For = ids[1 - i].Substring(Path.Length), Units = n[i], Paid = n[1 - i] });
         }
 
-        // Most things are traded for Exalted, Chaos and Divine Orbs. The kind of trade with the most pieces counts,
+        // Most things are traded for Exalted, Chaos and Divine Orbs. The coin that most of the value is paid in counts,
         // because one odd trade must not decide the price.
         static void Fill(Dictionary<string, double> prices, List<Trade> trades, double exalted, double chaos)
         {
@@ -98,7 +111,7 @@ namespace AutoCraft
             if (chaos > 0) worth[Ids[0]] = 1 / chaos;
             foreach (IGrouping<string, Trade> g in trades.Where(t => worth.ContainsKey(t.For)).GroupBy(t => t.What))
             {
-                Trade best = g.OrderByDescending(t => t.Units).First();
+                Trade best = g.OrderByDescending(t => t.Paid * worth[t.For]).First();
                 prices[g.Key] = best.Paid / best.Units * worth[best.For];
             }
             foreach (KeyValuePair<string, double> w in worth) prices["Currency/" + w.Key] = w.Value;

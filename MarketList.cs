@@ -126,7 +126,47 @@ namespace AutoCraft
         // A private league trades like the biggest one, which comes first.
         public MarketLeague For(string league) { return Leagues.FirstOrDefault(l => l.Name == league) ?? Leagues[0]; }
 
-        public DateTime Until() { return new DateTime(1970, 1, 1, 0, 0, 0, DateTimeKind.Utc).AddSeconds(Time); }
+        static DateTime At(long unix) { return new DateTime(1970, 1, 1, 0, 0, 0, DateTimeKind.Utc).AddSeconds(unix); }
+        public DateTime Until() { return At(Time); }
+
+        // Uniques and tablets are only as new as the file itself.
+        long made;
+        public DateTime Made() { return At(made > 0 ? made : Time); }
+
+        // GitHub does not make the file every hour. In between, the exchange prices come from the newest hours of GGG's feed;
+        // the older points and everything from poe.ninja stay as they are. hours: newest first, end: when the newest one closed.
+        public void Renew(List<List<Market.Rates>> hours, long end)
+        {
+            if (hours.Count == 0 || end <= Time) return;
+            int shift = (int)Math.Round((end - Time) / 3600.0 / Step); // new points; 0 = only the last one moves
+            foreach (MarketLeague l in Leagues)
+            {
+                Dictionary<string, double> seen = Market.Together(hours, l.Name);
+                Func<string, double> now = id => { double p; return seen.TryGetValue(id, out p) ? p : 0; };
+                double chaos = now("Currency/CurrencyRerollRare"), exalted = now("Currency/CurrencyAddModToRare");
+                if (chaos <= 0 || exalted <= 0) continue;
+                Next(l.Chaos, 1 / chaos, shift);
+                Next(l.Exalted, 1 / exalted, shift);
+                foreach (MarketItem i in l.Items.Where(i => i.Exchange))
+                {
+                    double p = now(i.Id);
+                    if (p > 0) i.Price = p;
+                    Next(i.Days, i.Price, shift);
+                }
+            }
+            if (made == 0) made = Time;
+            Time = end;
+        }
+
+        static void Next(List<double?> points, double now, int shift)
+        {
+            int n = points.Count;
+            if (n == 0) return;
+            if (shift == 0) { points[n - 1] = now; return; }
+            for (int k = 1; k < shift; k++) points.Add(null);
+            points.Add(now);
+            points.RemoveRange(0, points.Count - n);
+        }
 
         // A list comes out every hour, some minutes after the hour is over.
         public bool Old(DateTime utc) { return (utc - Until()).TotalMinutes > 80; }
