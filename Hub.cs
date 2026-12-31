@@ -57,7 +57,7 @@ namespace AutoCraft
 
     public partial class Hub : Window
     {
-        public const string Version = "1.11"; // raise with every build that is handed out
+        public const string Version = "1.12"; // raise with every build that is handed out
 
         string page = "home", kind = "way", view = "craft"; // page: home / craft / jewel / mods / price / market / settings, see PlaceNow()
         int mode;          // 0 craft and sort, 1 craft only, 2 sort only
@@ -95,7 +95,9 @@ namespace AutoCraft
             root.SizeChanged += delegate { MenuFits(); };
             WindowStartupLocation = WindowStartupLocation.CenterScreen;
             root.Children.Add(body); root.Children.Add(toast); root.Children.Add(guide);
+            PreviewKeyDown += KeyPressed;
             PreviewKeyDown += GuideKeys;
+            Deactivated += delegate { if (keyAsk != null) { EndKeyAsk(null); Render(); } };
             if (demo) { var free = new Canvas(); free.Children.Add(root); Content = free; } // not cut off at the edge of a small screen
             else Content = root;
             if (!demo) Icons.DownloadInBackground(Dispatcher);
@@ -137,6 +139,7 @@ namespace AutoCraft
         {
             CommitName();
             commitName = null;
+            if (keyAsk != null && (page != "settings" || settingsAt != "keys")) EndKeyAsk(null);
             body.Child = WithMenu(page == "home" ? Home() : page == "settings" ? Settings() : page == "jewel" ? Gear() : page == "mods" ? Page(TopBar("Mod book", null, null), ModBook()) : page == "price" ? Page(TopBar("Price check", null, null), PricePage()) : page == "market" ? Page(TopBar("Market prices", null, null), MarketPage()) : Crafter());
             if (loaded && !demo) Dispatcher.BeginInvoke((Action)GuideFirstTime, DispatcherPriority.Background);
         }
@@ -284,7 +287,7 @@ namespace AutoCraft
                     bars.Children.Add(Ui.Col(line, Ui.Text(names[i], 14, i == now.Index ? Ui.Ink : Ui.Dim).Center()));
                 }
                 p.Children.Add(bars);
-                p.Children.Add(Ui.Second("Stop (F9)", () => stopFlag = true).Center());
+                p.Children.Add(Ui.Second("Stop (" + K("stop") + ")", () => stopFlag = true).Center());
                 p.VerticalAlignment = VerticalAlignment.Center; p.HorizontalAlignment = HorizontalAlignment.Center;
                 return p;
             }
@@ -298,7 +301,7 @@ namespace AutoCraft
                 start = Message(Ui.Amber, first.Item1, missing.Count == 1 ? "Then you are ready." : missing.Count + " things to set before you can start.", Ui.Primary("Set it", first.Item2).At(24));
                 start.MinWidth = 560;
             }
-            else start = Ui.Primary("Start (F8)", () => Start(mode != 2, mode != 1)).At(0, 4);
+            else start = Ui.Primary("Start (" + K("start") + ")", () => Start(mode != 2, mode != 1)).At(0, 4);
             var amount = new List<object> { 0, "Whole tab", 3, "Try 3 first" };
             if (Cfg.StoneLimit != 0 && Cfg.StoneLimit != 3) { amount.Add(Cfg.StoneLimit); amount.Add("First " + Cfg.StoneLimit); }
             p = Ui.Col(Icons.Get(icon, 124, true), Ui.Text(missing.Count > 0 ? "Almost ready" : "Ready to craft", 34, null, true).Center().At(0, 24),
@@ -313,7 +316,7 @@ namespace AutoCraft
         {
             RunResult r = last;
             var p = new StackPanel { MaxWidth = 760 };
-            Button again = Ui.Primary(r.Finished ? "Run again (F8)" : "Continue (F8)", () => Start(mode != 2, mode != 1));
+            Button again = Ui.Primary((r.Finished ? "Run again (" : "Continue (") + K("start") + ")", () => Start(mode != 2, mode != 1));
             if (!r.Finished) p.Children.Add(Message(Ui.Amber, r.End, r.End.StartsWith("Out of currency") ? "Refill the tab, then continue. Finished " + Things + " are skipped." : r.Error ? "Check your cursor and your inventory, then continue. Finished " + Things + " are skipped." : "You can go on where it stopped.", again.At(24)).At(0, 0, 0, 28));
             var count = new TextBlock { VerticalAlignment = VerticalAlignment.Bottom };
             count.Inlines.Add(new Run(r.Count.ToString()) { FontSize = 64, FontWeight = FontWeights.SemiBold });
@@ -679,7 +682,7 @@ namespace AutoCraft
             }
             else ask = s.Ask[step] + ", then press";
             p.Children.Add(Ui.Text(ask, 16, Ui.Dim).Center().At(0, 20));
-            p.Children.Add(new Border { Background = Ui.Raised, CornerRadius = new CornerRadius(16), BorderBrush = Ui.Bg, BorderThickness = new Thickness(0, 0, 0, 3), Padding = new Thickness(26, small ? 10 : 16, 26, small ? 10 : 16), Child = Ui.Text("F6", small ? 24 : 32, null, true) }.Center().At(0, 14));
+            p.Children.Add(new Border { Background = Ui.Raised, CornerRadius = new CornerRadius(16), BorderBrush = Ui.Bg, BorderThickness = new Thickness(0, 0, 0, 3), Padding = new Thickness(26, small ? 10 : 16, 26, small ? 10 : 16), Child = Ui.Text(K("save"), small ? 24 : 32, null, true) }.Center().At(0, 14));
             p.Children.Add((small ? Ui.Ghost("Or in 3 seconds", CaptureSoon) : Ui.Second("Or save it in 3 seconds", CaptureSoon)).Center().At(0, 14));
             if (s.Auto != null && s.ByHand()) p.Children.Add(Ui.Second("Use the pre-set position", () => { s.Auto(); answers = null; ResetStep(); Changed(); }).Center().At(0, 12));
             return p;
@@ -901,7 +904,7 @@ namespace AutoCraft
         FrameworkElement Keys()
         {
             var p = Ui.Col(Ui.Text("Keys and speed", 24, null, true).At(0, 0, 0, 22),
-                Ui.Row(Key("F6", "Save a position"), Key("F7", "Save an item to the crafting log"), Key("F8", "Start"), Key("F9", "Stop at once")).At(0, 0, 0, 26),
+                KeyRows(),
                 Ui.Text("Copy an item with"), Ui.Hint("The keys that copy an item's text in your game.").At(0, 0, 0, 8),
                 Ui.Seg(app.CopyHotkey, v => { app.CopyHotkey = v; Changed(); }, "Ctrl+Shift+C", "Ctrl+Shift+C", "Ctrl+C", "Ctrl+C", "Ctrl+Alt+C", "Ctrl+Alt+C").At(0, 0, 0, 20),
                 Ui.Text("Move items with"), Ui.Hint("Ctrl+Shift moves them to the open tab, even if another tab has an affinity.").At(0, 0, 0, 8),

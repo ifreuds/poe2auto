@@ -123,6 +123,24 @@ namespace AutoCraft
             var icons = ser.Deserialize<Dictionary<string, List<string>>>(File.ReadAllText("icons.json"));
             Check(Layout.Currency.All(c => icons.ContainsKey(c.Name)) && icons.Values.All(l => l.Count > 0 && l.All(x => x.StartsWith("https://"))), "every currency has an icon link");
 
+            // keys
+            var keys = new Dictionary<string, string>(); KeyAction swapped;
+            Func<string, string> now = id => KeyAction.KeyOf(keys, id).ToString();
+            Func<string, HotKey> hot = HotKey.Parse;
+            Check(now("price") == "F10" && now("start") == "F8" && now("stop") == "F9" && now("item") == "F7" && now("save") == "F6", "keys: the pre-set ones stay F6 to F10");
+            Check(new[] { "F1", "Ctrl+D", "Ctrl+Alt+Shift+Num 5", "Shift+Page Up", "Alt+1" }.All(x => hot(x).ToString() == x) && hot("") == null && hot("Win+D") == null && hot("Ctrl+") == null, "keys: written and read again");
+            Check(hot("Ctrl+Shift+D").Mods == 6 && hot("Alt+D").Mods == 1 && hot("F10").Vk == 0x79, "keys: numbers for Windows");
+            Check(new[] { "D", "Shift+D", "5", "Num 5", "Ctrl+C", "Ctrl+Shift+C", "Ctrl+Alt+C", "Ctrl+V", "Alt+F4", "F12" }.All(x => hot(x).Problem() != null), "keys: refuses keys that are needed elsewhere");
+            Check(new[] { "F5", "Ctrl+D", "Alt+D", "Insert", "Ctrl+Shift+V" }.All(x => hot(x).Problem() == null), "keys: takes the others");
+            Check(KeyAction.Choose(keys, "price", hot("Ctrl+D"), out swapped) == null && swapped == null && now("price") == "Ctrl+D" && keys.Count == 1, "keys: a free key");
+            Check(KeyAction.Choose(keys, "price", hot("F8"), out swapped) == null && swapped.Id == "start" && now("price") == "F8" && now("start") == "Ctrl+D", "keys: a used key is swapped");
+            Check(KeyAction.Choose(keys, "price", hot("Ctrl+F9"), out swapped) != null && KeyAction.Choose(keys, "stop", hot("Ctrl+F8"), out swapped) != null && now("price") == "F8" && now("stop") == "F9", "keys: nothing shares a key with stop");
+            Check(KeyAction.Choose(keys, "stop", hot("F8"), out swapped) == null && now("stop") == "F8" && now("price") == "F9", "keys: stop can be swapped too");
+            Check(ser.Deserialize<AppSettings>(ser.Serialize(new AppSettings { Keys = keys })).Keys["stop"] == "F8" && ser.Deserialize<AppSettings>("{}").Keys.Count == 0, "keys: saved, and old settings have the pre-set ones");
+            keys["save"] = "nonsense"; keys["item"] = "D";
+            Check(now("save") == "F6" && now("item") == "F7", "keys: a broken key in the file is the pre-set one");
+            Check(RealGame.HasTiers("Rarity: Rare\r\n{ Prefix Modifier") && !RealGame.HasTiers("Rarity: Rare\r\n+10 to Life") && RealGame.HasTiers("Rarity: Currency\r\nChaos Orb"), "one item: knows a copy without tiers");
+
             Console.WriteLine(failed == 0 ? "ALL PASSED" : failed + " FAILED");
             return failed;
         }

@@ -27,18 +27,18 @@ namespace AutoCraft
         {
             { "way", new[] {
                 new Slide("way-tab.jpg", "Put the waystones in one tab", "Fill it column by column, from the top left. The first empty slot is the end for the app."),
-                new Slide("way-setup.jpg", "Show the app your tabs", "Do this once. Open a tab in the game, point at it and press F6."),
+                new Slide("way-setup.jpg", "Show the app your tabs", "Do this once. Open a tab in the game, point at it and press {save}."),
                 new Slide("way-sort.jpg", "Say where each waystone goes", "The first rule that fits wins. Drag the rules to change their order."),
-                new Slide("way-run.jpg", "Start with F8, stop with F9", "The app crafts and sorts the whole tab. F9 stops it at once.") } },
+                new Slide("way-run.jpg", "Start with {start}, stop with {stop}", "The app crafts and sorts the whole tab. {stop} stops it at once.") } },
             { "tab", new[] {
                 new Slide("tab-start.jpg", "One list for each kind of tablet", "Click the tablet you craft. The app remembers the prices and the last run of every list."),
                 new Slide("tab-goals.jpg", "Tick, look, type the price", "Tick 1 to 4 modifiers, open the trade search, type what such a tablet costs and add it. The best price is always first."),
                 new Slide("tab-sort.jpg", "The app finds the best way", "It compares regal and exalt with alchemy for every kind of tablet. Click another choice to decide yourself."),
-                new Slide("tab-run.jpg", "Craft and sort in one tab", "Open the stash in the game and press F8. The finished tablets lie in groups, the most valuable ones first.") } },
+                new Slide("tab-run.jpg", "Craft and sort in one tab", "Open the stash in the game and press {start}. The finished tablets lie in groups, the most valuable ones first.") } },
             { "roll", new[] {
                 new Slide("roll-start.jpg", "Put the item in the middle slot", "Open the currency tab in the game and put a rare item in the middle slot. Auto detect reads it without a click."),
                 new Slide("roll-mods.jpg", "Pick what you want", "One hit is enough to stop. The slider asks for a better tier, and the app shows what it costs on average."),
-                new Slide("roll-hit.jpg", "Press F8 and let it roll", "It stops on a hit, when the orbs run out, or at your limit. Every item is kept under Past rolls.") } },
+                new Slide("roll-hit.jpg", "Press {start} and let it roll", "It stops on a hit, when the orbs run out, or at your limit. Every item is kept under Past rolls.") } },
             { "mods", new[] {
                 new Slide("mods-find.jpg", "Choose an item", "Click a picture, or search a modifier to see which items can have it. The app can also read your item from the game."),
                 new Slide("mods.jpg", "Everything it can get", "The big number is the chance among prefixes or suffixes. Click modifiers to open their tiers, as many as you like."),
@@ -48,13 +48,13 @@ namespace AutoCraft
                 new Slide("log.jpg", "Every rolled item is here", "Type the base cost and the price when you know them. Items without prices wait and do not count yet.") } },
             { "craft", new[] {
                 new Slide("craft-list.jpg", "Start with an item", "Make a new one, or go on with an item you rolled. Its cost comes along."),
-                new Slide("craft-key.jpg", "Use a currency, then press F7", "Hover the item in the game and press F7. The app saves the item and compares it with the step before."),
+                new Slide("craft-key.jpg", "Use a currency, then press {item}", "Hover the item in the game and press {item}. The app saves the item and compares it with the step before."),
                 new Slide("craft-guess.jpg", "Click what you used", "Only what can make this change is listed. You can also skip it and choose later."),
                 new Slide("craft-many.jpg", "Many orbs can be one step", "Rolled 150 Chaos Orbs? Type 150. Omens that fit are below, one click adds them."),
                 new Slide("craft-money.jpg", "See what it has to sell for", "All steps are added up. Type your price and the app shows the profit.") } },
             { "settings", new[] {
                 new Slide("set-currency.jpg", "One currency tab for everything", "The slots are pre-set. Check in the game shows if they fit your screen."),
-                new Slide("set-keys.jpg", "Four keys are enough", "F6 saves a position, F7 saves an item to the crafting log, F8 starts and F9 stops.") } }
+                new Slide("set-keys.jpg", "A few keys are enough", "{price} checks a price, {start} starts and {stop} stops. Click a key to change it.") } }
         };
     }
 
@@ -88,6 +88,13 @@ namespace AutoCraft
             Save();
         }
 
+        // "{start}" in a slide is the key that was chosen for it.
+        string WithKeys(string s)
+        {
+            foreach (KeyAction a in KeyAction.All) s = s.Replace("{" + a.Id + "}", K(a.Id));
+            return s;
+        }
+
         void ShowSlide()
         {
             Slide[] all = Guide.Pages[guideAt];
@@ -98,7 +105,7 @@ namespace AutoCraft
             Button next = Ui.Primary(slide + 1 < all.Length ? "Next" : "Got it", () => { if (slide + 1 < all.Length) { slide++; ShowSlide(); } else CloseGuide(); });
             var buttons = Ui.Row(slide > 0 ? Ui.Ghost("Back", () => { slide--; ShowSlide(); }).At(0, 0, 6) : null, next);
             var never = app.Seen.Contains(Guide.Off) ? null : Ui.Ghost("Don't show guides by themselves", () => { app.Seen.Add(Guide.Off); CloseGuide(); });
-            var card = Ui.Box(Ui.Col(pic, Ui.Split(Ui.Text(s.Title, 24, null, true), Ui.Icon(Ui.Cross, "Close the guide", CloseGuide)).At(0, 14, 0, 2), Ui.Text(s.Text, 16, Ui.Dim).At(0, 0, 0, 16), Ui.Split(Ui.Row(dots, never), buttons)), 20, Ui.Raised, 22);
+            var card = Ui.Box(Ui.Col(pic, Ui.Split(Ui.Text(WithKeys(s.Title), 24, null, true), Ui.Icon(Ui.Cross, "Close the guide", CloseGuide)).At(0, 14, 0, 2), Ui.Text(WithKeys(s.Text), 16, Ui.Dim).At(0, 0, 0, 16), Ui.Split(Ui.Row(dots, never), buttons)), 20, Ui.Raised, 22);
             card.Width = 720; card.VerticalAlignment = VerticalAlignment.Center; card.HorizontalAlignment = HorizontalAlignment.Center;
             guide.Background = Ui.Hex("#d9000000");
             guide.Child = card;

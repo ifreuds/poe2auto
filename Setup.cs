@@ -120,6 +120,7 @@ namespace AutoCraft
         public Pt BagLast { get; set; }
         public string DepositClick { get; set; }
         public string CopyHotkey { get; set; }
+        public Dictionary<string, string> Keys { get; set; } // action -> key, only the changed ones, see Keys.cs
         public int ActionDelayMs { get; set; }
         public int TabWaitMs { get; set; }
         public bool OnTop { get; set; }
@@ -152,7 +153,7 @@ namespace AutoCraft
             ActionDelayMs = d.ActionDelayMs; TabWaitMs = d.TabWaitMs;
             LookForUpdates = true; LastRun = ""; LastAt = ""; Runs = new List<RunNote>(); League = ""; Leagues = new List<string>(); BookView = "list"; BookLevel = 82; PriceExact = new List<string>(); PriceTotal = true; PriceImplicit = true;
             PriceUnit = "chaos"; Pins = new List<string> { "Currency/CurrencyModValues", "Currency/CurrencyAddModToRare" }; PinUnits = new Dictionary<string, string>();
-            Seen = new List<string>();
+            Seen = new List<string>(); Keys = new Dictionary<string, string>();
         }
 
         public bool ByHand(string currency) { Pt p; return Slots.TryGetValue(currency, out p) && p.Set; }

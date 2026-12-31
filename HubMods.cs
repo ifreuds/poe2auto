@@ -470,7 +470,7 @@ namespace AutoCraft
             var bar = Ui.Split(BookSearch("Search a modifier in all items", () => fill(body)), read.At(24));
             ((FrameworkElement)bar.Children[1]).HorizontalAlignment = HorizontalAlignment.Left;
             ((FrameworkElement)bar.Children[1]).Width = 440;
-            return Page(bar.At(0, 0, 0, 12), WithFoot(body, BookFoot("Click a picture to see everything it can get. F8 reads the item in the middle slot of the currency tab.")));
+            return Page(bar.At(0, 0, 0, 12), WithFoot(body, BookFoot("Click a picture to see everything it can get. " + K("start") + " reads the item in the middle slot of the currency tab.")));
         }
 
         FrameworkElement BookTypes()

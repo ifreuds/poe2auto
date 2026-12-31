@@ -588,7 +588,7 @@ namespace AutoCraft
             FrameworkElement start;
             if (missing.Count > 0) start = Ui.Primary("Set it", Problem(missing[0]).Item2);
             else if (l.Seen != l.Stamp()) start = Ui.Primary("See the plan", () => Go("craft", "plan"));
-            else start = Ui.Primary("Start (F8)", () => Start(mode != 2, mode != 1));
+            else start = Ui.Primary("Start (" + K("start") + ")", () => Start(mode != 2, mode != 1));
             string say = missing.Count > 0 ? Problem(missing[0]).Item1 + "." : l.Seen != l.Stamp() ? "A price has changed. Look at the plan once, then start." : "Open your stash in the game first. Don't touch the mouse during a run.";
             var words = Ui.Col(Ui.Text(missing.Count > 0 ? "Almost ready" : "Ready to craft", 24, null, true), Ui.Text(say, 16, missing.Count > 0 || l.Seen != l.Stamp() ? Ui.Amber : Ui.Dim));
             words.VerticalAlignment = VerticalAlignment.Center;
@@ -668,7 +668,7 @@ namespace AutoCraft
                 got.Children.Add(ThinLine());
             }
             p.Children.Add(Ui.Columns(new double[] { 0, 18, 390 }, Ui.Box(bars, 24), null, Ui.Box(got, 24)));
-            p.Children.Add(Ui.Wrap(Ui.Primary("Craft more (F8)", () => Start(mode != 2, mode != 1)).At(0, 0, 10), Ui.Second("Update prices", () => { last = null; Go("craft", "prices"); }).At(0, 0, 10),
+            p.Children.Add(Ui.Wrap(Ui.Primary("Craft more (" + K("start") + ")", () => Start(mode != 2, mode != 1)).At(0, 0, 10), Ui.Second("Update prices", () => { last = null; Go("craft", "prices"); }).At(0, 0, 10),
                 Ui.Second("Show where they are", () => { last = null; Render(); }).At(0, 0, 10), Ui.Ghost(details ? "Hide details" : "Show details", () => { details = !details; Render(); })).At(0, 20));
             if (details) p.Children.Add(Details());
             return Ui.Scroll(p.At(32, 14, 28, 30));
