@@ -344,9 +344,9 @@ namespace AutoCraft
             }
             foreach (string f in it.Fixed) p.Children.Add(Script(f, 19, RollBlue).At(16, 1, 16, 1));
             p.Children.Add(GoldLine());
-            foreach (StorySlot k in x.Prefix) p.Children.Add(SlotRow(k, true, still, flash));
+            foreach (StorySlot k in x.Prefix) p.Children.Add(SlotRow(k, true, still, flash, shot != null));
             if (x.Prefix.Count > 0 && x.Suffix.Count > 0) p.Children.Add(GoldLine());
-            foreach (StorySlot k in x.Suffix) p.Children.Add(SlotRow(k, false, still, flash));
+            foreach (StorySlot k in x.Suffix) p.Children.Add(SlotRow(k, false, still, flash, shot != null));
             if (shot != null && shot.Corrupted) p.Children.Add(Script("Corrupted", 19, Ui.Hex("#e0402f")).At(0, 4));
             var inner = new Border { BorderBrush = Ui.Hex("#6d5527"), BorderThickness = new Thickness(1), Background = new LinearGradientBrush((Color)ColorConverter.ConvertFromString("#0f0b0a"), (Color)ColorConverter.ConvertFromString("#060505"), 90), Child = p.At(0, 0, 0, 10) };
             return new Border { Width = ItemWidth, Background = Ui.Bg, BorderBrush = Ui.Hex("#3f3118"), BorderThickness = new Thickness(1), Padding = new Thickness(3), Child = inner };
@@ -372,13 +372,13 @@ namespace AutoCraft
             return m.Count == 1 ? m[0].Value : OneLine(l);
         }
 
-        FrameworkElement SlotRow(StorySlot k, bool prefix, bool still, double flash)
+        FrameworkElement SlotRow(StorySlot k, bool prefix, bool still, double flash, bool known)
         {
             CraftFit.Line l = k.Now ?? k.Was;
             string kind = l == null || k.Mark == Mark.Gone ? "" : new[] { "fractured", "desecrated", "crafted" }.FirstOrDefault(x => l.Kind.Contains(x)) ?? "";
             Brush ink = k.Mark == Mark.Empty ? Faint : k.Mark == Mark.Gone ? Lost : k.Mark == Mark.New ? Ui.Hex("#c8ffd6") : k.Mark == Mark.Changed || k.Mark == Mark.Locked ? Ui.Hex("#fff0bd") : kind == "fractured" || kind == "crafted" ? Tan : RollBlue;
             var words = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
-            if (l == null) words.Children.Add(Script("Empty", 19, ink));
+            if (l == null) words.Children.Add(Script(known ? "Empty" : "Not saved", 19, ink));
             else foreach (string line in l.Text.Split(new[] { " / " }, StringSplitOptions.None))
             {
                 TextBlock t = Script(line, 20, ink); t.LineHeight = 22;

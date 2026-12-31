@@ -36,8 +36,9 @@ namespace AutoCraft
             CloseFinish();
             bool open = story != null && story.Craft == r; // changed from the summary, which stays where it is
             tray.Clear(); ShowNewest();
-            if (Story.Worth(r)) OpenStory(r, !open); else { craftAt = null; Changed(); }
-            Toast(CraftName(r) + ": " + Ending(r), "All items", ToCrafts);
+            if (Story.Worth(r)) { OpenStory(r, !open); return; } // it shows the price and the profit
+            craftAt = null; Changed();
+            Toast(CraftName(r) + ": " + Ending(r), "Open", () => OpenCraft(r));
         }
 
         // "for sale at 300 div"
