@@ -759,7 +759,7 @@ namespace AutoCraft
             look.VerticalAlignment = VerticalAlignment.Center;
             AutomationProperties.SetName(look, "Trade search, " + Brief(k.Mods));
             Button apartIt = k.Same.Count == 0 ? null : Ui.Raw(Ui.Text("Split by roll", 13, Ui.Dim), () => { foreach (TabletPrice same in k.Same) l.Prices.RemoveAll(y => y.Magic == same.Magic && y.Key() == same.Key()); Save(); Render(); }, Ui.None, Ui.Hover, Ui.Picked, 7, 22, 6);
-            var under2 = Ui.Row(say.At(1, 1), apartIt == null ? null : apartIt.At(6));
+            var under2 = inside ? null : Ui.Row(say.At(1, 1), apartIt == null ? null : apartIt.At(6));
             var words = inside ? Ui.Col(Ui.Text(RollsOf(k), 14, null, true), chips, say) : Ui.Col(k.Magic ? Rarity(true) : null, chips, under2); words.VerticalAlignment = VerticalAlignment.Center;
             var line = Ui.Columns(new double[] { 5, 48, 0, 116, 126 }, new Border { Width = 5, CornerRadius = new CornerRadius(3), Background = x.Color }, n.At(12), words, look.Center(), PriceField(new Border(), Brief(k.Mods), p, keep, tellAll));
             var row = new Border { Background = Ui.Raised, CornerRadius = new CornerRadius(12), Padding = new Thickness(7, 5, 8, 5), Margin = new Thickness(0, 0, 0, inside ? 0 : 7), Child = line };
