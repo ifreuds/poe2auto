@@ -544,7 +544,7 @@ namespace AutoCraft
             Log("=== START: " + (craft && sort ? "craft and sort" : craft ? "craft only" : "sort only") + " (AutoCraft " + Version + ") ===");
             last = null;
             var r = new RunResult { Tablets = tablets };
-            WaystoneConfig keepWay = way;
+            WaystoneConfig keepWay = way, keepTab = tab;
             TabletList list = tablets ? tab.List : null;
             TabletRunner tr = null;
             Dictionary<string, double> cost = tablets ? OrbCost() : null;
@@ -556,6 +556,7 @@ namespace AutoCraft
                     TabletRunner x = tr = new TabletRunner((TabletConfig)run, tabMods, game, Log);
                     x.OnProgress = s => Progress(s, true);
                     x.OnRoll = KeepRoll;
+                    x.OnSortUntil = slot => OnUi(delegate { keepTab.SortUntil = slot; Save(); });
                     try { x.Run(craft, sort); }
                     finally { r.Count = craft ? x.Crafted : x.Sorted; r.Left = x.Left; r.Used = x.UsedBy; Log("Total: " + x.Totals()); }
                 }

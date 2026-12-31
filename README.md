@@ -23,7 +23,7 @@ A full run does many actions from one key press. That breaks GGG's rule of one a
 1. **Settings > Currency tab**: hover your currency tab in the game and press **F6**. If it is inside a folder, choose **In a folder** first and save the folder too.
 2. Click **Check in the game**. The app opens the tab, hovers all 37 slots and tells you if one is in another place. It uses nothing. An empty slot can't be checked.
 3. **Waystones > Setup** (or **Tablets > Setup**): save the tab with your items, and for waystones one tab for each rule. F6 jumps to the next one by itself.
-4. On **Craft**, choose **Try 3 first** and start.
+4. On **Craft**, choose **First 5** and start.
 
 Already used version 1.2 or older? Put the new files in the same folder, one last time. Your tabs, rules and prices are taken over, and the old files are kept as `waystone.json.old` and `tablet.json.old`.
 
@@ -78,7 +78,7 @@ Setup, once:
 2. In **Setup**, save the waystone tab and one tab for each rule. The folder of the last tab is used again, so you save it only once.
 3. Choose quad or normal tab under **Slots in the tab**.
 4. In **Sorting**, there is one rule each for T14, T15 and T16 to begin with. Add your own for good stones. A stone goes to the first rule it fits, and a stone that fits none stays where it is. Drag a rule, or use its arrows, to change the order. Pick modifiers with **Must have** and **Never**: prefixes are on the left, suffixes on the right. If a rule can never be used because a wider one stands above it, the app says so, and **Fix** puts it in the right place.
-5. Test first: **Try 3 first** with **Craft only**. This corrupts 3 stones. Then **Sort only**. When both work, choose **Whole tab**.
+5. Test first: **First 5** with **Craft only**. This corrupts 5 stones. Then **Sort only**. When both work, choose **All**. You can also type your own number.
 
 Good to know:
 
@@ -98,7 +98,7 @@ One list for each kind of tablet. A run uses only the list you open.
 
 1. **Prices**: tick 1 to 4 modifiers, set the lowest roll, and click **Trade search**. It opens the trade site in your browser, filled in. Type the price you see, in chaos, exalted or divine, and add it. The highest price is always first. A magic price also counts for a rare tablet, unless you add a rare price for the same modifiers. Add what a normal tablet and a rare one without anything good cost, to compare.
 2. **Plan**: the app works out what each magic tablet is worth on average with regal and exalt, and with alchemy, orbs already paid. The highest number wins, and you can click another one. **Allow stopping at magic** adds the choice to leave a good magic tablet as it is. The plan is shown again only when a price has changed.
-3. **Craft and sort** (F8): the app reads the whole tab, crafts the tablets of this type, and puts them in groups inside the same tab, the best price first, column by column. **Automatic** starts a new column for each group when there is room, or leaves one empty slot between groups when the tab is full. **Scroll of Wisdom** puts one scroll between two groups instead: the tablets then go through your inventory with Ctrl+Shift+click, and the scrolls come from your currency tab. Keep at least 3 inventory slots free. The next sort takes the old scrolls away first.
+3. **Craft and sort** (F8): the app reads the tab until a whole empty column (or to the end of the last sort, if that is further), crafts the tablets of this type, and puts them in groups inside the same tab, the best price first, column by column. **Automatic** starts a new column for each group when there is room, or leaves one empty slot between groups when the tab is full. **Scroll of Wisdom** puts one scroll between two groups instead: the tablets then go through your inventory with Ctrl+Shift+click, and the scrolls come from your currency tab. Keep at least 3 inventory slots free. The next sort takes the old scrolls away first.
 
 After the run the app shows what the tablets are worth with your prices, minus the orbs, next to selling them as normal.
 
@@ -108,7 +108,7 @@ Left alone: tablets of another type, unique and corrupted ones, and tablets with
 
 **Setup** needs only the tab with your tablets and the currency tab.
 
-**Test first:** choose **Try 3 first** with cheap tablets. Sorting picks tablets up with the cursor and puts them down in another slot. If a run stops, look at your cursor first: it may hold a tablet. Put it in an empty slot of the tab and start again. With scrolls, tablets can also still be in your inventory: put them back in the tab. Everything is written to `tablet.log`.
+**Test first:** choose **First 5**, or type your own number, with cheap tablets. The app stops reading when it has them, puts them in price order in their own slots, and leaves the rest of the tab alone. **All** sorts the whole tab. Sorting picks tablets up with the cursor and puts them down in another slot. If a run stops, look at your cursor first: it may hold a tablet. Put it in an empty slot of the tab and start again. With scrolls, tablets can also still be in your inventory: put them back in the tab. Everything is written to `tablet.log`.
 
 The modifier list is `tablet-mods.json`, from the game data of version 1.0.1.2.2. Keep it next to the exe.
 

@@ -262,7 +262,7 @@ namespace AutoCraft
             if (Version >= 3) return;
             bool veryOld = Version < 2; // before 1.5 prices were in Exalted Orbs
             Version = 3;
-            StoneLimit = 3; // the first run in this version is a small one, the player changes it to the whole tab
+            StoneLimit = 5; // the first run in this version is a small one, the player changes it to the whole tab
             foreach (string type in TabletMods.Types)
             {
                 var l = new TabletList { Type = type, Name = type };
@@ -341,6 +341,12 @@ namespace AutoCraft
         public List<TabletGroup> Groups = new List<TabletGroup>(); // how the tab looks after sorting
         public Action<string> OnProgress;
         public Action<TabletRoll> OnRoll; // what each orb added
+        public Action<int> OnSortUntil; // keep this in SortUntil for the next run: tablets can lie up to this slot, with wide gaps
+
+        public bool Few { get { return few; } }
+        bool few;       // only some are crafted: the rest of the tab is not read and not moved
+        int until;      // read at least up to this slot
+        int readTo = -1; // the last slot that was read
 
         public TabletRunner(TabletConfig cfg, TabletMods mods, IGame game, Action<string> log)
         {
@@ -356,11 +362,15 @@ namespace AutoCraft
             {
                 if (craft) CheckCurrencyTab();
                 OpenTab(cfg.Source);
+                few = craft && cfg.StoneLimit > 0;
+                until = cfg.SortUntil;
                 all = ReadAll();
+                if (!few) KeepUntil(all.Max(t => t.Slot));
                 Choose(craft);
                 if (craft) Craft();
-                if (sort) Arrange();
-                else Count();
+                if (few) { Count(tablets); if (sort) ArrangeFew(); }
+                else if (sort) Arrange();
+                else Count(all);
             }
             finally { game.HoldShift(false); }
         }
@@ -414,26 +424,40 @@ namespace AutoCraft
             }
         }
 
-        // Reads every slot: new tablets may lie anywhere, and sorting must know what is in its way.
+        // Reads from the top left until a whole column's worth of slots in a row is empty. The gaps of a sorted tab are smaller,
+        // unless a group was sold: so it never ends before the last tablet of the run before. A run for a few ends when it has them.
         List<Tab> ReadAll()
         {
-            int total = cfg.GridSize * cfg.GridSize, empty = 0;
+            int total = cfg.GridSize * cfg.GridSize, empty = 0, work = 0;
             var found = new List<Tab>();
             scrolls.Clear();
             for (int slot = 0; slot < total; slot++)
             {
-                Progress("Reading the source tab, slot " + (slot + 1) + " of " + total + ", " + found.Count + " tablet(s)");
-                string text = Read(cfg.GridSlot(slot), empty >= 3 ? ReadMode.Quick : ReadMode.Normal);
-                if (text == null) { empty++; continue; }
+                if (empty >= cfg.GridSize && slot > until) { log("Reading ends here: " + cfg.GridSize + " empty slots before " + Where(slot) + "."); break; }
+                Progress("Reading the source tab, " + Where(slot) + ", " + found.Count + " tablet(s)");
+                int had = found.Count;
+                if (!ReadSlot(slot, found, empty >= 3)) { empty++; continue; }
                 empty = 0;
-                TabletItem it = TabletItem.Parse(text, mods);
-                if (IsScroll(text)) { scrolls.Add(slot); continue; }
-                if (!it.IsTablet) throw new StopRun("The item at " + Where(slot) + " is not a tablet. Check the source tab and the grid. No currency was used.", true);
-                found.Add(new Tab { Slot = slot, Item = it });
+                if (few && found.Count > had && cfg.Next(found[had].Item, mods) != null && ++work >= cfg.StoneLimit) { log("Reading ends here: " + work + " tablet(s) to craft."); break; }
             }
-            if (found.Count == 0 && hand.Count == 0) throw new StopRun("No tablet in the source tab. Check its position, and use \"Show it in the game\" to check the slots.", true);
+            if (found.Count == 0 && hand.Count == 0) throw new StopRun("No tablet at the start of the source tab. Put them in from the top left, and use \"Show it in the game\" to check the slots.", true);
             return found;
         }
+
+        // Returns false when the slot is empty.
+        bool ReadSlot(int slot, List<Tab> found, bool quick)
+        {
+            readTo = slot;
+            string text = Read(cfg.GridSlot(slot), quick ? ReadMode.Quick : ReadMode.Normal);
+            if (text == null) return false;
+            if (IsScroll(text)) { scrolls.Add(slot); return true; }
+            TabletItem it = TabletItem.Parse(text, mods);
+            if (!it.IsTablet) throw new StopRun("The item at " + Where(slot) + " is not a tablet. Check the source tab and the grid." + (Used == 0 ? " No currency was used." : ""), true);
+            found.Add(new Tab { Slot = slot, Item = it });
+            return true;
+        }
+
+        void KeepUntil(int slot) { until = slot; if (OnSortUntil != null) OnSortUntil(slot); }
 
         void Choose(bool craft)
         {
@@ -576,15 +600,15 @@ namespace AutoCraft
             return i < 0 ? nothing : i;
         }
 
-        int[] Count()
+        int[] Count(List<Tab> which)
         {
             int n = cfg.Plan.Prices.Count;
             var counts = new int[n + 2];
-            foreach (Tab t in all) counts[t.Group = GroupOf(t.Item)]++;
+            foreach (Tab t in which) counts[t.Group = GroupOf(t.Item)]++;
             Groups = Enumerable.Range(0, n + 2).Select(i => new TabletGroup
             {
                 Name = i == n ? TabletGroup.Nothing : i == n + 1 ? TabletGroup.Rest : "", Mods = i < n ? cfg.Plan.Prices[i].Mods : new List<WantedMod>(), Start = -1,
-                Count = counts[i], Made = all.Count(t => t.Made && t.Group == i), Chaos = i < n ? cfg.InChaos(cfg.Plan.Prices[i]) : i == n ? cfg.Plan.NothingWorth : 0
+                Count = counts[i], Made = which.Count(t => t.Made && t.Group == i), Chaos = i < n ? cfg.InChaos(cfg.Plan.Prices[i]) : i == n ? cfg.Plan.NothingWorth : 0
             }).ToList();
             Left = counts[n + 1];
             return counts;
@@ -599,15 +623,45 @@ namespace AutoCraft
             PutScrollsBack();
         }
 
+        // The ones of a small run, by price in the slots they had. Nothing else in the tab moves.
+        void ArrangeFew()
+        {
+            for (int round = 0; round < 4 && tablets.Count > 0; round++)
+            {
+                int[] counts = Count(tablets);
+                List<int> slots = tablets.Select(t => t.Slot).OrderBy(i => i).ToList();
+                var holes = new List<int>[counts.Length];
+                for (int g = 0, at = 0; g < counts.Length; at += counts[g++])
+                {
+                    holes[g] = slots.Skip(at).Take(counts[g]).ToList();
+                }
+                // the picture of the tab only knows groups in one piece
+                if (slots[slots.Count - 1] - slots[0] == slots.Count - 1) for (int g = 0; g < counts.Length; g++) if (counts[g] > 0) Groups[g].Start = holes[g][0];
+                if (MoveAll(tablets, holes, round == 0 ? Math.Max(60, cfg.ActionDelayMs) : 250)) { Sorted = tablets.Count - Left; log("Sorted in their own slots: " + string.Join(", ", counts.Select(c => c.ToString()).ToArray()) + "."); return; }
+                log("Not every tablet is in its place, reading them again.");
+                all = all.Except(tablets).ToList();
+                tablets.Clear();
+                foreach (int slot in slots)
+                    if (!ReadSlot(slot, tablets, false)) throw new StopRun("A tablet is missing from the tab. Check your cursor: it may hold it. Put it in an empty slot, then start again.", true);
+                foreach (Tab t in tablets) t.Made = true;
+                all.AddRange(tablets);
+            }
+            if (tablets.Count > 0) throw new StopRun(NotMoved, true);
+        }
+
+        const string NotMoved = "Some tablets did not move to their place. Nothing is lost, start again to sort the rest. If it happens again, raise \"Wait around clicks\" in Settings.";
+
         void ArrangeByHand()
         {
             string gaps = cfg.List.Gaps == TabletLayout.Scroll ? TabletLayout.One : cfg.List.Gaps;
             for (int round = 0; round < 4; round++)
             {
                 int total = cfg.GridSize * cfg.GridSize;
-                int[] counts = Count(), start = TabletLayout.Starts(counts, total, cfg.GridSize, gaps);
+                int[] counts = Count(all), start = TabletLayout.Starts(counts, total, cfg.GridSize, gaps);
+                List<int>[] holes = counts.Select((n, i) => Enumerable.Range(start[i], n).ToList()).ToArray();
+                KeepUntil(Math.Max(until, holes.SelectMany(l => l).Max())); // a run that stops in the middle leaves wide gaps
                 for (int i = 0; i < Groups.Count; i++) if (counts[i] > 0) Groups[i].Start = start[i];
-                if (MoveAll(counts, start, round == 0 ? Math.Max(60, cfg.ActionDelayMs) : 250)) { Sorted = all.Count - Left; log("Sorted: " + string.Join(", ", counts.Select(c => c.ToString()).ToArray()) + "."); return; }
+                if (MoveAll(all, holes, round == 0 ? Math.Max(60, cfg.ActionDelayMs) : 250)) { KeepUntil(all.Max(t => t.Slot)); Sorted = all.Count - Left; log("Sorted: " + string.Join(", ", counts.Select(c => c.ToString()).ToArray()) + "."); return; }
                 log("Not every tablet is in its place, reading the tab again.");
                 // the tablets that were crafted in this run are found again by their text
                 List<string> made = all.Where(t => t.Made).Select(t => t.Item.Text).ToList();
@@ -616,18 +670,17 @@ namespace AutoCraft
                 foreach (Tab t in all) t.Made = made.Remove(t.Item.Text);
                 if (all.Count < before) throw new StopRun("A tablet is missing from the tab. Check your cursor: it may hold it. Put it in an empty slot, then start again.", true);
             }
-            throw new StopRun("Some tablets did not move to their place. Nothing is lost, start again to sort the rest. If it happens again, raise \"Wait around clicks\" in Settings.", true);
+            throw new StopRun(NotMoved, true);
         }
 
-        // Returns false when the tab does not look as expected.
-        bool MoveAll(int[] counts, int[] start, int wait)
+        // Moves these tablets. slots: where each group goes. Returns false when the tab does not look as expected.
+        bool MoveAll(List<Tab> which, List<int>[] slots, int wait)
         {
             var at = all.ToDictionary(t => t.Slot);
-            var wrong = new List<Tab>(all.OrderBy(t => t.Slot));
-            var holes = new List<int>[counts.Length];
-            for (int g = 0; g < counts.Length; g++)
+            var wrong = new List<Tab>(which.OrderBy(t => t.Slot));
+            List<int>[] holes = slots.Select(l => l.ToList()).ToArray();
+            for (int g = 0; g < holes.Length; g++)
             {
-                holes[g] = Enumerable.Range(start[g], counts[g]).ToList();
                 foreach (int slot in holes[g].ToList()) { Tab t; if (at.TryGetValue(slot, out t) && t.Group == g) { holes[g].Remove(slot); wrong.Remove(t); } }
             }
             int todo = wrong.Count;
@@ -651,7 +704,7 @@ namespace AutoCraft
                 }
                 int end = path[path.Count - 1];
                 // a slot that only looked empty would leave its tablet on the cursor
-                if (end != path[0] && Read(cfg.GridSlot(end), ReadMode.Normal) != null) return false;
+                if (end != path[0] && Read(cfg.GridSlot(end), ReadMode.Normal) != null) { if (end > readTo) until = cfg.GridSize * cfg.GridSize - 1; return false; }
                 Holding = true;
                 for (int i = 0; i < path.Count; i++)
                 {
@@ -824,15 +877,21 @@ namespace AutoCraft
                 List<Tab> here = all;
                 all = here.Concat(hand.Values).ToList();
                 int total = cfg.GridSize * cfg.GridSize;
-                int[] counts = Count();
+                int[] counts = Count(all);
                 if (most < 0) most = GetScrolls(TabletLayout.Between(counts, TabletLayout.Starts(counts, total, cfg.GridSize, TabletLayout.Scroll)).Count);
                 int[] start = TabletLayout.Starts(counts, total, cfg.GridSize, TabletLayout.Scroll, most);
                 for (int i = 0; i < Groups.Count; i++) if (counts[i] > 0) Groups[i].Start = start[i];
                 List<int> gaps = TabletLayout.Between(counts, start);
+                // the goals lie close together, so everything up to the last one is read before a click
+                int last = Enumerable.Range(0, counts.Length).Where(i => counts[i] > 0).Max(i => start[i] + counts[i] - 1), seen = here.Count + scrolls.Count;
+                while (readTo < last) ReadSlot(readTo + 1, here, false);
+                if (here.Count + scrolls.Count > seen) { if (scrolls.Count > 0) TakeScrollsAway(); all = here; most = -1; round--; continue; }
+                KeepUntil(Math.Max(until, last));
                 List<int> room = free.Where(i => i != scrollAt || scrollCount == 0).ToList();
                 bool fine = MoveByInventory(here, counts, start, gaps, room);
                 if (fine)
                 {
+                    KeepUntil(last);
                     Sorted = all.Count - Left;
                     log("Sorted with scrolls: " + string.Join(", ", counts.Select(c => c.ToString()).ToArray()) + ", " + ((game.NowMs - begin) / 1000.0).ToString("0.0", CultureInfo.InvariantCulture) + " s.");
                     return true;
@@ -859,7 +918,7 @@ namespace AutoCraft
                 Note = "Shift+click did not leave a single scroll in the gap, so the tablets were sorted with the cursor and empty slots.";
                 return false;
             }
-            throw new StopRun("Some tablets did not move to their place. Nothing is lost, start again to sort the rest. If it happens again, raise \"Wait around clicks\" in Settings.", true);
+            throw new StopRun(NotMoved, true);
         }
 
         bool noScrolls;
