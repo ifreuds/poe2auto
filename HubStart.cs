@@ -52,7 +52,7 @@ namespace AutoCraft
         {
             w.UpdateLayout();
             w.Dispatcher.Invoke((Action)(() => { }), DispatcherPriority.ApplicationIdle);
-            bool strip = w is Strip || w is PriceWindow;
+            bool strip = w is Strip || w is OverGame;
             var what = strip ? (FrameworkElement)w.Content : (FrameworkElement)((Canvas)w.Content).Children[0];
             double edge = strip ? 20 : 0;
             var v = new DrawingVisual();

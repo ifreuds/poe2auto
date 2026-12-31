@@ -124,7 +124,7 @@ namespace AutoCraft
                     foreach (PriceValue v in Search.Values) rows.Children.Add(Value(v));
                     if (!Search.Other) rows.Children.Add(Ui.Text("Counted at 20% quality, without runes.", 12, Ui.Dim).At(38, 0, 0, 4));
                 }
-                if (Search.Total != null) rows.Children.Add(Resistances());
+                if (Search.Total != null && (Search.AsTotal || Search.Total.From.Count > 0)) rows.Children.Add(Resistances());
                 foreach (PriceRow r in Search.Rows.Where(x => !Search.InTotal(x))) rows.Children.Add(Row(r));
                 list.Content = null;
                 var was = list.Parent as Panel;
@@ -243,8 +243,9 @@ namespace AutoCraft
             ways();
             TextBox b = Box(t.Min, "At least, total elemental resistance", v => { if (v == t.Min) return; t.Min = v; t.Way = PriceSearch.Typed; ways(); });
             var all = (Border)Line(t.On, left, note, t.On ? Ui.Row(quick, b) : null);
+            if (t.From.Count == 0) return all; // nothing to choose one by one
             var one = (FrameworkElement)all.Child; all.Child = null;
-            all.Child = Ui.Col(one, Ui.Wrap(which.At(0, 0, 6, 0), t.On && t.Fixed > 0 ? Small(t.WithImplicit, v => { t.WithImplicit = v; if (t.Way != PriceSearch.Typed) t.Set(t.Way); ChoseTotal(); Draw(); }, true, "With implicit", false, "Without") : null).At(32, 2, 0, 2));
+            all.Child = Ui.Col(one, Ui.Wrap(which.At(0, 0, 6, 0), t.On && t.Fixed > 0 ? Small(t.WithImplicit, v => { t.WithImplicit = v; if (t.Way != PriceSearch.Typed) t.Set(t.Way); ChoseTotal(); Draw(); }, true, "With implicit", false, "Without") : null).At(34, 2, 0, 2));
             return all;
         }
 
@@ -252,7 +253,7 @@ namespace AutoCraft
         static FrameworkElement Line(bool on, Button left, FrameworkElement note, FrameworkElement right)
         {
             if (right != null) { right.VerticalAlignment = VerticalAlignment.Center; right.Margin = new Thickness(6, 0, 0, 0); }
-            return new Border { Background = on ? Ui.Raised : Ui.None, CornerRadius = new CornerRadius(10), Padding = new Thickness(2, 3, 6, 4), Margin = new Thickness(0, 0, 0, 3), Child = Ui.Split(Ui.Col(left, note.At(32)), right) };
+            return new Border { Background = on ? Ui.Raised : Ui.None, CornerRadius = new CornerRadius(10), Padding = new Thickness(2, 3, 6, 4), Margin = new Thickness(0, 0, 0, 3), Child = Ui.Split(Ui.Col(left, note.At(34)), right) };
         }
 
         static Button Ticked(bool on, string text, Action click)
