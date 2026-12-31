@@ -243,9 +243,11 @@ namespace AutoCraft
             var head = Ui.Col(Ui.Split(Ui.Col(Ui.Text("Mark what sells", 20, null, true), Ui.Hint("One click each, no combinations. The app finds those after crafting.")), name),
                 Ui.Wrap(say(TabletMark.Top, "sells well alone"), say(TabletMark.Good, "worth more together"), say(TabletMark.With, "counts when a Top or Good one is there")).At(0, 10, 0, 12));
             var column = Ui.Seg(alone ? 1 : 0, v => { alone = v == 1; asked = ""; all(); }, 0, "Chance", 1, "Price alone");
-            column.HorizontalAlignment = HorizontalAlignment.Left;
+            column.VerticalAlignment = VerticalAlignment.Center;
             column.ToolTip = "What the column next to the dots shows";
-            head.Children.Add(Ui.Row(column, alone ? Ui.Hint("What a magic tablet with only this sells for, upper half of the roll. A low price alone can still be good next to others.").At(12, 7) : null).At(0, 0, 0, 10));
+            var legend = head.Children[1]; head.Children.RemoveAt(1);
+            head.Children.Add(Ui.Split((FrameworkElement)legend, column));
+            if (alone) head.Children.Add(Ui.Hint("What a magic tablet with only this sells for, upper half of the roll. A low price alone can still be good next to others.").At(0, 0, 0, 10));
             Button ok = Ui.Primary("Craft with these", () => { if (!l.Ready) { Toast("Mark at least one modifier as Top or Good first.", null, null); return; } Save(); Go("craft", "craft"); });
             ok.Opacity = l.Ready ? 1 : 0.5;
             var links = Ui.Row(l.Prices.Count > 0 ? Link(Many(l.Prices.Count, "saved price"), () => { Save(); Go("craft", "plan"); }) : null, LeagueLink());
@@ -274,7 +276,7 @@ namespace AutoCraft
             bool has = p != null && p.Price > 0;
             double normal = l.Normal.Price > 0 ? tab.InChaos(l.Normal) : 0;
             Brush ink = !has ? Ui.Dim : p.Old(app.League, DateTime.Now) || normal <= 0 ? Ui.Ink : tab.InChaos(p) > normal ? GoodInk : Ui.Dim;
-            FrameworkElement what = has ? (FrameworkElement)Ui.Row(Ui.Text(Num(p.Price), 13, ink, true), Icons.Get(p.Coin, 16).At(2)) : Icons.Get(SearchIcon, 15);
+            FrameworkElement what = has ? (FrameworkElement)Ui.Row(Ui.Text(Num(p.Price), 13, ink, true), Icons.Get(p.Coin, 16).At(2)) : Ui.Line(SearchIcon, 15, Ui.Dim);
             Button b = Ui.Raw(what, () => { bool open = asked == m.Text; asked = open ? "" : m.Text; all(); if (!open && !has) CheckPrice(new List<WantedMod> { UpperHalf(m) }, "magic"); }, asked == m.Text ? Ui.Picked : Ui.None, Ui.Hover, Ui.Picked, 7, 24, 3);
             b.HorizontalAlignment = HorizontalAlignment.Right; b.VerticalAlignment = VerticalAlignment.Center;
             b.ToolTip = has ? SayPrice(p) + " alone on a magic tablet" + (p.Old(app.League, DateTime.Now) ? ", an old price" : normal > 0 ? (tab.InChaos(p) > normal ? ", more than a normal one" : ", not more than a normal one") : "") : "Search for a magic tablet with only this";
@@ -383,7 +385,7 @@ namespace AutoCraft
                 // the app did not see the start of this one, so the player says it. Only the two that are not normal, the rest follows
                 Func<string, int, Action<int>, FrameworkElement> field = (name, now, set) =>
                 {
-                    TextBox b = Ui.Input(now > 0 ? now.ToString() : "0", s => { int v; int.TryParse(s.Trim(), out v); set(Math.Max(0, Math.Min(576, v))); total.Content = TotalLine(MakePlan(tab).Total(l.Last), l); }, 14, false, Ui.Bg);
+                    TextBox b = Ui.Input(now > 0 ? now.ToString() : "0", s => { int v; int.TryParse(s.Trim(), out v); set(Math.Max(0, Math.Min(576, v))); total.Content = TotalLine(MakePlan(tab).Total(l.Last), l); }, 14, false);
                     b.Width = 48; b.MaxLength = 3; b.TextAlignment = TextAlignment.Center; b.VerticalAlignment = VerticalAlignment.Center;
                     b.LostFocus += delegate { Save(); };
                     AutomationProperties.SetName(b, "How many were " + name);
@@ -409,10 +411,10 @@ namespace AutoCraft
             if (l.Nothing.Price <= 0) missing.Add("a rare one with nothing good");
             bool ready = !(t.Normal > 0 && l.Normal.Price <= 0 || t.Magic > 0 && l.Magic.Price <= 0 || t.Rare > 0 && l.Nothing.Price <= 0);
             string at = t.Open > 0 || l.Nothing.Price <= 0 ? "at least " : "";
-            TextBlock big = Ui.Text(!ready ? "?" : (t.More < 0 ? "- " : "+ ") + Cash(Math.Abs(t.More)), 24, !ready ? Ui.Dim : t.More < 0 ? Ui.Amber : GoodInk, true), under = Ui.Text(t.Crafted ? "after the orbs" : "without the orbs", 12, Ui.Dim);
-            AutomationProperties.SetName(big, "Difference");
+            TextBlock big = Ui.Text(!ready ? "?" : (t.More < 0 ? "- " : "+ ") + Cash(Math.Abs(t.More)), 20, !ready ? Ui.Dim : t.More < 0 ? Ui.Amber : GoodInk, true), under = Ui.Text(t.Crafted ? "after the orbs" : "without the orbs", 12, Ui.Dim);
+            AutomationProperties.SetName(big, "Difference"); big.TextWrapping = TextWrapping.NoWrap;
             big.HorizontalAlignment = under.HorizontalAlignment = HorizontalAlignment.Right;
-            var line = Ui.Columns(new double[] { 0, 0, t.Crafted ? 100 : 1, 150 }, number("At the start", ready ? Cash(t.Start) : "?", start), number("Now", at + Cash(t.Now), t.Open > 0 ? Many(t.Open, "good one") + " without a price" : "with your prices"),
+            var line = Ui.Columns(new double[] { 0, 0, t.Crafted ? 100 : 1, 170 }, number("At the start", ready ? Cash(t.Start) : "?", start), number("Now", at + Cash(t.Now), t.Open > 0 ? Many(t.Open, "good one") + " without a price" : "with your prices"),
                 t.Crafted ? number("Orbs", Cash(t.Orbs), "used") : new Border(), Ui.Col(Ui.Text("Difference", 13, Ui.Dim).At(0, 0, 0, 0), big, under));
             ((FrameworkElement)((Panel)line.Children[3]).Children[0]).HorizontalAlignment = HorizontalAlignment.Right;
             return missing.Count == 0 ? line : (FrameworkElement)Ui.Col(line, Ui.Text("Type the price of " + string.Join(" and ", missing.ToArray()) + " on the right to complete it.", 13, Ui.Amber).At(0, 6, 0, 0));
@@ -462,7 +464,7 @@ namespace AutoCraft
                 }
                 p2.Children.Add(new ScrollViewer { MaxHeight = 210, VerticalScrollBarVisibility = ScrollBarVisibility.Auto, Content = reasons }.At(0, 6, 0, 0));
             }
-            return new Border { Background = Ui.Raised, CornerRadius = new CornerRadius(12), Padding = new Thickness(16, 7, 8, 7), Margin = new Thickness(0, 10, 0, 0), Child = p2 };
+            return new Border { Background = Ui.Bg, CornerRadius = new CornerRadius(12), Padding = new Thickness(16, 7, 8, 7), Margin = new Thickness(0, 10, 0, 0), Child = p2 };
         }
 
         // ---------- 3. price what came out ----------
