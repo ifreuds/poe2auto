@@ -39,6 +39,12 @@ namespace AutoCraft
             Check(light.Price == "40.0 c" && light.Moved == "+100%" && light.Way == 1 && same.Price == "2.00 div" && same.Moved == "0%" && same.Way == 0 && ex.Price == "400 ex", "price and change follow the unit");
             Check(light.Days.Length == 5 && light.Days[1] == null && Near(light.Days[0].Value, 20) && Near(light.Days[2].Value, 30), "the line uses the rate of its own time");
             Check(Near(big.Rate(MarketList.Chaos, 3), 15) && Near(big.Rate(MarketList.Chaos, 99), 10) && big.Rate(MarketList.Divine, 7) == 1, "a gap in the rate takes the closest point");
+            Quote count = new Quote(big, big.Get("Currency/CurrencyRerollRare"), MarketList.PerDivine);
+            Check(count.Price == "20.0/div" && count.Moved == "+100%" && Near(count.Days[0].Value, 10), "how many for 1 divine");
+            Check(MarketList.AutoUnit(big.Get("Currency/CurrencyRerollRare")) == "per" && MarketList.AutoUnit(big.Get("Currency/A")) == "divine" && MarketList.AutoUnit(new MarketItem { Id = "Currency/CurrencyModValues", Price = 1 }) == "chaos" && MarketList.AutoUnit(new MarketItem { Price = 0.4 }) == "chaos", "the unit nobody chose");
+            Check(new Quote(big, new MarketItem { Price = 3722 }, "divine").Tiny == "3.7k div" && new Quote(big, new MarketItem { Price = 3722 }, "chaos").Tiny == "74k c" && light.Tiny == "40.0 c", "short prices for the narrow menu");
+            Func<string, string, string> move = (id, to) => { var pins = new List<string> { "a", "b", "c", "d" }; MarketList.Move(pins, id, to); return string.Join("", pins.ToArray()); };
+            Check(move("a", "c") == "bcad" && move("d", "a") == "dabc" && move("b", "b") == "abcd" && move("x", "a") == "abcd", "moving a pin");
             Quote robe = new Quote(big, big.Get("ninja/T"), MarketList.Chaos);
             Check(robe.Hours == 24 && robe.Price == "6,000 c" && robe.Moved == "+300%" && MarketList.Volume(robe.Item) == "64 listed", "a unique has one point a day");
             Check(new Quote(big, big.Get("Currency/CurrencyRerollRare"), MarketList.Chaos).Moved == "" && new Quote(big, big.Get("Currency/CurrencyRerollRare"), MarketList.Divine).Moved == "-50%", "the unit itself has no change");

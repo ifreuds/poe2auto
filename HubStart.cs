@@ -362,7 +362,16 @@ namespace AutoCraft
             press("Armour"); take("97-market-unique-armour");
             press("Tablets"); if (mktKind != MarketList.Uniques && mktKind != MarketList.Tablets) throw new Exception("the wrong list opened");
             mktKind = "Uniques"; mktSub = ""; press("Chaos"); mktFind = "exalted"; take("98-market-search"); mktFind = "no such thing"; take("98-market-nothing"); mktFind = "";
+            app.Pins.AddRange(new[] { "Mirror of Kalandra", "Hinekora's Lock", "Temporalis" }.Select(n => Prices().Items.First(i => i.Name == n).Id));
             press("Pinned"); take("98-market-pinned");
+            string moved = app.Pins[3]; MovePin(moved, app.Pins[0]); if (app.Pins[0] != moved || app.Pins.Count != 6) throw new Exception("a pin does not move");
+            root.Width = FoldedWidth + SmallPage; take("98-market-pinned-narrow"); root.Width = MenuWidth + PageWidth; Render(); UpdateLayout(); // the menu draws the page again when the width changes
+            FrameworkElement units = UnitChoices(app.Pins[2], () => { });
+            units.HorizontalAlignment = HorizontalAlignment.Left; units.VerticalAlignment = VerticalAlignment.Top;
+            body.Child = units; body.UpdateLayout(); asIs("98-market-units");
+            Buttons(units).First(b => Texts(b).Any(t => t.Text == "Exalted")).RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent));
+            if (app.PinUnits[app.Pins[2]] != MarketList.Exalted) throw new Exception("a pin does not keep its currency");
+            Render(); UpdateLayout();
             Inside<MarketLine>(this).Last().Show(3); asIs("99-market-line");
             foreach (bool thin in new[] { false, true })
             {

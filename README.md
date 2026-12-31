@@ -172,7 +172,8 @@ Weights are community estimates from poe2db. `~` marks an estimate from a simila
 
 Prices of everything on the currency exchange, plus uniques and tablets, in chaos, divine or exalted. Search, pick a kind, click a title to sort. Click an item for its last 7 days.
 
-- **Star**: pins an item, so its price stays in the menu.
+- **Star**: pins an item, so its price stays in the menu. Drag pins to change their order, in the menu or under **Pinned**; the first 5 are in the menu.
+- **Currency of a pin**: right-click it in the menu, or use the button under **Pinned**. *Per divine* shows how many you get for 1 Divine Orb.
 - The list is new every hour. The last one is kept as `market.json.gz`, so it also opens without internet.
 - Exchange prices are what players really paid, from GGG's public trade history. Prices of uniques and tablets are asking prices from [poe.ninja](https://poe.ninja). A price with few trades or few items on sale is marked, because it can be off.
 - Rare gear and waystones have no price here, because each one is different.

@@ -169,30 +169,111 @@ namespace AutoCraft
         {
             MarketLeague l = Prices();
             var p = new StackPanel();
-            foreach (MarketItem i in l == null ? new List<MarketItem>() : app.Pins.Select(l.Get).Where(i => i != null).Take(PinsInMenu).ToList())
+            var rows = new List<Button>();
+            List<string> ids = l == null ? new List<string>() : app.Pins.Where(x => l.Get(x) != null).Take(PinsInMenu).ToList();
+            foreach (string x in ids)
             {
-                var q = new Quote(l, i, Unit);
-                Image pic = Icons.Art(i.Art, 26);
-                TextBlock price = NoWrap(Ui.Text(q.Price, pinsThin ? 12 : 15));
+                string id = x;
+                MarketItem i = l.Get(id);
+                var q = new Quote(l, i, PinUnit(i));
+                Image pic = Icons.Art(i.Art, pinsThin ? 22 : 24);
+                TextBlock price = NoWrap(Ui.Text(pinsThin ? q.Tiny : q.Price, pinsThin ? 12 : 15));
                 UIElement face = pinsThin ? (UIElement)Ui.Col(pic.Center(), price.Center()) : Ui.Split(Ui.Row(pic.At(0, 0, 12), price), ChangeText(q, 14));
-                string id = i.Id;
-                Button b = Ui.Raw(face, () => { mktAt = id; Go("market"); }, Ui.None, Ui.Raised, Ui.Hover, 10, pinsThin ? 48 : 34, pinsThin ? 0 : 12);
+                Button b = Ui.Raw(face, () => { mktAt = id; Go("market"); }, Ui.None, Ui.Raised, Ui.Hover, 10, pinsThin ? 42 : 28, pinsThin ? 0 : 12);
                 b.HorizontalAlignment = HorizontalAlignment.Stretch;
                 if (!pinsThin) b.HorizontalContentAlignment = HorizontalAlignment.Stretch;
-                b.ToolTip = FullName(i) + (q.Moved.Length > 0 ? "\n" + q.Moved + " in 24 hours" : "");
+                b.ToolTip = FullName(i) + "\n" + (q.Unit == MarketList.PerDivine ? MarketList.Number(q.Now) + " for 1 Divine Orb" : q.Price) + (q.Moved.Length > 0 ? ", " + q.Moved + " in 24 hours" : "") + "\nDrag to move it. Right-click to change the currency.";
+                b.MouseRightButtonUp += (o, e) => { e.Handled = true; PickUnit(id, b); };
                 AutomationProperties.SetName(b, FullName(i) + ", " + q.Price);
+                rows.Add(b);
                 p.Children.Add(b);
             }
-            if (p.Children.Count > 0 && !pinsThin) p.Children.Insert(0, Ui.Hint("Pinned").At(14, 0, 0, 4));
-            pinsHere.Content = p;
+            // the narrow menu has little room beside the picture, so the prices may use its edges
+            pinsHere.Margin = pinsThin ? new Thickness(-9, 0, -9, 0) : new Thickness(0);
+            if (rows.Count == 0) { pinsHere.Content = null; return; }
+            FrameworkElement all = Draggable(p, rows, (a, b) => MovePin(ids[a], ids[b]));
+            pinsHere.Content = Ui.Col(new Border { Height = 1, Background = Ui.Hover, Margin = new Thickness(pinsThin ? 17 : 12, 4, pinsThin ? 17 : 12, 5) }, all);
+        }
+
+        void MovePin(string id, string to)
+        {
+            MarketList.Move(app.Pins, id, to);
+            PinsSaved();
+        }
+
+        void PinsSaved()
+        {
+            Save();
+            PinsChanged();
+            if (mktFill != null) mktFill();
+        }
+
+        // Every pin can have its own unit; without a choice the app takes the one that reads best.
+        string PinUnit(MarketItem i)
+        {
+            string u;
+            return app.PinUnits.TryGetValue(i.Id, out u) && (u == MarketList.PerDivine || MarketList.Units.Contains(u)) ? u : MarketList.AutoUnit(i);
+        }
+
+        static readonly string[,] PinUnitNames = { { "", "Automatic" }, { MarketList.Chaos, "Chaos" }, { MarketList.Divine, "Divine" }, { MarketList.Exalted, "Exalted" }, { MarketList.PerDivine, "Per divine" } };
+
+        string PinUnitName(string id)
+        {
+            string u;
+            if (!app.PinUnits.TryGetValue(id, out u)) u = "";
+            for (int k = 0; k < PinUnitNames.GetLength(0); k++) if (PinUnitNames[k, 0] == u) return PinUnitNames[k, 1];
+            return PinUnitNames[0, 1];
+        }
+
+        // The five choices, each with the price as it would look.
+        FrameworkElement UnitChoices(string id, Action done)
+        {
+            MarketLeague l = Prices();
+            MarketItem i = l.Get(id);
+            var p = Ui.Col(Ui.Hint("Show " + i.Name + " in").At(12, 4, 12, 6));
+            for (int k = 0; k < PinUnitNames.GetLength(0); k++)
+            {
+                string unit = PinUnitNames[k, 0], name = PinUnitNames[k, 1];
+                TextBlock price = NoWrap(Ui.Text(new Quote(l, i, unit.Length > 0 ? unit : MarketList.AutoUnit(i)).Price, 15, Ui.Dim)); price.VerticalAlignment = VerticalAlignment.Center;
+                TextBlock text = NoWrap(Ui.Text(name)); text.VerticalAlignment = VerticalAlignment.Center;
+                bool on = PinUnitName(id) == name;
+                Button b = Ui.ListRow(Ui.Split(text, price.At(28)), on, () =>
+                {
+                    if (unit.Length > 0) app.PinUnits[id] = unit; else app.PinUnits.Remove(id);
+                    done();
+                    PinsSaved();
+                }, 40);
+                AutomationProperties.SetName(b, name + (on ? ", selected" : ""));
+                p.Children.Add(b);
+            }
+            var box = Ui.Box(p, 8, null, 14);
+            box.BorderBrush = Ui.Picked; box.BorderThickness = new Thickness(1); box.MinWidth = 240;
+            System.Windows.Documents.TextElement.SetFontFamily(box, Ui.Font);
+            System.Windows.Documents.TextElement.SetForeground(box, Ui.Ink);
+            return box;
+        }
+
+        void PickUnit(string id, UIElement at)
+        {
+            if (Prices() == null || Prices().Get(id) == null) return;
+            var pop = new System.Windows.Controls.Primitives.Popup { PlacementTarget = at, Placement = System.Windows.Controls.Primitives.PlacementMode.Bottom, StaysOpen = false, AllowsTransparency = true };
+            pop.Child = UnitChoices(id, () => pop.IsOpen = false);
+            if (!demo) pop.IsOpen = true;
+        }
+
+        Button UnitButton(MarketItem i)
+        {
+            Button b = null;
+            b = Ui.Raw(Ui.Row(NoWrap(Ui.Text(PinUnitName(i.Id), 14)), Ui.Line("M7,10 L12,15 L17,10", 16, Ui.Dim).At(4)), () => PickUnit(i.Id, b), Ui.Raised, Ui.Hover, Ui.Picked, 9, 32, 8);
+            b.ToolTip = "Currency of this price in the menu";
+            AutomationProperties.SetName(b, "Currency for " + FullName(i) + ": " + PinUnitName(i.Id));
+            return b;
         }
 
         void Pin(string id)
         {
             if (!app.Pins.Remove(id)) app.Pins.Add(id);
-            Save();
-            PinsChanged();
-            if (mktFill != null) mktFill();
+            PinsSaved();
         }
 
         static string FullName(MarketItem i) { return i.Name + (i.Base.Length > 0 ? ", " + i.Base : ""); }
@@ -308,11 +389,20 @@ namespace AutoCraft
             return Ui.Col(all, subs);
         }
 
+        // The pins stand in the order of the menu, each in its own unit.
+        bool OwnOrder { get { return mktKind == Pinned && mktFind.Length == 0; } }
+
         List<Quote> Shown(MarketLeague l, out int found)
         {
             string[] words = mktFind.Split(new[] { ' ' }, StringSplitOptions.RemoveEmptyEntries);
             IEnumerable<MarketItem> items = words.Length > 0 ? l.Items.Where(i => i.Has(words)) : mktKind == Everything ? l.Items : mktKind == Pinned ? l.Items.Where(i => app.Pins.Contains(i.Id))
                 : l.Items.Where(i => i.Kind == mktKind && (mktSub.Length == 0 || i.Sub == mktSub));
+            if (OwnOrder)
+            {
+                List<MarketItem> mine = app.Pins.Select(l.Get).Where(i => i != null).ToList();
+                found = mine.Count;
+                return mine.Select(i => new Quote(l, i, PinUnit(i))).ToList();
+            }
             List<Quote> rows = MarketList.Sorted(items.Select(i => new Quote(l, i, Unit)), mktSort, mktUp);
             found = rows.Count;
             return rows.Take(mktShow).ToList();
@@ -320,9 +410,11 @@ namespace AutoCraft
 
         FrameworkElement PriceTable(List<Quote> rows, int found, bool narrow, Action fill)
         {
-            double[] cols = narrow ? new double[] { 44, 0, 100, 84 } : new double[] { 44, 0, 102, 84, 118, 100 };
+            bool own = OwnOrder;
+            double[] cols = own && narrow ? new double[] { 44, 0, 96, 122 } : own ? new double[] { 44, 0, 102, 84, 118, 132 } : narrow ? new double[] { 44, 0, 100, 84 } : new double[] { 44, 0, 102, 84, 118, 100 };
             Func<string, string, bool, FrameworkElement> title = (name, sort, right) =>
             {
+                if (own) { TextBlock plain = Ui.Hint(name); if (right) plain.HorizontalAlignment = HorizontalAlignment.Right; plain.VerticalAlignment = VerticalAlignment.Center; return plain; }
                 bool on = mktSort == sort;
                 Button b = Ui.Raw(NoWrap(Ui.Text(name + (on ? mktUp ? " \u2191" : " \u2193" : ""), 14, on ? Ui.Ink : Ui.Dim)), () => { mktUp = on && !mktUp; mktSort = sort; scrolled.Remove("market"); fill(); }, Ui.None, Ui.Raised, Ui.Hover, 8, 34, 4);
                 AutomationProperties.SetName(b, "Sort by " + name.ToLowerInvariant());
@@ -330,12 +422,14 @@ namespace AutoCraft
                 return b;
             };
             bool ninja = mktFind.Length == 0 && (mktKind == MarketList.Uniques || mktKind == MarketList.Tablets);
-            var heads = new List<UIElement> { Ui.Hint("Pin").At(8), title("Item", "name", false), title("Price", "price", true), title("24 hours", "change", true) };
-            if (!narrow) { TextBlock t = Ui.Hint("7 days"); t.HorizontalAlignment = HorizontalAlignment.Right; heads.Add(t); heads.Add(title(ninja ? "On sale" : "Traded", "traded", true)); }
+            var heads = new List<UIElement> { Ui.Hint("Pin").At(8), title("Item", "name", false), title("Price", "price", true), own && narrow ? title("Currency", "", true) : title("24 hours", "change", true) };
+            if (!narrow) { TextBlock t = Ui.Hint("7 days"); t.HorizontalAlignment = HorizontalAlignment.Right; heads.Add(t); heads.Add(own ? title("Currency", "", true) : title(ninja ? "On sale" : "Traded", "traded", true)); }
             FrameworkElement top = Ui.Columns(cols, heads.ToArray()).At(4, 0, 18, 6);
+            top.MinHeight = 34;
 
             Func<TextBlock, TextBlock> right_ = t => { t.HorizontalAlignment = HorizontalAlignment.Right; return NoWrap(t); };
             var p = new StackPanel();
+            var drag = new List<Button>();
             foreach (Quote x in rows)
             {
                 Quote q = x;
@@ -347,8 +441,8 @@ namespace AutoCraft
                 TextBlock name = NoWrap(Ui.Text(i.Name)); name.TextTrimming = TextTrimming.CharacterEllipsis; name.ToolTip = i.Name;
                 UIElement words = name;
                 if (i.Base.Length > 0) { TextBlock b = NoWrap(Ui.Text(i.Base, 13, Ui.Dim)); b.TextTrimming = TextTrimming.CharacterEllipsis; StackPanel two = Ui.Col(name, b); two.VerticalAlignment = VerticalAlignment.Center; words = two; }
-                var cells = new List<UIElement> { null, Ui.Columns(new double[] { 46, 0 }, Icons.Art(i.Art, 32).At(-8), words), right_(Ui.Text(q.Price, 16, null, true)), right_(ChangeText(q, 15)) };
-                if (!narrow) { cells.Add(new MarketLine(q.Days) { Width = 98, Height = 32, HorizontalAlignment = HorizontalAlignment.Right }); cells.Add(right_(Ui.Text(MarketList.Volume(i), 14, i.Unsure ? Ui.Amber : Ui.Dim))); }
+                var cells = new List<UIElement> { null, Ui.Columns(new double[] { 46, 0 }, Icons.Art(i.Art, 32).At(-8), words), right_(Ui.Text(q.Price, 16, null, true)), own && narrow ? null : right_(ChangeText(q, 15)) };
+                if (!narrow) { cells.Add(new MarketLine(q.Days) { Width = 98, Height = 32, HorizontalAlignment = HorizontalAlignment.Right }); cells.Add(own ? null : right_(Ui.Text(MarketList.Volume(i), 14, i.Unsure ? Ui.Amber : Ui.Dim))); }
                 Button row = Ui.ListRow(Ui.Columns(cols, cells.ToArray()), i.Id == mktAt, () => { mktAt = i.Id; fill(); }, 48);
                 row.Padding = new Thickness(2, 0, 10, 0);
                 AutomationProperties.SetName(row, FullName(i) + ", " + q.Price);
@@ -356,9 +450,16 @@ namespace AutoCraft
                 var both = new Grid();
                 star.VerticalAlignment = VerticalAlignment.Center;
                 both.Children.Add(row); both.Children.Add(star.At(4));
+                if (own) { Button unit = UnitButton(i); unit.HorizontalAlignment = HorizontalAlignment.Right; unit.VerticalAlignment = VerticalAlignment.Center; both.Children.Add(unit.At(0, 0, 10)); }
+                drag.Add(row);
                 p.Children.Add(both.At(0, 0, 0, 2));
             }
-            if (rows.Count == 0)
+            if (own && rows.Count > 0)
+            {
+                List<string> ids = rows.Select(q => q.Item.Id).ToList();
+                p = Ui.Col(Draggable(p, drag, (a, b) => MovePin(ids[a], ids[b])), Ui.Hint("Drag a row to change the order." + (rows.Count > PinsInMenu ? " The first " + PinsInMenu + " are in the menu." : "")).At(12, 8, 0, 4));
+            }
+            else if (rows.Count == 0)
                 p.Children.Add(Ui.Text(mktFind.Length > 0 ? "Nothing with that name has a price right now." : mktKind == Pinned ? "Nothing pinned yet. Click a star to keep a price in the menu." : "No prices in this league right now.", 16, Ui.Dim).Center().At(0, 40, 0, 40));
             else
             {
