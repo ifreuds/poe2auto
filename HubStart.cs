@@ -363,7 +363,7 @@ namespace AutoCraft
             app.InChaos = true; take("40-jewel-log-chaos"); logAt = rolled[5]; take("41-jewel-log-item-chaos"); app.InChaos = false; take("41-jewel-log-item"); logAt = rolled[1]; take("41-jewel-log-unsold"); logAt = null; logMissing = true; take("41-jewel-log-missing"); logMissing = false;
             logKind = "Armour"; logDays = 1; take("42-jewel-log-none"); logKind = ""; logDays = 0;
             jewelView = "roll"; root.Width = FoldedWidth + SmallPage; root.Height = 600; take("43-jewel-small"); root.Width = MenuWidth + PageWidth; root.Height = 740;
-            DemoCraft(take);
+            DemoCraft(take, shot);
             DemoPrice(take, shot, sword);
             DemoMarket(take, shotAsIs);
             DemoSearch(take);
@@ -429,7 +429,7 @@ namespace AutoCraft
         }
 
         // Crafts an amulet from the rolling log the way a player would, with clicks and F7.
-        void DemoCraft(Action<string> take)
+        void DemoCraft(Action<string> take, Action<string, Window> shot)
         {
             var feed = new Market.Rates { League = app.League, Exalted = 360 };
             foreach (Material m in materials.All) feed.Prices[m.Id] = m.Group == "Orbs" ? 0.004 : 0.03;
@@ -479,7 +479,7 @@ namespace AutoCraft
             press("Other cost"); tray[0].Name = "Bought the base again"; press("Mirror of Kalandra"); app.InChaos = true; take("79-craft-other-cost"); tray.Clear(); adding = false; take("80-craft-in-chaos"); app.InChaos = false;
             press("Done"); take("80-finish-no-price"); finishWorth = 20; ShowFinish(); take("80-finish"); press("Save");
             if (story == null || story.Craft != crafts[0] || crafts[0].Status != CraftRecord.ForSale || crafts[0].Worth != 20) throw new Exception("Done did not finish the item");
-            take("80-finish-saved"); press("All items"); if (story != null || craftAt != null) throw new Exception("All items did not close the summary"); take("80-craft-list-sale"); toast.Child = null; OpenCraft(crafts[0]); take("80-craft-for-sale"); press("Sold"); take("81-finish-sold"); CloseFinish(); OpenFinish(craftAt, CraftRecord.Failed); take("81-finish-failed"); CloseFinish();
+            take("80-finish-saved"); press("Back to the list"); if (story != null || craftAt != null) throw new Exception("Back to the list did not close the summary"); take("80-craft-list-sale"); toast.Child = null; OpenCraft(crafts[0]); take("80-craft-for-sale"); press("Sold"); take("81-finish-sold"); CloseFinish(); OpenFinish(craftAt, CraftRecord.Failed); take("81-finish-failed"); CloseFinish();
             craftAt.Status = CraftRecord.Sold;
             take("81-craft-sold");
             // a magic item from one to two modifiers: a Regal Orb is impossible
@@ -493,6 +493,7 @@ namespace AutoCraft
             jewelView = "log"; take("84-log-moved"); logAt = rolled[5]; take("85-log-moved-item"); logAt = null;
             OpenCraft(craftAt); root.Width = FoldedWidth + SmallPage; root.Height = 600; take("82-craft-small"); root.Width = MenuWidth + PageWidth; root.Height = 740;
             craftAt = null; tray.Clear(); take("83-craft-list");
+            DemoFolders(take, press, shot);
             RunNote.Add(app.Runs, "way", 96, new Dictionary<string, int> { { "Exalted Orb", 190 }, { "Orb of Alchemy", 96 } }, DateTime.Now.AddDays(-1));
             RunNote.Add(app.Runs, "tab", 130, new Dictionary<string, int> { { "Orb of Transmutation", 130 }, { "Regal Orb", 41 } }, DateTime.Now);
             app.LastRun = "130 tablets in 14 min"; app.LastAt = "tab";

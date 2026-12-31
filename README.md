@@ -151,7 +151,9 @@ Settings are in `jewel.json`, the log in `jewel-log.json`. Both stay on this PC.
 
 Chaos rolling > Crafting log keeps what happens to an item after rolling. Start a new item, or press "Keep crafting, log the steps" on a rolled one, which brings its base cost and orbs along.
 
-- **F7 is the main way.** Use a currency in the game, hover the item and press F7. The app copies the item once per press, compares it with the step before and shows what came, went or changed. Each step keeps its own copy of the item; click a step to see it.
+- **Folders** sort the items: every league has one, and you can add your own, for example for a session. Drag an item onto a folder, or use the folder button at its right. New items go into the open folder. Totals are shown for each league on its own, because a divine is not worth the same in every league. Deleting a folder never deletes items.
+- The list shows the name, state, modifiers, cost and price of every item. Click a state above the list to see only those.
+- **F7 is the main way.** Use a currency in the game, hover the item and press F7. The app copies the item once per press, compares it with the step before and shows what came, went or changed. Each step keeps its own copy of the item; click a step to see it. In front of the tier stands the level of each modifier, and the modifier that an Omen of Whittling takes away, the one with the lowest level, is marked. If two have the same level, both are marked, because the game picks one by chance.
 - The app then lists only what can make that change. A magic item that goes from one to two modifiers gets the augmentation orbs, never a Regal Orb. What is made for exactly that change comes first: a flux when a resistance turned into another one, one of Aldur's runes when the elements of a weapon turned. After that comes what you use most. If only one material fits, it is filled in. You can also choose later.
 - A step can hold many orbs, for example 150 Chaos Orbs. Omens that fit the change are one click away.
 - Everything also works by hand: the last combinations with one click, or "All materials" with a search. "Other cost" is for everything else.
@@ -161,7 +163,7 @@ Chaos rolling > Crafting log keeps what happens to an item after rolling. Start 
 
 The rules for what fits are in `Fit.cs`. The ? next to a page's title opens a short guide.
 
-The log is in `craft-log.json`, the last known prices in `prices.json`, both only on this PC. The list of materials, `materials.json`, comes from the game data; make it again with `tools/make-materials.py`.
+The log is in `craft-log.json`, its folders in `craft-folders.json`, the last known prices in `prices.json`, all only on this PC. The list of materials, `materials.json`, comes from the game data; make it again with `tools/make-materials.py`.
 
 The older window for amulets still opens with `AutoCraft.exe /gear`.
 

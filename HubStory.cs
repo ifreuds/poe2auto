@@ -53,7 +53,7 @@ namespace AutoCraft
             Go("jewel");
         }
 
-        void OpenStory(CraftRecord r, bool play) { craftAt = r; tray.Clear(); ShowNewest(); OpenStory(Story.Of(r, jewelMods), play); }
+        void OpenStory(CraftRecord r, bool play) { FolderFollows(r); craftAt = r; tray.Clear(); ShowNewest(); OpenStory(Story.Of(r, jewelMods), play); }
 
         void CloseStory() { story = null; StopStory(); }
 
@@ -96,9 +96,7 @@ namespace AutoCraft
                 right.Children.Add(Ui.Second("Share", () => { StopStory(); storyShow(); ShowShare(""); }).At(8));
                 if (r.Status == CraftRecord.ForSale) right.Children.Add(Ui.Primary("Sold", () => { StopStory(); storyShow(); OpenFinish(r, CraftRecord.Sold); }).At(8));
             }
-            Button back = Ui.Second("\u2039  All items", ToCrafts);
-            AutomationProperties.SetName(back, "All items");
-            var top = Ui.Split(back, right).At(24, 14, 24, 0);
+            var top = Ui.Split(BackToList(), right).At(24, 14, 24, 0);
 
             var stage = new Border();
             var fills = new List<Border>(); var cells = new List<FrameworkElement>(); var names = new List<TextBlock>();

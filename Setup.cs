@@ -131,6 +131,7 @@ namespace AutoCraft
         public bool MenuHidden { get; set; }
         public string League { get; set; }                 // for prices, as on the trade site
         public bool InChaos { get; set; }                  // show prices in Chaos Orbs instead of Divine Orbs; everything is saved in Divine Orbs
+        public string CraftFolder { get; set; }            // the open folder of the crafting log: CraftFolder.Id, "all", or "" = the one of the league
         public string PriceUnit { get; set; }              // of the market page: chaos, divine or exalted
         public List<string> Pins { get; set; }             // items of the market page whose prices stay in the menu
         public Dictionary<string, string> PinUnits { get; set; } // the price unit of a pin, only if the player chose one
@@ -154,7 +155,7 @@ namespace AutoCraft
             DepositClick = d.DepositClick; CopyHotkey = d.CopyHotkey;
             ActionDelayMs = d.ActionDelayMs; TabWaitMs = d.TabWaitMs;
             LookForUpdates = true; LastRun = ""; LastAt = ""; Runs = new List<RunNote>(); League = ""; Leagues = new List<string>(); BookView = "list"; BookLevel = 82; PriceExact = new List<string>(); PriceTotal = true; PriceImplicit = true;
-            PriceUnit = "chaos"; Pins = new List<string> { "Currency/CurrencyModValues", "Currency/CurrencyAddModToRare" }; PinUnits = new Dictionary<string, string>();
+            CraftFolder = ""; PriceUnit = "chaos"; Pins = new List<string> { "Currency/CurrencyModValues", "Currency/CurrencyAddModToRare" }; PinUnits = new Dictionary<string, string>();
             Seen = new List<string>(); Keys = new Dictionary<string, string>();
         }
 

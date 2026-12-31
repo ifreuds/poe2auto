@@ -213,8 +213,9 @@ namespace AutoCraft
         public string Status { get; set; }
         public double Worth { get; set; }
         public string Note { get; set; }
+        public string Folder { get; set; }      // CraftFolder.Id, "" or unknown = the folder of its league
 
-        public CraftRecord() { Start = ""; Name = ""; Kind = ""; League = ""; RolledStart = ""; RollOrb = ""; Status = ""; Note = ""; Steps = new List<CraftStep>(); }
+        public CraftRecord() { Folder = ""; Start = ""; Name = ""; Kind = ""; League = ""; RolledStart = ""; RollOrb = ""; Status = ""; Note = ""; Steps = new List<CraftStep>(); }
 
         public double StepCost() { return RollCost + Steps.Sum(s => s.Cost()); } // everything but the item itself
         public double Spent() { return Cost + StepCost(); }
@@ -300,6 +301,40 @@ namespace AutoCraft
         }
     }
 
+    // A folder of the crafting log, saved in craft-folders.json. Every league has one of its own, the player makes the others.
+    public class CraftFolder
+    {
+        const string Home = "league/";
+        public string Id { get; set; }
+        public string Name { get; set; }
+        public string League { get; set; }
+
+        public CraftFolder() { Id = ""; Name = ""; League = ""; }
+
+        public bool IsHome() { return Id.StartsWith(Home); }
+
+        // The folder of a league, made when it is needed.
+        public static CraftFolder Of(string league, List<CraftFolder> all)
+        {
+            CraftFolder f = all.FirstOrDefault(x => x.Id == Home + league);
+            if (f == null) all.Add(f = new CraftFolder { Id = Home + league, Name = league.Length > 0 ? league : "My items", League = league });
+            return f;
+        }
+
+        // An item whose folder was deleted is in the folder of its league.
+        public static CraftFolder Of(CraftRecord r, List<CraftFolder> all) { return (string.IsNullOrEmpty(r.Folder) ? null : all.FirstOrDefault(x => x.Id == r.Folder)) ?? Of(r.League ?? "", all); }
+
+        public static CraftFolder Make(string name, string league, List<CraftFolder> all)
+        {
+            var f = new CraftFolder { Id = Guid.NewGuid().ToString("N").Substring(0, 12), Name = name, League = league };
+            all.Add(f);
+            return f;
+        }
+
+        // This league first: its own folder, then the newest. Old leagues are below.
+        public static List<CraftFolder> Sorted(List<CraftFolder> all, string league) { return Enumerable.Reverse(all).OrderBy(f => f.League == league ? 0 : 1).ThenBy(f => f.League == league && f.IsHome() ? 0 : 1).ToList(); }
+    }
+
     public static class CraftLog
     {
         static string Key(IEnumerable<CraftUse> uses) { return string.Join("|", uses.Select(u => u.Count + "x" + u.Id).OrderBy(s => s, StringComparer.Ordinal).ToArray()); }
@@ -321,7 +356,7 @@ namespace AutoCraft
     public class CraftTotals
     {
         public int Items, Sold, Failed, Open, ForSale, Kept, NoWorth;
-        public double SpentDone, Earned, SpentOpen, Asking, Hope; // Hope: the profit when everything for sale sells at its price
+        public double Spent, SpentDone, Earned, SpentOpen, Asking, Hope; // Hope: the profit when everything for sale sells at its price
         public double Profit { get { return Earned - SpentDone; } }
 
         public static CraftTotals Of(IEnumerable<CraftRecord> l)
@@ -329,7 +364,7 @@ namespace AutoCraft
             var t = new CraftTotals();
             foreach (CraftRecord r in l)
             {
-                t.Items++;
+                t.Items++; t.Spent += r.Spent();
                 if (r.Status == CraftRecord.Crafting) t.Open++;
                 else if (r.Status == CraftRecord.ForSale) { t.ForSale++; t.Asking += r.Worth; if (r.Worth > 0) t.Hope += r.Profit(); }
                 else if (r.Status == CraftRecord.Kept) t.Kept++;
