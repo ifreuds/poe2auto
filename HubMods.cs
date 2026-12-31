@@ -133,12 +133,12 @@ namespace AutoCraft
         {
             TextBlock all = LineName(l, picked);
             List<string> tags = TagOrder(l.Mod.Tags).ToList();
-            if (tags.Count == 0 || room < 230) return all;
+            if (tags.Count == 0 || room <= 0) return all;
             var words = (l.On.Length > 0 ? 1 : 0) + (l.Off ? 1 : 0);
             while (all.Inlines.Count > 1 + words) all.Inlines.Remove(all.Inlines.LastInline);
             all.FontFamily = Ui.Font; // it is not on the page yet, so it does not know the font
             all.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
-            double chips = tags.Sum(t => WidthOf(t, 11) + 14), name = all.DesiredSize.Width;
+            double chips = tags.Sum(t => WidthOf(t, 11) + 13), name = all.DesiredSize.Width;
             if (name + chips > room) all.MaxWidth = Math.Min(name + 3, Math.Max(room * 0.6, room - chips));
             var right = new WrapPanel { HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Center };
             foreach (string t in tags) { Border c = ModTags.Chip(t, l.Off); c.Margin = new Thickness(4, 0, 0, 0); right.Children.Add(c); }
@@ -194,7 +194,7 @@ namespace AutoCraft
             // only as wide as the widest roll, the names and tags get the rest
             double widest = set.Lines.Where(l => l.Mod.IsPrefix() == prefix).Select(l => WidthOf(l.Best, 13)).DefaultIfEmpty(0).Max();
             w[2] = Math.Max(76, Math.Min(w[2], widest + 14));
-            double room = wide - 40 - w.Sum();
+            double room = wide > 550 ? wide - 28 - w.Sum() : 0; // 0 = too small for tags beside the names
             TextBlock title = Ui.Text(side, 18, SideColor(prefix), true);
             title.Inlines.Add(new Run("\u2002" + set.Lines.Count(l => l.Mod.IsPrefix() == prefix)) { FontSize = 13, FontWeight = FontWeights.Normal, Foreground = Ui.Dim });
             Grid head = Ui.Columns(w, null, title, Words("Best roll", 13, Ui.Dim), Words("Level", 13, Ui.Dim), w[4] < 1 ? null : Words("Weight", 13, Ui.Dim), Words(side + " %", 13, Ui.Dim), w[6] < 1 ? null : Words("All %", 13, Ui.Dim));
