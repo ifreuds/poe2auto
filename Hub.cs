@@ -443,8 +443,8 @@ namespace AutoCraft
             box.LostFocus += delegate { Save(); };
             box.ToolTip = "Your own number";
             System.Windows.Automation.AutomationProperties.SetName(box, "Your own number");
-            var or = Ui.Text("or", 16, Ui.Dim); or.VerticalAlignment = VerticalAlignment.Center;
-            var row = Ui.Row(seg, or.At(12, 0, 12), box);
+            var or = Ui.Text("or first", 15, Ui.Dim); or.VerticalAlignment = VerticalAlignment.Center;
+            var row = Ui.Row(seg, or.At(8, 0, 8), box);
             return say == null ? row : (FrameworkElement)Ui.Col(Ui.Text(title, 16).At(0, 8, 0, 8), row, hint.At(0, 8, 0, 4));
         }
 
