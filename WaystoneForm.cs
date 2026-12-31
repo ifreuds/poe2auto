@@ -338,6 +338,7 @@ namespace AutoCraft
             FormBorderStyle = FormBorderStyle.FixedSingle;
             MaximizeBox = false;
             ShowInTaskbar = true;
+            Icon = Icon.ExtractAssociatedIcon(Application.ExecutablePath);
             ClientSize = new Size(990, 700);
             StartPosition = FormStartPosition.CenterScreen;
 
