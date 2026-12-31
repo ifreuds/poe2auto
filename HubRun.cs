@@ -536,7 +536,6 @@ namespace AutoCraft
             bool tablets = kind == "tab";
             List<string> missing = tablets ? tab.MissingSetup(craft, sort, tabMods) : way.Missing(craft, sort);
             if (missing.Count > 0) { view = "craft"; last = null; Render(); Flash(Problem(missing[0]).Item1, "", Ui.Amber); return; }
-            if (tablets && tab.List.Seen != tab.List.Stamp()) { view = "plan"; last = null; Render(); Flash("A price has changed. Look at the plan first.", "", Ui.Amber); return; }
             // the worker gets its own copy, so edits during a run cannot affect it
             WaystoneConfig run = tablets ? ser.Deserialize<TabletConfig>(ser.Serialize(tab)) : ser.Deserialize<WaystoneConfig>(ser.Serialize(way));
             TrimLogs();
@@ -576,8 +575,10 @@ namespace AutoCraft
                 r.End = end ?? "All done"; r.Finished = end == null; r.Error = error; r.Time = Duration(time);
                 if (tr != null && tr.Holding) r.End += (r.End.EndsWith(".") ? "" : ".") + " Your cursor may hold a tablet or scrolls: put what it holds in an empty slot.";
                 if (tr != null && !r.Finished && tr.InInventory > 0) r.End += (r.End.EndsWith(".") ? "" : ".") + " " + Many(tr.InInventory, "tablet") + (tr.InInventory == 1 ? " is" : " are") + " in your inventory: put " + (tr.InInventory == 1 ? "it" : "them") + " back in the tab.";
-                if (tr != null && r.Finished) list.Last = r.Outcome = Outcome((TabletConfig)run, tr, cost, r.Time);
+                if (tr != null && r.Finished) list.Last = r.Outcome = Outcome((TabletConfig)run, tr, cost, r.Time, list.Last);
                 last = r;
+                // the prices are next
+                if (tablets && r.Finished && list.Last.Found.Count > 0) { view = "found"; last = null; }
                 if (r.Count > 0) { app.LastRun = r.Text(); app.LastAt = tablets ? "tab" : "way"; }
                 if (r.Count > 0 || r.Used.Count > 0) RunNote.Add(app.Runs, tablets ? "tab" : "way", craft ? r.Count : 0, r.Used, DateTime.Now);
                 Save();

@@ -141,7 +141,7 @@ namespace AutoCraft
             const string omens = "Ritual Favours in Map have (35-70)% increased chance to be Omens", again = "Ritual Altars in Map allow rerolling Favours (1-3) additional times", tribute = "Monsters Sacrificed at Ritual Altars in Map grant (18-30)% increased Tribute";
             Press(this, "New Ritual list");
             if (tab.Lists.Count != 1 || view != "prices" || tab.List.Type != "Ritual") throw new Exception("a click on a tablet does not make its list");
-            take("21-tab-prices-empty");
+            take("21-tab-marks-empty");
             // made-up rolls and estimates, only for the picture
             view = "odds"; oddsState = "failed"; take("22-odds-none");
             var dice = new Random(5);
@@ -165,44 +165,73 @@ namespace AutoCraft
             foreach (TabletMod m in tabMods.All) { if (tabOdds == null) tabOdds = new TabletOdds { Patch = "sample", Read = "2026-12-01" }; tabOdds.Weights[m.Text] = 100 * dice.Next(1, 10); }
             tabOdds.Weights[again] = 40;
             Render(); UpdateLayout();
-            Action<string, bool, double, string> price = (mods, magic, amount, coin) =>
-            {
-                foreach (string m in mods.Split('|')) { Press(this, tabMods.Get(m).Short); draft.Mods.Last().Min = m == omens ? 60 : m == again ? 2 : 0; }
-                if (mods == again + "|" + omens) { draft.Magic = magic; Render(); UpdateLayout(); take("22-tab-prices-look"); }
-                draft.Magic = magic; draft.Price = amount; draft.Coin = coin;
-                if (mods == again + "|" + omens) { take("22-tab-prices-ticked"); }
-                Render(); UpdateLayout();
-                Press(this, "Add to list");
-            };
-            price(again, true, 10, TabletConfig.Divine); price(omens, false, 20, TabletConfig.Chaos); price(omens + "|" + tribute, false, 30, TabletConfig.Chaos); price(again + "|" + omens, false, 20, TabletConfig.Divine);
-            if (tab.List.Prices.Count != 4 || tab.List.Prices.Any(x => x.Date.Length == 0) || draft.Mods.Count != 0) throw new Exception("adding prices made " + tab.List.Prices.Count);
-            tab.List.Normal.Price = 3; tab.List.Nothing.Price = 2;
-            take("22-tab-prices");
-            Press(this, "Confirm the list");
-            if (view != "plan") throw new Exception("confirming opens " + view);
-            take("23-tab-plan");
-            planOpen = MakePlan(tab).Rows[0].Key; take("23-tab-plan-why"); planAll = true; planOpen = null; take("23-tab-plan-all"); root.Width = 1920; root.Height = 1010; take("23-tab-plan-big"); view = "prices"; take("22-tab-prices-big"); view = "plan"; root.Width = MenuWidth + PageWidth; root.Height = 740; planAll = false; Render(); UpdateLayout();
-            tab.List.StopMagic = true; take("23-tab-plan-magic"); tab.List.StopMagic = false;
-            TabletOdds keepOdds = tabOdds; tabOdds = null; take("23-tab-plan-guess"); tabOdds = keepOdds; Render(); UpdateLayout();
-            Press(this, "Looks good, craft");
-            if (view != "craft" || tab.List.Seen != tab.List.Stamp()) throw new Exception("accepting the plan opens " + view);
+            Action<string, string> mark = (mod, level) => Press(this, tabMods.Get(mod).Short + ": " + level);
+            Press(this, "Craft with these");
+            if (view != "prices") throw new Exception("crafting starts without a good modifier");
+            const string rareMobs = "Map has (25-35)% increased number of Rare Monsters";
+            mark(again, "Top"); mark(omens, "Good"); mark(tribute, "With others"); mark(rareMobs, "With others"); mark("Map contains an additional Shrine", "Good"); mark("Map contains an additional Shrine", "Good");
+            if (tab.List.Marks.Count != 4 || tab.List.LevelOf(omens) != TabletMark.Good) throw new Exception("marking made " + tab.List.Marks.Count);
+            take("22-tab-marks");
+            Press(this, "High rolls of " + tabMods.Get(omens).Short); tab.List.Marks.First(m => m.Mod == omens).High = 60; take("22-tab-marks-high");
+            root.Width = 1920; root.Height = 1010; take("22-tab-marks-big"); root.Width = MenuWidth + PageWidth; root.Height = 740;
+            Press(this, "Craft with these");
+            if (view != "craft") throw new Exception("the marks open " + view);
             take("24-tab-craft-setup");
             foreach (Spot s in Spots().Where(x => !x.Ok).ToList()) s.Tab.Tab = new Pt(740, 300);
-            tab.ChangeGridSize(12); take("24-tab-craft"); tab.List.Gaps = TabletLayout.Scroll; take("24-tab-craft-scroll"); tab.List.Gaps = TabletLayout.Auto;
+            tab.ChangeGridSize(24); take("24-tab-craft"); tab.List.Gaps = TabletLayout.Scroll; take("24-tab-craft-scroll"); tab.List.Gaps = TabletLayout.Auto;
             running = true; now = Step.Of("Regal Orb: 12 of 38", true); take("24-tab-running"); running = false;
+            view = "found"; take("25-tab-found-none");
+            // a run with made-up tablets, sorted the way the app sorts them
+            var o = new TabletOutcome { When = DateTime.Now.ToString("yyyy-MM-ddTHH:mm:ss"), Time = "4 min", Crafted = 60, Orbs = 5, Rows = 24 };
+            var rolled = new List<TabletItem>();
+            for (int i = 0; i < 60; i++)
+            {
+                var it = new TabletItem { IsTablet = true, Type = "Ritual", Rarity = "Rare", UsesLeft = 10 };
+                while (it.Mods.Count < 4)
+                {
+                    bool pre = it.Mods.Count % 2 == 0;
+                    string[] often = pre ? new[] { rareMobs } : new[] { omens, tribute, again };
+                    List<TabletMod> side = tabMods.For("Ritual").Where(m => m.IsPrefix == pre && it.Has(m) == null && !it.Mods.Any(y => m.Group.Length > 0 && y.Mod.Group == m.Group)).ToList();
+                    TabletMod got = side.FirstOrDefault(m => often.Contains(m.Text) && dice.Next(6) == 0) ?? side[dice.Next(side.Count)];
+                    it.Mods.Add(new RolledMod { Mod = got, IsPrefix = pre, Roll = got.HasRange ? dice.Next(got.Lowest, got.Highest + 1) : 0 });
+                }
+                rolled.Add(it);
+            }
             TabletPlan plan = MakePlan(tab);
-            var o = new TabletOutcome { When = DateTime.Now.ToString("yyyy-MM-ddTHH:mm:ss"), Time = "15 min", Crafted = 130, Normal = 390, Orbs = 12, Expected = 130 * plan.CraftWorth, Rows = 12 };
-            int[] many = { 0, 1, 2, 5, 122, 0 }, at = TabletLayout.Starts(many, 144, 12, TabletLayout.Auto);
-            for (int i = 0; i < many.Length; i++) o.Groups.Add(new TabletGroup { Name = i == 4 ? TabletGroup.Nothing : i == 5 ? TabletGroup.Rest : "", Mods = i < 4 ? plan.Prices[i].Mods : new List<WantedMod>(), Count = many[i], Made = many[i], Start = many[i] > 0 ? at[i] : -1, Chaos = i < 4 ? tab.InChaos(plan.Prices[i]) : 2 });
-            last = new RunResult { Tablets = true, Finished = true, Count = 130, Time = "15 min", Outcome = o }; tab.List.Last = o;
-            take("25-tab-result"); last.Outcome = o;
+            int at = 0;
+            foreach (TabletKind k in TabletPlan.InOrder(rolled.Select(x => plan.Kind(x)))) { foreach (TabletItem it in rolled.Where(x => plan.Kind(x) == k)) o.Add(it, at++, true, true); at = (at + 23) / 24 * 24; }
+            tab.List.Last = o;
+            take("25-tab-found");
+            List<Came> came = CameOut(plan);
+            if (came.Sum(x => x.All.Count) != 60 || came.Count < 6) throw new Exception("the tablets of the last run make " + came.Count + " groups");
+            // the price is typed into the field of the row
+            string best = Brief(came[0].Kind.Mods);
+            TextBox field = Inside<TextBox>(this).First(x => System.Windows.Automation.AutomationProperties.GetName(x) == "Price of a " + best);
+            field.Focus(); field.Text = "10"; field.RaiseEvent(new System.Windows.Input.KeyboardFocusChangedEventArgs(System.Windows.Input.Keyboard.PrimaryDevice, 0, field, null) { RoutedEvent = System.Windows.Input.Keyboard.LostKeyboardFocusEvent });
+            if (tab.List.Prices.Count != 1 || tab.List.Prices[0].Price != 10 || MakePlan(tab).Kind(came[0].All[0].Item).Own == null) throw new Exception("typing a price saved " + tab.List.Prices.Count);
+            Action<string[], bool, double, string> price = (mods, magic, amount, coin) => tab.List.Put(new TabletPrice { Mods = mods.Select(m => new WantedMod { Mod = m, Min = 0 }).ToList(), Magic = magic, Price = amount, Coin = coin, Date = DateTime.Now.ToString("yyyy-MM-dd"), League = app.League });
+            price(new[] { again }, true, 10, TabletConfig.Divine); price(new[] { omens }, false, 20, TabletConfig.Chaos); price(new[] { omens, tribute }, false, 30, TabletConfig.Chaos); price(new[] { again, omens }, false, 20, TabletConfig.Divine);
+            tab.List.Normal.Price = 3; tab.List.Nothing.Price = 2;
+            take("25-tab-found-priced"); root.Width = 1920; root.Height = 1010; take("25-tab-found-big"); root.Width = MenuWidth + PageWidth; root.Height = 740;
+            Render(); UpdateLayout();
+            if (Buttons(this).Any(x => System.Windows.Automation.AutomationProperties.GetName(x) == "Show the rest")) { Press(this, "Show the rest"); take("25-tab-found-rest"); seenRest = false; }
+            view = "worth"; take("25-tab-result");
+            var clock2 = System.Diagnostics.Stopwatch.StartNew(); for (int i = 0; i < 10; i++) MakePlan(tab); Console.WriteLine("a tablet plan takes " + clock2.ElapsedMilliseconds / 10.0 + " ms");
+            view = "craft"; take("25-tab-where");
+            Press(this, "See the numbers");
+            if (view != "plan") throw new Exception("the numbers open " + view);
+            take("23-tab-plan");
+            planOpen = MakePlan(tab).Rows[0].Key; take("23-tab-plan-why"); planAll = true; planOpen = null; take("23-tab-plan-all"); root.Width = 1920; root.Height = 1010; take("23-tab-plan-big"); root.Width = MenuWidth + PageWidth; root.Height = 740; planAll = false; Render(); UpdateLayout();
+            tab.List.StopMagic = true; take("23-tab-plan-magic"); tab.List.StopMagic = false;
+            TabletOdds keepOdds = tabOdds; tabOdds = null; take("23-tab-plan-guess"); tabOdds = keepOdds; Render(); UpdateLayout();
+            Press(this, "Back to crafting");
+            if (view != "craft") throw new Exception("back from the plan opens " + view);
             last = new RunResult { Tablets = true, Error = true, End = "Out of currency: Regal Orb.", Count = 41, Time = "6 min", Used = new Dictionary<string, int> { { "Regal Orb", 12 } } }; take("25-tab-stopped"); last = null;
-            take("25-tab-where");
-            tab.Lists.Add(new TabletList { Name = "Breach hiveblood", Type = "Breach", Prices = { new TabletPrice { Price = 40, Date = "2026-12-01", League = app.League, Mods = { new WantedMod { Mod = "(30-60)% increased Quantity of Hiveblood found in Map" } } } } });
+            tab.Lists.Add(new TabletList { Name = "Breach hiveblood", Type = "Breach", Marks = { new TabletMark { Mod = "(30-60)% increased Quantity of Hiveblood found in Map", Level = TabletMark.Top } }, Prices = { new TabletPrice { Price = 40, Date = "2026-12-01", League = app.League, Mods = { new WantedMod { Mod = "(30-60)% increased Quantity of Hiveblood found in Map" } } } } });
             view = "lists"; take("21-tab-lists");
             Press(this, "Open " + tab.Lists[0].Name);
-            if (view != "craft") throw new Exception("a list with a known plan opens " + view);
-            root.Width = MenuWidth + 960; view = "prices"; take("22-tab-prices-small"); view = "plan"; take("23-tab-plan-small"); view = "craft"; take("24-tab-craft-small"); root.Width = MenuWidth + PageWidth;
+            if (view != "craft") throw new Exception("a list with marks opens " + view);
+            root.Width = MenuWidth + 960; view = "prices"; take("22-tab-marks-small"); view = "found"; take("25-tab-found-small"); view = "plan"; take("23-tab-plan-small"); view = "craft"; take("24-tab-craft-small"); root.Width = MenuWidth + PageWidth;
             picking = "league"; view = "prices"; take("22-tab-league"); picking = null;
             Toast("List deleted: Breach hiveblood", "Undo", () => { }); take("24-toast"); toast.Child = null;
             tabOdds = null;

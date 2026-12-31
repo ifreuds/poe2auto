@@ -264,9 +264,15 @@ namespace AutoCraft
         // Prices that were typed into the filters and the quick setup of older versions become lists, one for each tablet type.
         public void Upgrade(TabletMods mods)
         {
-            if (Version >= 3) return;
+            if (Version >= 4) return;
+            if (Version < 3) PricesFromFilters(mods);
+            Version = 4;
+            foreach (TabletList l in Lists) if (l.Marks.Count == 0) l.MarkFromPrices(mods);
+        }
+
+        void PricesFromFilters(TabletMods mods)
+        {
             bool veryOld = Version < 2; // before 1.5 prices were in Exalted Orbs
-            Version = 3;
             StoneLimit = 5; // the first run in this version is a small one, the player changes it to the whole tab
             foreach (string type in TabletMods.Types)
             {
@@ -306,7 +312,7 @@ namespace AutoCraft
         {
             var m = new List<string>();
             if (List == null) m.Add("a list");
-            else if (!List.Prices.Any(p => p.Price > 0)) m.Add("a price");
+            else if (!List.Ready) m.Add("a good modifier");
             if (!Source.Tab.Set) m.Add("source tab");
             if (!GridFirst.Set || !GridLast.Set) m.Add("first and last tablet slot");
             if (craft)
@@ -340,7 +346,7 @@ namespace AutoCraft
 
         public int Crafted, Sorted, Left, Used;
         public bool Holding; // a tablet may be on the cursor
-        public int InInventory { get { return hand.Count; } } // tablets that are on their way through the inventory
+        public int InInventory { get { return hand.Count + leaving; } } // tablets that are on their way through the inventory
         public string Note = ""; // something the player should know after a run that went well
         public readonly Dictionary<string, int> UsedBy = new Dictionary<string, int>();   // per currency
         public List<TabletGroup> Groups = new List<TabletGroup>(); // how the tab looks after sorting
@@ -644,24 +650,26 @@ namespace AutoCraft
 
         // ---------- sorting ----------
 
+        List<TabletKind> kinds = new List<TabletKind>(); // the groups that are there, the best first
+
         // Groups by price, then nothing good, then everything that is not finished.
         int GroupOf(TabletItem it)
         {
-            int nothing = cfg.Plan.Prices.Count;
-            if (!cfg.Finished(it, mods)) return nothing + 1;
-            int i = cfg.Plan.PriceOf(it);
-            return i < 0 ? nothing : i;
+            if (!cfg.Finished(it, mods)) return kinds.Count + 1;
+            TabletKind k = cfg.Plan.Kind(it);
+            return k.Good ? kinds.IndexOf(k) : kinds.Count;
         }
 
         int[] Count(List<Tab> which)
         {
-            int n = cfg.Plan.Prices.Count;
+            kinds = TabletPlan.InOrder(which.Where(t => cfg.Finished(t.Item, mods)).Select(t => cfg.Plan.Kind(t.Item)).Where(k => k.Good));
+            int n = kinds.Count;
             var counts = new int[n + 2];
             foreach (Tab t in which) counts[t.Group = GroupOf(t.Item)]++;
             Groups = Enumerable.Range(0, n + 2).Select(i => new TabletGroup
             {
-                Name = i == n ? TabletGroup.Nothing : i == n + 1 ? TabletGroup.Rest : "", Mods = i < n ? cfg.Plan.Prices[i].Mods : new List<WantedMod>(), Start = -1,
-                Count = counts[i], Made = which.Count(t => t.Made && t.Group == i), Chaos = i < n ? cfg.InChaos(cfg.Plan.Prices[i]) : i == n ? cfg.Plan.NothingWorth : 0
+                Name = i == n ? TabletGroup.Nothing : i == n + 1 ? TabletGroup.Rest : "", Mods = i < n ? kinds[i].Mods : new List<WantedMod>(), Start = -1,
+                Count = counts[i], Made = which.Count(t => t.Made && t.Group == i), Chaos = i < n ? kinds[i].Sure : i == n ? cfg.Plan.NothingWorth : 0, Priced = i < n && kinds[i].Own != null
             }).ToList();
             Left = counts[n + 1];
             return counts;
@@ -676,7 +684,7 @@ namespace AutoCraft
             {
                 List<int> mine = slots(g.Key);
                 int at = 0;
-                foreach (IGrouping<long, Tab> same in g.GroupBy(t => g.Key > cfg.Plan.Prices.Count ? 0 : cfg.Plan.Quality(t.Item)).OrderByDescending(s => s.Key))
+                foreach (IGrouping<long, Tab> same in g.GroupBy(t => g.Key > kinds.Count ? 0 : cfg.Plan.Quality(t.Item)).OrderByDescending(s => s.Key))
                 {
                     foreach (Tab t in same) t.Place = places.Count;
                     places.Add(mine.Skip(at).Take(same.Count()).ToList());
@@ -722,7 +730,8 @@ namespace AutoCraft
         void ArrangeByHand()
         {
             string gaps = cfg.List.Gaps == TabletLayout.Scroll ? TabletLayout.One : cfg.List.Gaps;
-            for (int round = 0; round < 4; round++)
+            // many small groups mean long chains of swaps, so a few lost clicks need some more rounds
+            for (int round = 0; round < 8; round++)
             {
                 int total = cfg.GridSize * cfg.GridSize;
                 int[] counts = Count(all), start = TabletLayout.Starts(counts, total, cfg.GridSize, gaps);
@@ -947,6 +956,9 @@ namespace AutoCraft
                 int total = cfg.GridSize * cfg.GridSize;
                 int[] counts = Count(all);
                 if (most < 0) most = GetScrolls(TabletLayout.Between(counts, TabletLayout.Starts(counts, total, cfg.GridSize, TabletLayout.Scroll)).Count);
+                // what lies in the gaps has to fit into the inventory
+                int fit = free.Count(i => i != scrollAt || scrollOwn);
+                if (most > fit) { most = fit; Note = "Your inventory has room for " + fit + " gaps only, so some groups have no gap."; log(Note); }
                 int[] start = TabletLayout.Starts(counts, total, cfg.GridSize, TabletLayout.Scroll, most);
                 for (int i = 0; i < Groups.Count; i++) if (counts[i] > 0) Groups[i].Start = start[i];
                 List<int> gaps = TabletLayout.Between(counts, start);
@@ -1043,6 +1055,7 @@ namespace AutoCraft
         bool Out(List<Tab> l, Dictionary<int, Tab> at, List<int> room)
         {
             if (l.Count == 0) return true;
+            leaving = l.Count;
             foreach (Tab t in l) { game.Click(cfg.GridSlot(t.Slot), Quick); game.Pause(cfg.ActionDelayMs); }
             game.Pause(150);
             lastText = l[l.Count - 1].Item.Text; lastPoint = cfg.GridSlot(l[l.Count - 1].Slot);
@@ -1058,7 +1071,7 @@ namespace AutoCraft
                     if (text == null) continue;
                     Tab t = missing.FirstOrDefault(x => x.Item.Text == text);
                     if (t == null) return false;
-                    missing.Remove(t); at.Remove(t.Slot); t.Slot = -1; hand[i] = t;
+                    missing.Remove(t); at.Remove(t.Slot); t.Slot = -1; hand[i] = t; leaving = missing.Count;
                 }
                 if (missing.Count == 0) return true;
                 foreach (Tab t in missing) if (Read(cfg.GridSlot(t.Slot), ReadMode.Normal) == t.Item.Text) { game.Click(cfg.GridSlot(t.Slot), Quick); game.Pause(150); }
@@ -1087,6 +1100,7 @@ namespace AutoCraft
             return tries < 4;
         }
 
+        int leaving; // clicked in the tab, not found in the inventory yet
         int tries; // how often in a row nothing landed
 
         // Everything out of the inventory, wherever there is room.
@@ -1097,6 +1111,9 @@ namespace AutoCraft
         }
 
         readonly HashSet<int> placed = new HashSet<int>(); // slots with a scroll of this run
+
+        // Every tablet this run knows about, with the slot it has now.
+        public void Tell(TabletOutcome o) { foreach (Tab t in (few ? tablets : all).OrderBy(t => t.Slot)) o.Add(t.Item, t.Slot, t.Made, cfg.Finished(t.Item, mods)); }
 
         public string Totals() { return Crafted + " crafted, " + Sorted + " sorted, " + Left + " not finished, " + Used + " currency used"; }
     }

@@ -365,7 +365,7 @@ namespace AutoCraft
             if (missing == "currency tab") return Tuple.Create<string, Action>("The currency tab is not set", () => { settingsAt = "currency"; slotAt = null; Go("settings"); });
             if (missing.StartsWith("tab \"")) { string n = missing.Substring(5, missing.Length - 6); return at("The tab " + n + " is not set", "t:" + n); }
             if (missing == "a list") return Tuple.Create<string, Action>("Make a list first", () => Go("craft", "lists"));
-            if (missing == "a price") return Tuple.Create<string, Action>("Add a price first", () => Go("craft", "prices"));
+            if (missing == "a good modifier") return Tuple.Create<string, Action>("Mark a good modifier first", () => Go("craft", "prices"));
             if (missing.Contains("rule")) return Tuple.Create<string, Action>("Add a sorting rule first", () => Go("craft", "sort"));
             return at("Not set yet: " + missing, "slots");
         }
