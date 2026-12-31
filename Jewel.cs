@@ -232,6 +232,14 @@ namespace AutoCraft
             return it;
         }
 
+        // Only the other lines, without the modifiers.
+        public static JewelItem Sheet(string text)
+        {
+            var it = new JewelItem { Text = text ?? "" };
+            it.ReadSheet(it.Text.Replace("\r\n", "\n").Split('\n').Select(l => l.Trim()).ToArray());
+            return it;
+        }
+
         // The other lines the game shows on the item, for the picture of it in the app.
         void ReadSheet(string[] lines)
         {

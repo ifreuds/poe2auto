@@ -99,6 +99,7 @@ namespace AutoCraft
             PreviewMouseDown += MousePressed;
             PreviewKeyDown += GuideKeys;
             PreviewKeyDown += FinishKeys;
+            PreviewKeyDown += StoryKeys;
             Deactivated += delegate { if (keyAsk != null) { EndKeyAsk(null); Render(); } };
             if (demo) { var free = new Canvas(); free.Children.Add(root); Content = free; } // not cut off at the edge of a small screen
             else Content = root;

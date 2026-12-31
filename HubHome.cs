@@ -73,6 +73,7 @@ namespace AutoCraft
         void OpenLog()
         {
             if (jewelMods.Kinds.Count == 0) { OpenJewel(); return; }
+            CloseStory();
             result = null; resultText = ""; jewelPick = null; jewelView = "craft";
             UseRates();
             Go("jewel");

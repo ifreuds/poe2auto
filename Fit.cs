@@ -50,6 +50,7 @@ namespace AutoCraft
         public int Values;                       // modifiers with only another value
         public readonly Dictionary<string, Line> Was = new Dictionary<string, Line>(); // these modifiers now, and what they were
         public bool Fractured;                   // a modifier was locked
+        public readonly List<Line[]> Kept = new List<Line[]>(); // modifiers that stayed: before, after
         public readonly List<CraftWay> Ways = new List<CraftWay>();
 
         // The lowest modifier level that these orbs add (poe2db.tw, December 2026).
@@ -67,6 +68,16 @@ namespace AutoCraft
             Find();
         }
 
+        CraftFit(CraftShot before, CraftShot after) { Before = before; After = after; }
+
+        // Only what changed, without looking for the materials.
+        public static CraftFit Changes(CraftShot before, CraftShot after)
+        {
+            var f = new CraftFit(before, after);
+            if (before != null && after != null) f.Compare();
+            return f;
+        }
+
         // ---------- what changed ----------
 
         void Compare()
@@ -77,6 +88,7 @@ namespace AutoCraft
                 Line same = Came.FirstOrDefault(c => c.Key == b.Key && c.Text == b.Text) ?? Came.FirstOrDefault(c => c.Key == b.Key && c.Tier == b.Tier);
                 if (same == null) { Gone.Add(b); continue; }
                 Came.Remove(same);
+                Kept.Add(new[] { b, same });
                 if (same.Text != b.Text) { Values++; Was[same.Source] = b; }
                 if (same.Kind.Contains("fractured") && !b.Kind.Contains("fractured")) Fractured = true;
             }

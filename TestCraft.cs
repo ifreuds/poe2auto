@@ -210,6 +210,45 @@ Desecrated Prefix
             var rolling = new CraftRecord { RollCount = 5 }; rolling.Log(new List<CraftUse> { at(annul, 0.3, 1) }, day);
             Check(rolling.Number(rolling.Steps[0]) == 2 && new CraftRecord { Steps = { new CraftStep { Uses = { new CraftUse { Free = true } } } } }.NoPrice() == 0, "rolling is step 1, and a free step needs no price");
 
+            // the summary: every modifier keeps its place, the file has no note and no price unless wanted
+            {
+                Func<string, string, string, CraftShot> snap = (rarity, stats, m) => CraftShot.Read("Item Class: Amulets\nRarity: " + rarity + "\n" + (rarity == "Rare" ? "Dusk Loop\n" : "") + "Solar Amulet\n--------\n" + stats + "Item Level: 82\n--------\n" + m + "--------\nNote: ~price 320 divine\n", mods, day);
+                string p1 = Block("Prefix", 3, "+124 to maximum Life"), p2 = Block("Prefix", 2, "+45 to Spirit"), s1 = Block("Suffix", 1, "+3 to Level of all Projectile Skills"), s2 = Block("Suffix", 4, "+22% to Cold Resistance"), p1b = Block("Prefix", 3, "+130 to maximum Life"), s3 = Block("Suffix", 1, "39% increased Critical Damage Bonus");
+                var sr = new CraftRecord { Name = "Solar Amulet", Kind = "Amulet", Cost = 10, Note = "secret", Status = CraftRecord.ForSale, Worth = 320, First = snap("Rare", "", p1 + p2 + s1 + s2) };
+                Action<CraftShot, double> add = (x, cost) => sr.Steps.Add(new CraftStep { After = x, Uses = { at(annul, cost, 1) } });
+                add(snap("Rare", "", p2 + s1 + s2), 1); add(snap("Rare", "", p2 + s1 + s3), 2); add(null, 3); add(snap("Rare", "", p2 + p1 + s1 + s3), 4); add(snap("Rare", "", p2 + p1b + s1 + s3), 5); add(snap("Rare", "Quality (Life Modifiers): +20%\n--------\n", p2 + p1b + s1 + s3), 6);
+                Story st = Story.Of(sr, mods);
+                Check(string.Join("; ", st.Steps.Select(x => x.Title).ToArray()) == "The starting item; Remove a prefix; Swap a suffix; Not saved in the game; Add a prefix; New values; Change the quality", "summary titles: " + string.Join("; ", st.Steps.Select(x => x.Title).ToArray()));
+                Check(st.Steps.All(x => x.Prefix.Count == 3 && x.Suffix.Count == 3) && st.Steps[1].Prefix[0].Mark == Mark.Gone && st.Steps[1].Prefix[1].Now.Text.Contains("Spirit") && st.Steps[2].Prefix[0].Mark == Mark.Empty && st.Steps[4].Prefix[0].Mark == Mark.New && st.Steps[5].Prefix[0].Mark == Mark.Changed && st.Steps[5].Prefix[0].Was.Text.Contains("124"), "a modifier keeps its place, a new one takes a free one");
+                Check(st.Steps[2].Suffix[1].Mark == Mark.New && st.Steps[2].Suffix[1].Was.Text.Contains("Cold") && !st.Steps[3].Seen && st.Steps[3].Suffix.All(x => x.Mark == Mark.Same || x.Mark == Mark.Empty), "the new one says what it replaced; a step without F7 shows the item before");
+                Check(Near(st.Last.Total, 31) && Near(st.Last.Total, sr.Spent()) && st.Last.Stats.Count == 1 && st.Last.Stats[0].Changed && st.Last.Stats[0].Value == "+20%" && st.Steps[0].Stats[0].Value == "", "running cost and quality");
+                string file = StoryFile.Write(sr, true, false), noCosts = StoryFile.Write(sr, false, true);
+                StoryFile f1 = StoryFile.Read(file), f2 = StoryFile.Read(noCosts);
+                Check(!file.Contains("secret") && !file.Contains("320") && f1 != null && f1.Craft.Worth == 0 && Near(f1.Craft.Spent(), 31) && f1.Craft.Steps[0].After.Text.Contains("Spirit"), "shared file: no note, no price, not even the one in the item text");
+                Check(!noCosts.Contains("secret") && f2 != null && f2.Craft.Worth == 320 && f2.Craft.Spent() == 0 && noCosts.Contains("~price"), "shared file without costs, with the price");
+                Check(StoryFile.Read(null) == null && StoryFile.Read("") == null && StoryFile.Read("{}") == null && StoryFile.Read("[1,2") == null && StoryFile.Read("{\"App\":\"AutoCraft craft\",\"Craft\":{\"Steps\":[null]}}") == null, "other files are refused");
+                StoryFile odd = StoryFile.Read("{\"App\":\"AutoCraft craft\",\"Costs\":true,\"Craft\":{\"Name\":null,\"Cost\":-5,\"Steps\":[null,{\"Uses\":[null,{\"Id\":null,\"Count\":-3,\"Each\":1e99}],\"After\":{\"Mods\":[null,\"x\"],\"Text\":null}},{\"Uses\":null}]}}");
+                Check(odd != null && odd.Craft.Steps.Count == 2 && odd.Craft.Spent() == 0 && odd.Craft.Steps[0].Uses[0].Count == 1 && Story.Of(odd.Craft, mods).Steps.Count == 3, "a file made by hand cannot break the app");
+                var rolledOne = new CraftRecord { Name = "Solar Amulet", Kind = "Amulet", RollCount = 74, RollCost = 4, RollOrb = "Chaos Orb", First = snap("Rare", "", p1 + s1) };
+                Story ro = Story.Of(rolledOne, mods);
+                Check(ro.Steps.Count == 2 && ro.Steps[1].Label == "Step 1 of 1" && ro.Steps[1].Prefix[0].Mark == Mark.New && ro.Steps[0].Prefix.All(x => x.Mark == Mark.Empty), "rolling is step 1 of the summary");
+            }
+
+            // the GIF is written here; that Windows can read one is checked with the pictures of the pages
+            using (FileStream g = File.Create("test.gif"))
+            {
+                const int W = 320, H = 200;
+                var gif = new GifWriter(g, W, H);
+                for (int n = 0; n < 4; n++)
+                {
+                    var px = new byte[W * H * 4];
+                    for (int y = 0; y < H; y++) for (int x = 0; x < W; x++) { int o = (y * W + x) * 4; bool box = n > 0 && n < 3 && x >= 50 * n && x < 50 * n + 60 && y > 40 && y < 90; px[o] = (byte)(box ? 40 : (x * 7 + y * 13) % 256); px[o + 1] = (byte)(box ? 200 : y); px[o + 2] = (byte)(box ? 60 * n : x * 255 / W); }
+                    gif.Add(px, n == 3 ? 1000 : 200);
+                }
+                gif.End();
+            }
+            Check(new FileInfo("test.gif").Length > 1000, "a GIF was written");
+
             // totals
             var log = new List<CraftRecord> { new CraftRecord { Cost = 2, Worth = 10, Status = CraftRecord.Sold }, new CraftRecord { Cost = 3, Worth = 9, Status = CraftRecord.Failed }, new CraftRecord { Cost = 4, Worth = 20, Status = CraftRecord.ForSale }, new CraftRecord { Cost = 5 }, new CraftRecord { Cost = 6, Status = CraftRecord.Kept }, new CraftRecord { Cost = 7, Status = CraftRecord.Sold } };
             CraftTotals t = CraftTotals.Of(log);

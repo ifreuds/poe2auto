@@ -27,16 +27,17 @@ namespace AutoCraft
             ShowFinish();
         }
 
-        void CloseFinish() { finishAt = null; finish.Child = null; finish.Visibility = Visibility.Collapsed; }
+        void CloseFinish() { finishAt = null; sharing = false; finish.Child = null; finish.Visibility = Visibility.Collapsed; }
 
         void SaveFinish()
         {
             CraftRecord r = finishAt;
             r.Status = finishStatus; r.Worth = finishWorth;
             CloseFinish();
-            craftAt = null; tray.Clear(); ShowNewest();
-            Changed();
-            Toast(CraftName(r) + ": " + Ending(r), "Open", () => OpenCraft(r));
+            bool open = story != null && story.Craft == r; // changed from the summary, which stays where it is
+            tray.Clear(); ShowNewest();
+            if (Story.Worth(r)) OpenStory(r, !open); else { craftAt = null; Changed(); }
+            Toast(CraftName(r) + ": " + Ending(r), "All items", ToCrafts);
         }
 
         // "for sale at 300 div"
@@ -105,7 +106,7 @@ namespace AutoCraft
             see();
             int no = r.NoPrice();
             var head = Ui.Columns(new double[] { 58, 0, 44 }, Icons.Art(CraftArt(r.Name, r.Kind), 44).At(-8), Ui.Col(Ui.Text("Finish " + CraftName(r), 24, null, true), Ui.Hint("What happens with it now?")), Ui.Icon(Ui.Cross, "Close", CloseFinish));
-            var back = r.Status == CraftRecord.Crafting ? Ui.Ghost("Keep crafting", CloseFinish) : Ui.Ghost("Craft on", () => { r.Status = CraftRecord.Crafting; CloseFinish(); Changed(); });
+            var back = r.Status == CraftRecord.Crafting ? Ui.Ghost("Keep crafting", CloseFinish) : Ui.Ghost("Craft on", () => { r.Status = CraftRecord.Crafting; CloseFinish(); OpenCraft(r); });
             var card = Ui.Box(Ui.Col(head.At(0, 0, 0, 18), pick.At(0, 0, 0, 20), price,
                 Ui.Box(Ui.Col(CostSum(r), no == 0 ? null : Ui.Text(no + (no == 1 ? " material has" : " materials have") + " no price, so the real cost is higher.", 14, Ui.Amber).At(0, 8),
                     new Border { Height = 1, Background = Ui.Track }.At(0, 14, 0, 12), about, gain.At(0, 2)), 18, Ui.Panel, 16).At(0, 0, 0, 18),
@@ -118,7 +119,7 @@ namespace AutoCraft
 
         void FinishKeys(object sender, KeyEventArgs e)
         {
-            if (finishAt != null && e.Key == System.Windows.Input.Key.Escape) { CloseFinish(); e.Handled = true; }
+            if (finish.Visibility == Visibility.Visible && e.Key == System.Windows.Input.Key.Escape) { CloseFinish(); e.Handled = true; }
         }
     }
 }
