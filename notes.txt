@@ -1,3 +1,4 @@
 Tablets, step 3: the same modifiers with low and high rolls are one entry now, with a price for each part. It says where the roll is split.
 Tablets: when low and high rolls have the same price, they are one group again, also in the tab. "Split by roll" takes them apart.
 Tablets: "Share" copies your marks and prices as text for a friend. They click "Add a friend's prices" and see everything before it is added. Own prices always stay.
+Mod book: cast speed on amulets and rings, trap skill levels on amulets and a few others now show an estimated chance, marked with ~, instead of "no data". The expected cost in Chaos rolling counts them too.

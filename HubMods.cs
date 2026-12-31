@@ -262,7 +262,7 @@ namespace AutoCraft
             TextBlock first = Cell(t1.Level.ToString(), 14, set.Level > 0 && t1.Level > set.Level ? Ui.Amber : l.Off ? Muted : Soft);
             first.ToolTip = "T1 needs " + Needs(t1) + (set.Level > 0 && t1.Level > set.Level ? ", too high for this item" : "");
             Grid box = Ui.Columns(w, pick != null || show != null ? null : turn, GameName(l, picked).At(0, 0, 4), first, w[3] < 1 ? null : Cell(l.Weight, 14, Ui.Dim), chance);
-            chance.ToolTip = !l.Known && !l.Off ? "Nobody has published a weight for all of its tiers." : l.Borrowed && !l.Off ? "An estimate, taken from a similar item type" : null;
+            chance.ToolTip = !l.Known && !l.Off ? "Nobody has published a weight for all of its tiers." : l.Borrowed && !l.Off ? "An estimate, taken from a similar item type or modifier" : null;
             var edge = new Border { BorderBrush = Ui.None, BorderThickness = new Thickness(3, 0, 0, 0), Padding = new Thickness(7, 0, 10, 0), Child = box };
             var tiers = new ContentControl { Focusable = false };
             Button b = null;
@@ -672,7 +672,7 @@ namespace AutoCraft
             tab(-1, "Normal", jewelMods.For(k.Id).Count);
             foreach (IGrouping<int, LibraryMod> g in extras.GroupBy(BookSectionOf).OrderBy(g => g.Key)) tab(g.Key, g.Key == Sockets ? "Socketables" : library.Sections[g.Key].Name, g.Count());
 
-            string from, note = bookSection >= 0 ? "A yellow level is too high for this item." : jewelMods.For(k.Id).Any(m => library.Weight(k.Id, m, 1) < 0) ? "~ is an estimate from similar items. A yellow level is too high for this item." : "Prefix % and Suffix % count one side. Hover over a line for its part of all modifiers. A yellow level is too high.";
+            string from, note = bookSection >= 0 ? "A yellow level is too high for this item." : jewelMods.For(k.Id).Any(m => library.Weight(k.Id, m, 1) < 0) ? "~ is an estimate from similar items or modifiers. A yellow level is too high for this item." : "Prefix % and Suffix % count one side. Hover over a line for its part of all modifiers. A yellow level is too high.";
             if (bookSection >= 0 && library.Borrowed.TryGetValue(k.Id, out from)) note = "There is no list for exactly this type, so it is the one of similar items. A few may not fit.";
             return Page(Ui.Col(head.At(0, 0, 0, 6), tools.At(0, 0, 0, 7), tabs.At(0, 0, 0, 3)), WithFoot(body, BookFoot(note)));
         }
