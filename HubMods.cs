@@ -139,14 +139,14 @@ namespace AutoCraft
             return OneLine((picked ? "\u2713 " : "") + l.Name, 14, l.Off ? Muted : Ui.Ink, room, must, TagOrder(l.Mod.Tags), l.Off);
         }
 
-        static string Tip(ModLine l) { return l.Mod.Text + (l.Mod.Tags.Count > 0 ? "\n" + string.Join(", ", l.Mod.Tags.ToArray()) : "") + (l.Off ? "\n" + l.Why : "") + (l.On.Length > 0 ? "\n" + l.On : ""); }
+        static string Tip(ModLine l) { return l.Mod.Text + (l.Known && !l.Off ? "\nWeight " + l.Weight + ", " + l.AllPart + " of all" : "") + (l.Mod.Tags.Count > 0 ? "\n" + string.Join(", ", l.Mod.Tags.ToArray()) : "") + (l.Off ? "\n" + l.Why : "") + (l.On.Length > 0 ? "\n" + l.On : ""); }
 
         // ---------- the list: prefixes left, suffixes right, tiers open below a line ----------
 
-        // Widths of a line: arrow, name, best roll, item level of its highest tier, weight, % of its side, % of all.
+        // Widths of a line: arrow, name, best roll, item level of its highest tier, weight, % of its side, % of all. Where the room is small, the name comes first: the weight goes, then the % of all. Both are in the tooltip.
         static double[] ListCells(double wide, bool side)
         {
-            return side ? new double[] { 0.01, 0, wide > 520 ? 130 : 98, wide > 520 ? 58 : 42, 0.01, 52, 44 } : wide > 620 ? new double[] { 22, 0, 146, 64, 70, 72, 58 } : wide > 500 ? new double[] { 20, 0, 112, 44, 54, 56, 46 } : new double[] { 20, 0, 106, 42, 0.01, 54, 44 };
+            return side ? new double[] { 0.01, 0, wide > 520 ? 130 : 98, wide > 520 ? 58 : 42, 0.01, 52, wide > 520 ? 44 : 0.01 } : wide > 620 ? new double[] { 22, 0, 146, 64, 70, 72, 58 } : wide > 500 ? new double[] { 20, 0, 112, 46, 0.01, 60, 46 } : new double[] { 20, 0, 106, 42, 0.01, 54, 0.01 };
         }
 
         static TextBlock Num(string s, Brush color, double size = 14, bool bold = false)
@@ -178,7 +178,7 @@ namespace AutoCraft
             double[] w = ListCells(wide, show != null);
             double before = pick != null ? 44 : 10; // the arrows stand before the lines
             if (pick != null) w[0] = 0.01;
-            Grid head = Ui.Columns(w, null, Ui.Text(side, 18, SideColor(prefix), true), Words("Best roll", 13, Ui.Dim), Words(w[3] < 50 ? "T1 lvl" : "T1 level", 13, Ui.Dim), w[4] < 1 ? null : Words("Weight", 13, Ui.Dim), Words(side + " %", 13, Ui.Dim), Words("All %", 13, Ui.Dim));
+            Grid head = Ui.Columns(w, null, Ui.Text(side, 18, SideColor(prefix), true), Words("Best roll", 13, Ui.Dim), Words(w[3] < 50 ? "T1 lvl" : "T1 level", 13, Ui.Dim), w[4] < 1 ? null : Words("Weight", 13, Ui.Dim), Words(side + " %", 13, Ui.Dim), w[6] < 1 ? null : Words("All %", 13, Ui.Dim));
             string[] tips = { "", "", "The best roll this item can get", "The item level that the highest tier needs. Yellow: too high for this item.", "How often it comes, next to the others", "Its part of all " + (prefix ? "prefixes" : "suffixes"), "Its part of prefixes and suffixes together" };
             foreach (FrameworkElement e in head.Children) e.ToolTip = tips[Grid.GetColumn(e)].Length > 0 ? tips[Grid.GetColumn(e)] : null;
             var rows = new StackPanel();
@@ -214,8 +214,8 @@ namespace AutoCraft
             JewelTier t1 = l.Mod.Tiers[0];
             TextBlock first = Words(t1.Level.ToString(), 13, set.Level > 0 && t1.Level > set.Level ? Ui.Amber : l.Off ? Muted : Soft);
             first.ToolTip = "T1 needs " + Needs(t1) + (set.Level > 0 && t1.Level > set.Level ? ", too high for this item" : "");
-            Grid line = Ui.Columns(w, pick != null || show != null ? null : turn, LineName(l, room, picked).At(0, 0, 4), best, first, w[4] < 1 ? null : Words(l.Weight, 13, Ui.Dim), chance, Words(l.AllPart, 13, Soft));
-            ((FrameworkElement)line.Children[line.Children.Count - 2]).ToolTip = !l.Known && !l.Off ? "Nobody has published a weight for all of its tiers." : l.Borrowed && !l.Off ? "An estimate, taken from a similar item type" : null;
+            Grid line = Ui.Columns(w, pick != null || show != null ? null : turn, LineName(l, room, picked).At(0, 0, 4), best, first, w[4] < 1 ? null : Words(l.Weight, 13, Ui.Dim), chance, w[6] < 1 ? null : Words(l.AllPart, 13, Soft));
+            chance.ToolTip = !l.Known && !l.Off ? "Nobody has published a weight for all of its tiers." : l.Borrowed && !l.Off ? "An estimate, taken from a similar item type" : null;
             var box = new Grid { MinHeight = 20 };
             box.Children.Add(line.At(0, 1, 0, 1));
             var edge = new Border { BorderBrush = Ui.None, BorderThickness = new Thickness(3, 0, 0, 0), Padding = new Thickness(7, 0, 10, 0), Child = box };
@@ -263,7 +263,7 @@ namespace AutoCraft
                 var words = new TextBlock { FontSize = 13, Foreground = c, VerticalAlignment = VerticalAlignment.Center, TextTrimming = TextTrimming.CharacterEllipsis };
                 words.Inlines.Add(new Run("T" + (i + 1)) { FontWeight = FontWeights.SemiBold });
                 words.Inlines.Add(new Run((w[2] < 100 ? "  lvl " + t.Level : "   " + Needs(t))) { Foreground = high ? Ui.Amber : comes ? Ui.Dim : Muted });
-                Grid line = Ui.Columns(w, null, words, Num((roll.Length > 0 ? roll : "yes").Replace("-", "\u2011"), c, 13, true), null, w[4] < 1 ? null : Words(x == 0 ? "" : mark + Weigh(x), 13, Ui.Dim), Words(comes && x != 0 ? mark + Book.Percent(Math.Abs(x) / l.Side) : comes ? "no data" : "", 13, c), Words(comes && x != 0 ? mark + Book.Percent(Math.Abs(x) / l.All) : "", 13, comes ? Soft : Muted));
+                Grid line = Ui.Columns(w, null, words, Num((roll.Length > 0 ? roll : "yes").Replace("-", "\u2011"), c, 13, true), null, w[4] < 1 ? null : Words(x == 0 ? "" : mark + Weigh(x), 13, Ui.Dim), Words(comes && x != 0 ? mark + Book.Percent(Math.Abs(x) / l.Side) : comes ? "no data" : "", 13, c), w[6] < 1 ? null : Words(comes && x != 0 ? mark + Book.Percent(Math.Abs(x) / l.All) : "", 13, comes ? Soft : Muted));
                 line.ToolTip = t.Name.Length > 0 ? t.Text + "\n\"" + t.Name + "\"" : t.Text;
                 p.Children.Add(line.At(0, 1, 0, 1));
             }
