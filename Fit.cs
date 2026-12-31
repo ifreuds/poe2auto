@@ -17,6 +17,7 @@ namespace AutoCraft
         public List<CraftUse> Uses = new List<CraftUse>();
         public string Why = "";
         public bool Several; // the count is only the least it can be
+        public bool Likely;  // made for exactly this change, so it comes first
     }
 
     public class CraftFit
@@ -206,6 +207,7 @@ namespace AutoCraft
 
         void Find()
         {
+            Special();
             string was = Before.Rarity, now = After.Rarity;
             int g = Gone.Count, c = Came.Count;
             Func<string, bool> text = s => Regex.IsMatch(After.Text, "^" + s + "$", RegexOptions.Multiline), had = s => Regex.IsMatch(Before.Text, "^" + s + "$", RegexOptions.Multiline);
@@ -264,8 +266,9 @@ namespace AutoCraft
             else if (was == "Magic" && now == "Magic") Magic(g, c);
             else if (was == "Rare" && now == "Rare") Rare(g, c);
             if (Ways.Count > 0 || g + c > 0) return;
+            if (both && Quality(Before) != Quality(After)) Rest();
             if (Values > 0) { Add("new values", true, One("Divine Orb")); return; }
-            if (both) Rest();
+            if (both && Ways.Count == 0) Rest();
         }
 
         void Magic(int g, int c)
@@ -274,6 +277,55 @@ namespace AutoCraft
             else if (c == 0 && g > 0) Add(g == 1 ? "takes a modifier" : "takes " + g + " modifiers", false, One("Orb of Annulment", g));
             else if (g > 0 && c > 0) Add("take one, add one, again and again", true, One("Orb of Annulment", g), One("Orb of Augmentation", c));
         }
+
+        // ---------- materials that turn a modifier into its twin of another element ----------
+
+        const string Elements = "Fire|Cold|Lightning";
+
+        // The elements a modifier is about: "+15% to Fire and Chaos Resistances" -> Fire, Chaos
+        static List<string> ElementsOf(string text) { return Regex.Matches(text, "\\b(" + Elements + "|Chaos)\\b").Cast<Match>().Select(m => m.Value).Distinct().ToList(); }
+
+        // The same words without the elements: "+#% to Resistance"
+        static string Twin(Line l) { return l.Key.Substring(0, 1) + Regex.Replace(Regex.Replace(CraftParser.Normalize(l.Text), "\\b(" + Elements + "|Chaos)\\b( and (" + Elements + "|Chaos)\\b)?", "*", RegexOptions.IgnoreCase), "resistances", "resistance"); }
+
+        // Could this one have become that one? A hybrid like "Fire and Chaos Resistances" becomes the full modifier.
+        static bool Turned(Line a, Line b, List<string> from, string to)
+        {
+            List<string> was = ElementsOf(a.Text), now = ElementsOf(b.Text);
+            return now.Count == 1 && now[0] == to && was.Any(from.Contains) && was.All(x => x == to || from.Contains(x)) && Twin(a) == Twin(b);
+        }
+
+        bool AllTurned(List<string> from, string to)
+        {
+            List<Line> left = Came.ToList();
+            foreach (Line a in Gone)
+            {
+                Line b = left.FirstOrDefault(x => Turned(a, x, from, to));
+                if (b == null) return false;
+                left.Remove(b);
+            }
+            return left.Count == 0;
+        }
+
+        // A flux turns a resistance, Aldur's runes turn all elemental modifiers of a weapon. Nobody hits that by chance, so they come first.
+        void Special()
+        {
+            if (Gone.Count == 0 || Gone.Count != Came.Count || After.Corrupted || Before.Corrupted || Before.Rarity != After.Rarity) return;
+            if (Gone.All(l => Regex.IsMatch(l.Text, "Resistances?$")))
+                foreach (Material m in materials.All)
+                {
+                    Match x = Regex.Match(m.Does, "^Transforms a random (.*?) Resistance modifier .* equivalent (\\w+) resistance", RegexOptions.IgnoreCase);
+                    if (x.Success && AllTurned(ElementsOf(x.Groups[1].Value), x.Groups[2].Value)) Likely(Gone.Count == 1 ? "turns this resistance into " + x.Groups[2].Value.ToLowerInvariant() : "turns one resistance each", One(m.Name, Gone.Count));
+                }
+            foreach (LibraryMod e in library.For(After.Kind).Where(e => e.Affix.Length == 0))
+            {
+                Match x = Regex.Match(e.Text, "transforms all (.*?) modifiers .*equivalent (\\w+) modifiers", RegexOptions.IgnoreCase);
+                Material m = x.Success ? materials.Named(e.Name) : null;
+                if (m != null && Here(m) && !Ways.Any(w => w.Uses[0].Id == m.Id) && AllTurned(ElementsOf(x.Groups[1].Value), x.Groups[2].Value)) Likely("turns all of them into " + x.Groups[2].Value.ToLowerInvariant(), One(m.Name));
+            }
+        }
+
+        void Likely(string why, CraftUse use) { int n = Ways.Count; Add(why, false, use); if (Ways.Count > n) Ways[n].Likely = true; }
 
         void Rare(int g, int c)
         {
@@ -300,15 +352,12 @@ namespace AutoCraft
             else if (c == 0 && g > 0) Add(g == 1 ? "takes a modifier" : "takes " + g + " modifiers", false, One("Orb of Annulment", g));
             else if (g == 1 && c == 1)
             {
-                Match a = Regex.Match(Gone[0].Text, "(Fire|Cold|Lightning) Resistance$"), b = Regex.Match(came.Text, "(Fire|Cold|Lightning|Chaos) Resistance$");
-                if (a.Success && b.Success && a.Groups[1].Value != b.Groups[1].Value)
-                    foreach (Material m in materials.All.Where(x => x.Does.StartsWith("Transforms a random ") && Regex.IsMatch(x.Does, "equivalent " + b.Groups[1].Value + " Resistance", RegexOptions.IgnoreCase))) Add("turns one resistance into another", false, One(m.Name));
                 Guaranteed(Replaces, came, "takes one, adds exactly this modifier");
                 if (!made)
                 {
-                    var flux = Ways.ToList(); Ways.Clear();
+                    var exact = Ways.Where(w => !w.Likely).ToList(); Ways.RemoveAll(w => !w.Likely);
                     Orbs("Chaos Orb", "takes one, adds one");
-                    Ways.AddRange(flux);
+                    Ways.AddRange(exact);
                     Add("two steps", false, One("Orb of Annulment"), One("Exalted Orb"));
                 }
             }

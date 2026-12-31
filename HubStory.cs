@@ -139,7 +139,7 @@ namespace AutoCraft
             var g = new DockPanel();
             DockPanel.SetDock(top, Dock.Top); DockPanel.SetDock(bottom, Dock.Bottom);
             g.Children.Add(top); g.Children.Add(bottom); g.Children.Add(stage);
-            return new Border { Background = Glow("#6e24140e", 0.5, 0.62), Child = g };
+            return new Border { Background = Glow("#785b1d12", 0.5, 0.62), Child = g };
         }
 
         void PlayStory()
@@ -417,7 +417,7 @@ namespace AutoCraft
                 if (names[i] != null && i == at) names[i].Foreground = Ui.Ember;
                 if (i > at) fills[i].Visibility = Visibility.Hidden;
             }
-            return Sheet(new Border { Background = Glow("#6e24140e", 0.5, 0.62), Child = Ui.Col(Stage(s, at, true, flash), bar, Foot()) }, FrameWidth);
+            return Sheet(new Border { Background = Glow("#785b1d12", 0.5, 0.62), Child = Ui.Col(Stage(s, at, true, flash), bar, Foot()) }, FrameWidth);
         }
 
         // Ready to be drawn without being in a window.
@@ -490,7 +490,7 @@ namespace AutoCraft
             CraftRecord r = s.Craft;
             if (s.Price && r.Worth > 0 && (r.Status == CraftRecord.ForSale || r.Status == CraftRecord.Sold)) sum(StatusName(r.Status) + (r.Status == CraftRecord.ForSale ? " at" : " for"), Money(r.Worth), Ui.Ink);
             FrameworkElement card = ItemCard(s, plain, true, 0).Top();
-            return Sheet(new Border { Background = Glow("#6e24140e", 0.6, 0.7), Child = Ui.Col(Ui.Columns(new double[] { ItemWidth, 24, 0 }, card, null, Ui.Box(list, 22).Top()).At(24, 24, 24, 8), Foot()) }, 1240);
+            return Sheet(new Border { Background = Glow("#785b1d12", 0.6, 0.7), Child = Ui.Col(Ui.Columns(new double[] { ItemWidth, 24, 0 }, card, null, Ui.Box(list, 22).Top()).At(24, 24, 24, 8), Foot()) }, 1240);
         }
 
         string ShareName(Story s)
@@ -582,7 +582,7 @@ namespace AutoCraft
             CraftRecord r = crafts[0];
             string head = "Item Class: Amulets\nRarity: Rare\nVengeance Braid\nAmber Amulet\n--------\n", mid = "Requires: Level 64\n--------\nItem Level: 81\n--------\n{ Implicit Modifier }\n+13(10-15) to Strength\n--------\n", quality = "Quality (Attack Modifiers): +35% (augmented)\n--------\n";
             Func<string, string, int, string, string> mod = (kind, side, tier, line) => "{ " + kind + side + " Modifier \"x\" (Tier: " + tier + ") }\n" + line + "\n";
-            string ar = mod("", "Prefix", 1, "42% increased Armour"), af = mod("Fractured ", "Prefix", 1, "42% increased Armour"), a2 = mod("Fractured ", "Prefix", 1, "45% increased Armour"), mana = mod("", "Prefix", 6, "+38 to maximum Mana"), q = mod("Crafted ", "Prefix", 1, "+20% to Maximum Quality"), life = mod("", "Prefix", 1, "+143 to maximum Life"), life2 = mod("", "Prefix", 1, "+155 to maximum Life"),
+            string ar = mod("", "Prefix", 1, "45% increased Armour"), af = mod("Fractured ", "Prefix", 1, "45% increased Armour"), a2 = mod("Fractured ", "Prefix", 1, "49% increased Armour"), mana = mod("", "Prefix", 6, "+38 to maximum Mana"), q = mod("Crafted ", "Prefix", 1, "+20% to Maximum Quality"), life = mod("", "Prefix", 1, "+143 to maximum Life"), life2 = mod("", "Prefix", 1, "+155 to maximum Life"),
                 str = mod("", "Suffix", 1, "+31 to Strength"), str2 = mod("", "Suffix", 1, "+32 to Strength"), melee = mod("", "Suffix", 1, "+3 to Level of all Melee Skills"), rare = mod("", "Suffix", 3, "12% increased Rarity of Items found"), fire = mod("Desecrated ", "Suffix", 5, "+19% to Fire Resistance"), chaos = mod("Desecrated ", "Suffix", 1, "+24% to Chaos Resistance"), chaos2 = mod("Desecrated ", "Suffix", 1, "+27% to Chaos Resistance");
             Func<string, CraftShot> item = text => CraftShot.Read(text, jewelMods, DateTime.Now);
             var c = new CraftRecord { Start = "2026-12-31T16:00:00", Name = "Amber Amulet", Kind = "Amulet", Cost = 10, Status = CraftRecord.ForSale, Worth = 320, Note = "secret", First = item(head + mid + ar + str + melee + rare) };

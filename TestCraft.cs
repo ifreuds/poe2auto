@@ -128,7 +128,7 @@ namespace AutoCraft
             gives("two at once", fits(item("Rare", spirit, ""), item("Rare", spirit + topLife + topFire, "")), "Exalted Orb + Omen of Greater Exaltation; Greater Exalted Orb + Omen of Greater Exaltation; Perfect Exalted Orb + Omen of Greater Exaltation; 2 x Exalted Orb; 2 x Greater Exalted Orb; 2 x Perfect Exalted Orb");
             gives("an annulment", fits(rare2, rare1), "Orb of Annulment");
             CraftFit one = fits(item("Rare", life + low, ""), item("Rare", life + cold, ""));
-            Check(names(one).StartsWith("Chaos Orb") && names(one).Contains("Orb of Annulment + Exalted Orb") && !names(one).Contains("Regal"), "fits: one for another = " + names(one));
+            Check(names(one).StartsWith("Chilling Flux; Chaos Orb") && names(one).Contains("Orb of Annulment + Exalted Orb") && !names(one).Contains("Regal"), "fits: one for another = " + names(one));
             CraftFit many = fits(item("Rare", spirit + low, ""), item("Rare", life + topFire + cold, ""));
             Check(many.Ways.Count > 0 && many.Ways.All(w => w.Several) && many.Ways[0].Uses[0].Name == "Chaos Orb" && many.Ways[0].Uses[0].Count == 2, "fits: a rolling session, at least 2 orbs = " + names(many));
             gives("new values", fits(item("Rare", life + fire, ""), item("Rare", life + fire2, "")), "Divine Orb");
@@ -137,6 +137,17 @@ namespace AutoCraft
             gives("desecrated", fits(rare1, item("Rare", life + topFire.Replace("{ Suffix", "{ Desecrated Suffix"), "")), "Altered Collarbone; Gnawed Collarbone; Preserved Collarbone; Ancient Collarbone");
             gives("quality on an amulet", fits(rare1, item("Rare", life, "--------\r\nQuality (Life Modifiers): +5% (augmented)\r\n")), "Flesh Catalyst; Vaal Catalysing Infuser");
             gives("nothing", fits(rare1, rare1), "");
+            // a flux: Freud's hybrid that became plain chaos resistance (2026-12-31), and the plain ones
+            Func<int, string, string> res = (tier, line) => Block("Suffix", tier, line);
+            string hybrid = res(1, "+15(13-17)% to Fire and Chaos Resistances"), fullChaos = res(1, "+26(24-27)% to Chaos Resistance"), ice = res(1, "+43(41-45)% to Cold Resistance"), spark = res(1, "+42(41-45)% to Lightning Resistance");
+            Func<string, string, CraftFit> turn = (x, y) => fits(item("Rare", life + x, ""), item("Rare", life + y, ""));
+            gives("a hybrid resistance becomes chaos resistance", turn(hybrid, fullChaos), "Void Flux; Chaos Orb; Greater Chaos Orb; Perfect Chaos Orb; Orb of Annulment + Exalted Orb");
+            Check(turn(hybrid, fullChaos).Ways[0].Likely && !turn(hybrid, fullChaos).Ways[1].Likely, "fits: the flux is the likely one, also before what is used often");
+            foreach (string[] x in new[] { new[] { topFire, fullChaos, "Void Flux" }, new[] { topFire, ice, "Chilling Flux" }, new[] { ice, spark, "Crackling Flux" }, new[] { spark, topFire, "Blazing Flux" } })
+                Check(turn(x[0], x[1]).Ways[0].Uses[0].Name == x[2] && turn(x[0], x[1]).Ways[0].Likely, "fits: " + x[2] + " first = " + names(turn(x[0], x[1])));
+            Check(turn(topFire + ice, fullChaos + fullChaos.Replace("+26", "+25")).Ways[0].Uses[0].Name == "Void Flux" && turn(topFire + ice, fullChaos + fullChaos.Replace("+26", "+25")).Ways[0].Uses[0].Count == 2, "fits: two resistances, two fluxes");
+            gives("a desecrated hybrid", turn(hybrid.Replace("{ Suffix", "{ Desecrated Suffix"), fullChaos.Replace("{ Suffix", "{ Desecrated Suffix")), "Void Flux; Altered Collarbone; Gnawed Collarbone; Preserved Collarbone; Ancient Collarbone");
+            Check(!turn(fullChaos, topFire).Ways.Any(w => w.Likely) && !turn(topFire, spirit).Ways.Any(w => w.Likely) && !turn(res(1, "+3% to Maximum Fire Resistance"), fullChaos).Ways.Any(w => w.Likely), "fits: no flux from chaos, for another modifier, or from maximum to normal");
             gives("identified", fits(item("Magic", "", "--------\r\nUnidentified\r\n"), magic1), "Scroll of Wisdom");
             LibraryMod ess = lib.For("Amulet").First(e => e.Name == "Lesser Essence of the Body");
             CraftFit by = fits(item("Magic", low, ""), item("Rare", low + Block("Prefix", 7, "+25(20-29) to maximum Life"), ""));
@@ -205,6 +216,8 @@ Desecrated Prefix
             gives("revealed at the Well of Souls", fits(mitts, shown), "Revealed at the Well of Souls");
             CraftShot plain = CraftShot.Read(sword.Replace(mark, "{ Prefix Modifier \"Heavy\" (Tier: 8) }").Replace("Greater Forgemark \u2014 Unscalable Value", "45(40-49)% increased Physical Damage"), mods, day);
             gives("a Greater Forgemark on a sword", fits(plain, blade), "Sanguine Iron");
+            CraftShot fireSword = CraftShot.Read(sword.Replace(mark, "{ Prefix Modifier \"x\" (Tier: 3) }").Replace("Greater Forgemark \u2014 Unscalable Value", "Adds 40 to 60 Fire Damage"), mods, day), chaosSword = CraftShot.Read(fireSword.Text.Replace("40 to 60 Fire", "30 to 50 Chaos"), mods, day);
+            Check(fits(fireSword, chaosSword).Ways[0].Uses[0].Name == "Betrayal of Aldur" && fits(fireSword, chaosSword).Ways[0].Likely, "fits: a rune that turns the elements of a weapon = " + names(fits(fireSword, chaosSword)));
             gives("the mark is reforged", fits(blade, plain), "Reforged");
 
             var rolling = new CraftRecord { RollCount = 5 }; rolling.Log(new List<CraftUse> { at(annul, 0.3, 1) }, day);

@@ -350,7 +350,7 @@ namespace AutoCraft
         {
             if (fit == null) return new List<CraftWay>();
             List<string> often = CraftLog.Often(crafts, 40);
-            return fit.Ways.OrderBy(w => often.Contains(w.Uses[0].Id) ? 0 : 1).ToList(); // what this player uses comes first
+            return fit.Ways.OrderBy(w => w.Likely ? 0 : often.Contains(w.Uses[0].Id) ? 1 : 2).ToList(); // what this player uses comes first
         }
 
         Button BinStep(CraftRecord r, CraftStep s)

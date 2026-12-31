@@ -48,7 +48,7 @@ namespace AutoCraft
                 for (int x = 0; x < fw; x++, o++)
                 {
                     int i = (top + y) * w + left + x;
-                    dots[o] = same[i] ? (byte)255 : map[Bucket(px, i * 4)];
+                    dots[o] = same[i] ? (byte)255 : map[Bucket(px, i * 4, More(i))];
                 }
             to.WriteByte(0x21); to.WriteByte(0xf9); to.WriteByte(4); to.WriteByte(0x05); Two(Math.Max(2, milliseconds / 10)); to.WriteByte(255); to.WriteByte(0); // the old picture stays, colour 255 = see through
             to.WriteByte(0x2c); Two(left); Two(top); Two(fw); Two(fh); to.WriteByte(0x87);
@@ -58,18 +58,21 @@ namespace AutoCraft
 
         public void End() { to.WriteByte(0x3b); to.Flush(); }
 
-        static int Bucket(byte[] px, int p) { return (px[p + 2] >> 2) << 12 | (px[p + 1] >> 2) << 6 | px[p] >> 2; }
+        // A fine pattern between two colours hides the steps in dark, soft light.
+        static readonly int[] Pattern = { 0, 2, 0, 2, 3, 1, 3, 1, 0, 2, 0, 2, 3, 1, 3, 1 };
+        static int Bucket(byte[] px, int p, int more) { return (Math.Min(255, px[p + 2] + more) >> 2) << 12 | (Math.Min(255, px[p + 1] + more) >> 2) << 6 | Math.Min(255, px[p] + more) >> 2; }
+        int More(int i) { return Pattern[(i / w & 3) * 4 + (i % w & 3)]; }
 
         class Box { public int From, To, Axis, Size; public long Count; public double Weight { get { return To - From > 1 ? Size * Math.Sqrt(Count) : -1; } } }
 
         // Splits the colours into 255 groups, always the group with the most to gain. Returns which group each one is in.
-        static byte[] Colours(byte[] px, bool[] same, out byte[] palette)
+        byte[] Colours(byte[] px, bool[] same, out byte[] palette)
         {
             var count = new int[1 << 18]; var sum = new long[3][]; for (int c = 0; c < 3; c++) sum[c] = new long[1 << 18];
             for (int i = 0; i < same.Length; i++)
             {
                 if (same[i]) continue;
-                int b = Bucket(px, i * 4);
+                int b = Bucket(px, i * 4, More(i));
                 count[b]++; sum[0][b] += px[i * 4 + 2]; sum[1][b] += px[i * 4 + 1]; sum[2][b] += px[i * 4];
             }
             int[] used = Enumerable.Range(0, count.Length).Where(b => count[b] > 0).ToArray();
