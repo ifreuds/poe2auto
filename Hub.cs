@@ -57,7 +57,7 @@ namespace AutoCraft
 
     public partial class Hub : Window
     {
-        public const string Version = "1.17"; // raise with every build that is handed out
+        public const string Version = "1.18"; // raise with every build that is handed out
 
         string page = "home", kind = "way", view = "craft"; // page: home / craft / jewel / mods / price / market / search / wheel / settings, see PlaceNow()
         int mode;          // 0 craft and sort, 1 craft only, 2 sort only
@@ -410,9 +410,7 @@ namespace AutoCraft
                 start.MinWidth = 560;
             }
             else start = Ui.Primary("Start (" + K("start") + ")", () => Start(mode != 2, mode != 1)).At(0, 4);
-            var amount = new List<object> { 0, "Whole tab", 3, "Try 3 first" };
-            if (Cfg.StoneLimit != 0 && Cfg.StoneLimit != 3) { amount.Add(Cfg.StoneLimit); amount.Add("First " + Cfg.StoneLimit); }
-            return WayStart(missing.Count > 0, start, amount.ToArray());
+            return WayStart(missing.Count > 0, start);
         }
 
         // A drawn scene behind a part of a page, with round corners.
@@ -428,11 +426,33 @@ namespace AutoCraft
 
         static readonly Brush DarkSide = new LinearGradientBrush(new GradientStopCollection { new GradientStop(Color.FromArgb(242, 16, 14, 15), 0.12), new GradientStop(Color.FromArgb(150, 16, 14, 15), 0.52), new GradientStop(Color.FromArgb(30, 16, 14, 15), 1) }, new Point(0, 0.8), new Point(1, 0.2));
 
-        FrameworkElement WayStart(bool notReady, FrameworkElement start, object[] amount)
+        // How many to craft: all, 5, 10 or a number of one's own. Typing changes only this part, so the field keeps the cursor.
+        FrameworkElement Amount(string title, Func<int, string> say)
+        {
+            var seg = new Border();
+            TextBlock hint = Ui.Hint(say == null ? "" : say(Cfg.StoneLimit));
+            Action show = () =>
+            {
+                seg.Child = Ui.Seg(Cfg.StoneLimit, v => { Cfg.StoneLimit = v; Changed(); }, 0, "All", 5, "First 5", 10, "First 10");
+                if (say != null) hint.Text = say(Cfg.StoneLimit);
+            };
+            show();
+            bool own = Cfg.StoneLimit != 0 && Cfg.StoneLimit != 5 && Cfg.StoneLimit != 10;
+            TextBox box = Ui.Input(own ? Cfg.StoneLimit.ToString() : "", s => { int v; int.TryParse(s.Trim(), out v); Cfg.StoneLimit = Math.Max(0, Math.Min(576, v)); show(); });
+            box.Width = 64; box.MaxLength = 3; box.VerticalAlignment = VerticalAlignment.Center;
+            box.LostFocus += delegate { Save(); };
+            box.ToolTip = "Your own number";
+            System.Windows.Automation.AutomationProperties.SetName(box, "Your own number");
+            var or = Ui.Text("or first", 15, Ui.Dim); or.VerticalAlignment = VerticalAlignment.Center;
+            var row = Ui.Row(seg, or.At(8, 0, 8), box);
+            return say == null ? row : (FrameworkElement)Ui.Col(Ui.Text(title, 16).At(0, 8, 0, 8), row, hint.At(0, 8, 0, 4));
+        }
+
+        FrameworkElement WayStart(bool notReady, FrameworkElement start)
         {
             var words = Ui.Col(Ui.Text(notReady ? "Almost ready" : "Ready to craft", 38, null, true),
                 Ui.Text("Open your stash in the game first. Don't touch the mouse during a run.", 16, NameInk).At(0, 4, 0, 18),
-                Ui.Wrap(Ui.Seg(mode, v => { mode = v; Render(); }, 0, "Craft and sort", 1, "Craft only", 2, "Sort only").At(0, 0, 14, 12), Ui.Seg(Cfg.StoneLimit, v => { Cfg.StoneLimit = v; Changed(); }, amount).At(0, 0, 0, 12)),
+                Ui.Wrap(Ui.Seg(mode, v => { mode = v; Render(); }, 0, "Craft and sort", 1, "Craft only", 2, "Sort only").At(0, 0, 14, 12), Amount("", null).At(0, 0, 0, 12)),
                 start.At(0, 6));
             words.VerticalAlignment = VerticalAlignment.Bottom;
             FrameworkElement stone = Icons.Get(Icons.Waystone(way.StartTier), 200, true);
@@ -946,7 +966,7 @@ namespace AutoCraft
                 p.Children.Add(SwitchRow("Corrupt every stone", "Off: stones that are already good stay uncorrupted.", way.SkipVaalAtEffectiveness == 0, v => way.SkipVaalAtEffectiveness = v ? 0 : 40));
                 if (way.SkipVaalAtEffectiveness > 0) p.Children.Add(Number("Good means effectiveness from", "", way.SkipVaalAtEffectiveness, 5, 100, 5, v => v + "%", v => way.SkipVaalAtEffectiveness = v));
             }
-            if (Tablets) return Keep("options", p.At(0, 0, 10)); // the whole tab is read, and sorting leaves the gaps the list asks for
+            if (Tablets) return Keep("options", p.At(0, 0, 10)); // a whole empty column ends the tab, and sorting leaves the gaps the list asks for
             p.Children.Add(SwitchRow("Look for gaps", "Off: the first empty slot ends the tab, which is faster.", c.SkipGaps, v => c.SkipGaps = v));
             p.Children.Add(SwitchRow("Close gaps after sorting", "The last " + Things + " move into the empty slots.", c.CloseGaps, v => c.CloseGaps = v));
             return Keep("options", p.At(0, 0, 10));

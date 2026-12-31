@@ -70,6 +70,7 @@ namespace AutoCraft
         public List<TabletGroup> Groups { get; set; }
         public int Rows { get; set; }        // of the tab
         public string Note { get; set; }
+        public bool Few { get; set; }        // a run for some of them: the groups are only those
 
         public TabletOutcome() { Note = ""; When = ""; Time = ""; Groups = new List<TabletGroup>(); }
 

@@ -606,13 +606,12 @@ namespace AutoCraft
             var words = Ui.Col(Ui.Text(missing.Count > 0 ? "Almost ready" : "Ready to craft", 24, null, true), Ui.Text(say, 16, missing.Count > 0 || l.Seen != l.Stamp() ? Ui.Amber : Ui.Dim));
             words.VerticalAlignment = VerticalAlignment.Center;
             var top = Ui.Box(Ui.Columns(new double[] { 84, 0 }, Icons.Get(TabletIcon(l.Type), 66, true).At(-8), Ui.Split(words, start.At(14))), 22);
-            var amount = new List<object> { 0, "Whole tab", 3, "Try 3 first" };
-            if (tab.StoneLimit != 0 && tab.StoneLimit != 3) { amount.Add(tab.StoneLimit); amount.Add("First " + tab.StoneLimit); }
             var how = Ui.Box(Ui.Col(Ui.Text("How", 18, null, true).At(0, 0, 0, 10),
-                Ui.Wrap(Ui.Seg(mode, v => { mode = v; Render(); }, 0, "Craft and sort", 1, "Craft only", 2, "Sort only").At(0, 0, 12, 10), Ui.Seg(tab.StoneLimit, v => { tab.StoneLimit = v; Changed(); }, amount.ToArray()).At(0, 0, 0, 10)),
+                Ui.Wrap(Ui.Seg(mode, v => { mode = v; Render(); }, 0, "Craft and sort", 1, "Craft only", 2, "Sort only").At(0, 0, 12, 10)),
+                mode == 2 ? null : Amount("How many", v => v == 0 ? "All of them, then the whole tab is sorted." : "Reads only until it has " + Many(v, "tablet") + " to craft" + (mode == 0 ? ", then puts those in price order in their own slots. Choose All to sort the whole tab." : ".")),
                 Ui.Text("Space between groups", 16).At(0, 8, 0, 8), Ui.Seg(l.Gaps, v => { l.Gaps = v; Changed(); }, TabletLayout.Auto, "Automatic", TabletLayout.One, "One empty slot", TabletLayout.None, "No gaps", TabletLayout.Scroll, "Scroll of Wisdom"),
                 Ui.Hint(l.Gaps == TabletLayout.Auto ? "A new column for each group. When the tab gets full, one empty slot between them. When even that is too much, the cheapest groups lose their gap first."
-                    : l.Gaps == TabletLayout.Scroll ? "One scroll between two groups. The tablets go through your inventory with " + app.DepositClick + "+click, so leave a few slots free. New and not tried in the game yet: use Try 3 first."
+                    : l.Gaps == TabletLayout.Scroll ? "One scroll between two groups. The tablets go through your inventory with " + app.DepositClick + "+click, so leave a few slots free. New and not tried in the game yet: try it with a few tablets in the tab first."
                     : l.Gaps == TabletLayout.One ? "One empty slot between two groups, as long as there is room." : "All tablets in one piece, the best price first.").At(0, 8)), 22);
 
             // the tab as the last run left it, or an example
@@ -634,8 +633,8 @@ namespace AutoCraft
                 var name = Ui.Col(ChipsOf(x), real ? Ui.Hint("from column " + (x.Start / rows + 1) + ", row " + (x.Start % rows + 1) + ", " + Many(x.Count, "tablet")) : null);
                 where.Children.Add(Ui.Columns(new double[] { 28, 0, 110 }, new Border { Width = 14, Height = 14, CornerRadius = new CornerRadius(4), Background = ColorOf(x, i), HorizontalAlignment = HorizontalAlignment.Left }, name, x.Chaos > 0 ? Right(Ui.Text(Cash(x.Chaos), 16, null, true)) : null).At(0, 5, 0, 5));
             }
-            var draw = Ui.Col(Ui.Split(Ui.Text(real ? "Your tab after the last run" : "Your tab after the run", 18, null, true), Ui.Hint(real ? RunNote.Ago(When(l.Last), DateTime.Now) : "An example")).At(0, 0, 0, 12), TabPicture(groups, rows, l.Gaps == TabletLayout.Scroll),
-                Ui.Hint("Everything stays in this one tab. Tablets swap places, so it also works when the tab is almost full. Put new ones in any empty slot.").At(0, 14));
+            var draw = Ui.Col(Ui.Split(Ui.Text(real ? l.Last.Few ? "The tablets of your last run" : "Your tab after the last run" : "Your tab after the run", 18, null, true), Ui.Hint(real ? RunNote.Ago(When(l.Last), DateTime.Now) : "An example")).At(0, 0, 0, 12), TabPicture(groups, rows, l.Gaps == TabletLayout.Scroll),
+                Ui.Hint("Everything stays in this one tab. Tablets swap places, so it also works when the tab is almost full. Put new ones in a gap or right after the last one: a whole empty column is the end for the app.").At(0, 14));
             var left = Keep("tabcraft", Ui.Col(top, how.At(0, 18), Ui.Box(where, 22).At(0, 18)).At(0, 0, 8));
             return Ui.Columns(new double[] { 0, 12, 420 }, left, null, Ui.Box(draw, 22).Top()).At(28, 4, 24, 24);
         }
@@ -698,7 +697,7 @@ namespace AutoCraft
             return new TabletOutcome
             {
                 When = DateTime.Now.ToString("yyyy-MM-ddTHH:mm:ss"), Time = time, Crafted = x.Crafted, Normal = x.Crafted * c.Plan.NormalWorth, Expected = x.Crafted * c.Plan.CraftWorth,
-                Orbs = x.UsedBy.Sum(u => u.Value * (cost.ContainsKey(u.Key) ? cost[u.Key] : 0)), Note = x.Note, Groups = x.Groups, Rows = c.GridSize
+                Orbs = x.UsedBy.Sum(u => u.Value * (cost.ContainsKey(u.Key) ? cost[u.Key] : 0)), Note = x.Note, Groups = x.Groups, Rows = c.GridSize, Few = x.Few
             };
         }
     }
