@@ -16,7 +16,7 @@ namespace AutoCraft
 {
     public partial class Hub
     {
-        const string SearchIcon = "M10.5,4.5 A6,6 0 1 1 10.49,4.5 M15,15 L20,20 M8,10.5 H13", PenIcon = "M5,19 L6,15 L15.5,5.5 L18.5,8.5 L9,18 Z M13.5,7.5 L16.5,10.5";
+        const string SearchIcon = "M10.5,4.5 A6,6 0 1 1 10.49,4.5 M15,15 L20,20", PenIcon = "M5,19 L6,15 L15.5,5.5 L18.5,8.5 L9,18 Z M13.5,7.5 L16.5,10.5";
         const string SearchFile = "searches.json";
         static readonly Brush WantBack = Ui.Hex("#1f4a33"), WantInk = Ui.Hex("#a9ecbd"), AvoidBack = Ui.Hex("#5a2a22"), AvoidInk = Ui.Hex("#ffc2b4");
         static readonly string[,] PropNames = { { "Waystone Drop Chance", "Drop chance" }, { "Item Rarity", "Item rarity" }, { "Pack Size", "Pack size" }, { "Monster Rarity", "Monster rarity" }, { "Monster Effectiveness", "Effectiveness" } };
