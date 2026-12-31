@@ -118,11 +118,16 @@ namespace AutoCraft
                 Check(bad == "" && hits > 100, k + ": 3000 mixed searches, " + hits + " with a hit " + bad);
             }
 
-            List<StashSearch> first = StashSearch.Examples(book);
+            List<StashSearch> first = StashSearch.Samples(book);
             foreach (StashSearch s in first) Console.WriteLine("      " + s.Name + ": " + s.Build(book));
             Check(first.All(s => s.Build(book).Length <= StashSearch.Most) && first[0].Build(book) == "\"er 15\\)\" \"ance:.*([2-9]\\d\\d|1[2-9]\\d)%\"" && first[1].Avoid.Count == 4 && first[2].Want.Count == 2 && first[3].Want.Count == 2 && first[4].Min.Count == 1, "the examples");
             var twenty = new StashSearch { Avoid = book.Way.Take(20).Select(m => m.Text).ToList() };
             Check(twenty.Build(book).Length < StashSearch.Most, "20 avoided modifiers fit: " + twenty.Build(book).Length);
+
+            StashSearch one = StashSearch.Examples()[0];
+            Check(StashSearch.Examples().Count == 1 && one.Build(book) == "\"er (15|16)\\)\" \"ance:.*([2-9]\\d\\d|1[2-9]\\d)%\"", "the first search: " + one.Build(book));
+            List<StashSearch> had = StashSearch.Samples(book); had[3].Want.RemoveAt(0); had[1].Name = "Mine"; had.Add(new StashSearch { Name = "My own", Tiers = { 14 } });
+            Check(StashSearch.DropOld(had, book) && string.Join(",", had.Select(s => s.Name)) == one.Name + ",Mine,Rings with life and resistance,My own" && !StashSearch.DropOld(had, book), "old examples go, changed ones and own ones stay");
 
             // saved and read again
             StashSearch back = ser.Deserialize<List<StashSearch>>(ser.Serialize(first))[4];
@@ -147,6 +152,10 @@ namespace AutoCraft
             Check(KeyAction.Choose(keys, "wheel", HotKey.Parse("Middle mouse"), out swapped) == null && KeyAction.KeyOf(keys, "wheel").Mouse && HotKey.Parse("Ctrl+Mouse 4").Problem() == null && HotKey.Parse("Left mouse") == null, "wheel: mouse buttons are keys");
             var set = ser.Deserialize<AppSettings>(ser.Serialize(new AppSettings { Wheel = new List<WheelItem> { new WheelItem { Name = "Home", Line = "/hideout", Icon = "line:home" } } }));
             Check(set.Wheel[0].Line == "/hideout" && set.Wheel[0].Kind == WheelItem.Chat && ser.Deserialize<AppSettings>("{}").Wheel == null, "wheel: saved with the settings");
+            var own = ser.Deserialize<WheelItem>("{\"Name\":\"x\"}");
+            Check(own.Own() == null && !own.KeyOnly && new WheelItem { Key = "Ctrl+H" }.Own().ToString() == "Ctrl+H" && new WheelItem { Key = "H" }.Own() == null, "shortcut: a key of its own, none in old settings");
+            var preset = new Dictionary<string, string>();
+            Check(KeyAction.Taken(preset, HotKey.Parse("F5")) == null && KeyAction.Taken(preset, HotKey.Parse("F8")) != null && KeyAction.Taken(preset, HotKey.Parse("Ctrl+F9")) != null && KeyAction.Taken(preset, HotKey.Parse("Ctrl+F8")) == null, "shortcut: not the key of an action, and not close to stop");
             Check(first[0].Copy().Id == first[0].Id, "a changed search stays in the wheel");
 
             Console.WriteLine(failed == 0 ? "All good." : failed + " FAILED");

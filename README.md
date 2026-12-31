@@ -4,11 +4,11 @@ A crafting helper for Path of Exile 2. Double-click `AutoCraft.exe` and pick wha
 
 - **Waystones**: crafts a whole stash tab, then sorts it into your tabs.
 - **Tablets**: finds out what crafting is worth with your prices, then crafts and sorts one tab.
-- **Gear rolling**: rolls one piece of jewellery, armour or a weapon with Chaos Orbs until a modifier you picked lands, and keeps a profit log.
-- **Mod book**, **Crafting log**, **Tablet chances**, **Price check** (F10 by default), **Market prices** and **Stash search** (builds, saves and copies texts for the search box of the game's stash).
-- **Quick wheel** (F4 by default, or a mouse button): opens around the mouse over the game. Hold the key, move to a name and let go. It fills in a saved search or sends one chat command such as `/hideout`. Set it up at Stash search > Quick wheel.
+- **Chaos rolling**: rolls one piece of jewellery, armour or a weapon with Chaos Orbs until a modifier you picked lands, and keeps a profit log.
+- **Mod book**, **Crafting log**, **Tablet chances**, **Price check** (F10 by default), **Market prices** and **Stash search (Regex)** (builds, saves and copies texts for the search box of the game's stash).
+- **Quick wheel** (F4 by default, or a mouse button): opens around the mouse over the game. Hold the key, move to a name and let go. It fills in a saved search or sends one chat command such as `/hideout`. A shortcut can also have a key of its own, which does it at once without the wheel. Set it up on the page Quick wheel.
 
-The menu on the left is on every page. **Hide menu** folds it to small pictures.
+The menu on the left is on every page. The button next to "AutoCraft" folds it to small pictures.
 
 No install is needed, it uses the .NET Framework that comes with Windows 10 and 11. The exe is not in the repository: double-click `build.bat` once to make it. Keep the `.json` files and the `fonts` folder next to the exe.
 
@@ -118,7 +118,7 @@ The app counts what every orb adds to a tablet, per tablet type and modifier (`t
 
 Next to your own numbers are estimates from [POE2_HTC](https://github.com/Dboire9/POE2_HTC) by Dboire9, with roll counts by Morce Faster (AGPL-3.0). They are not part of AutoCraft: the app reads them from that project's page when you open the page or a tablet list, and keeps them on your PC for a week. The game does not publish real numbers. The suffixes of Abyss, Breach, Delirium and Expedition are rough, worked out from tablets for sale. The plan of a tablet list uses these estimates.
 
-## Gear rolling
+## Chaos rolling
 
 Rolls one item with Chaos Orbs and stops the moment a modifier you want lands. A Chaos Orb takes one random modifier away and adds a new one.
 
@@ -147,7 +147,7 @@ Settings are in `jewel.json`, the log in `jewel-log.json`. Both stay on this PC.
 
 ### Crafting log
 
-Gear rolling > Crafting log keeps what happens to an item after rolling. Start a new item, or press "Keep crafting, log the steps" on a rolled one, which brings its base cost and orbs along.
+Chaos rolling > Crafting log keeps what happens to an item after rolling. Start a new item, or press "Keep crafting, log the steps" on a rolled one, which brings its base cost and orbs along.
 
 - **F7 is the main way.** Use a currency in the game, hover the item and press F7. The app copies the item once per press, compares it with the step before and shows what came, went or changed. Each step keeps its own copy of the item; click a step to see it.
 - The app then lists only what can make that change. A magic item that goes from one to two modifiers gets the augmentation orbs, never a Regal Orb. What is made for exactly that change comes first: a flux when a resistance turned into another one, one of Aldur's runes when the elements of a weapon turned. After that comes what you use most. If only one material fits, it is filled in. You can also choose later.
@@ -165,7 +165,7 @@ The older window for amulets still opens with `AutoCraft.exe /gear`.
 
 ## Mod book
 
-Everything an item type can get, on the PC and without loading. Open it from the menu, or with **Open in the mod book** in Gear rolling, which brings your item along. F8 reads the item in the middle slot of the currency tab, without a click.
+Everything an item type can get, on the PC and without loading. Open it from the menu, or with **Open in the mod book** in Chaos rolling, which brings your item along. F8 reads the item in the middle slot of the currency tab, without a click.
 
 - **First page**: all gear types as pictures, armour by Str, Dex and Int. The search finds a modifier in all types and shows which items can have it.
 - **List**: prefixes and suffixes, grouped by theme. The big number is the chance among prefixes or suffixes, next to it the chance among all modifiers. Click a line to open its tiers, as many lines as you like, or show them **On the side**.

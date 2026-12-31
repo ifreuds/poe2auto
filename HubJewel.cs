@@ -99,9 +99,9 @@ namespace AutoCraft
                 right.HorizontalAlignment = HorizontalAlignment.Right;
                 right.IsEnabled = !running;
             }
-            var links = Ui.Row(craft && craftAt != null && Story.Worth(craftAt) ? Link("Summary", () => OpenStory(craftAt, true)) : null, craft ? Link("Gear rolling", () => { jewelView = "roll"; Go("jewel"); }) : Link("Crafting log", OpenLog), right);
+            var links = Ui.Row(craft && craftAt != null && Story.Worth(craftAt) ? Link("Summary", () => OpenStory(craftAt, true)) : null, craft ? Link("Chaos rolling", () => { jewelView = "roll"; Go("jewel"); }) : Link("Crafting log", OpenLog), right);
             links.HorizontalAlignment = HorizontalAlignment.Right;
-            return Page(TopBar(craft ? "Crafting log" : "Gear rolling", craft ? null : tabs, links), running ? Rolling() : jewelView == "log" ? LogPage() : jewelView == "craft" ? CraftPage() : jewelPick == "start" ? StartPage() : jewelPick == "gear" ? GearPage() : result != null || resultText.Length > 0 ? JewelResult() : jewelPick == "mods" ? JewelPicker() : RollPage());
+            return Page(TopBar(craft ? "Crafting log" : "Chaos rolling", craft ? null : tabs, links), running ? Rolling() : jewelView == "log" ? LogPage() : jewelView == "craft" ? CraftPage() : jewelPick == "start" ? StartPage() : jewelPick == "gear" ? GearPage() : result != null || resultText.Length > 0 ? JewelResult() : jewelPick == "mods" ? JewelPicker() : RollPage());
         }
 
         // ---------- roll ----------
@@ -197,7 +197,7 @@ namespace AutoCraft
             {
                 if (got == null) { Toast(end ?? "Could not read the item.", "Try again", ReadItem); return; }
                 Log("Read: " + got.Summary());
-                if (!UseItem(got)) Toast((got.Base.Length > 0 ? got.Base : "This item") + " is not a type that gear rolling knows.", null, null);
+                if (!UseItem(got)) Toast((got.Base.Length > 0 ? got.Base : "This item") + " is not a type that chaos rolling knows.", null, null);
             }, 1);
         }
 
@@ -321,7 +321,8 @@ namespace AutoCraft
             var badge = new Border { Background = Ui.Picked, CornerRadius = new CornerRadius(6), Width = 36, Height = 24, Child = tier, HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Top };
             string kind = r.Kind.Length > 0 ? char.ToUpperInvariant(r.Kind[0]) + r.Kind.Substring(1) : "";
             var words = new StackPanel();
-            foreach (string s in r.Text.Split(new[] { " / " }, StringSplitOptions.None)) words.Children.Add(Ui.Text(s, 16, Blue));
+            foreach (string s in r.Seen.Split(new[] { " / " }, StringSplitOptions.None)) words.Children.Add(Ui.Text(s, 16, Blue));
+            if (r.Shown.Length > 0) words.Children.Add(Ui.Hint("Without quality: " + r.Text));
             if (kind.Length > 0) words.Children.Add(Ui.Text(kind, 14, r.Kind.Contains("fractured") ? Ui.Amber : r.Kind.Contains("desecrated") ? Green : Ice, true));
             if (r.Range.Length > 0) words.Children.Add(Ui.Hint("Can be " + r.Range));
             if (r.Mod != null && r.Mod.Tags.Count > 0) words.Children.Add(Ui.Wrap(r.Mod.Tags.Select(t => (UIElement)ModTags.Chip(t)).ToArray()).At(0, 2));
@@ -385,7 +386,7 @@ namespace AutoCraft
                 if (rows.Children.Count == 0) rows.Children.Add(Ui.Text("Nothing found", 16, Ui.Dim).At(14, 6));
             };
             fill();
-            TextBox box = Ui.Input(find, s => { find = s; fill(); });
+            TextBox box = Ui.Input(find, s => { find = s; fill(); }).Renews();
             System.Windows.Automation.AutomationProperties.SetName(box, "Search bases");
             var hint = Ui.Text("Search", 16, Ui.Dim).At(16); hint.IsHitTestVisible = false;
             Action see = () => hint.Visibility = box.Text.Length == 0 ? Visibility.Visible : Visibility.Hidden;
@@ -507,7 +508,7 @@ namespace AutoCraft
                 body.Content = Halves(ModList(true, set, each, on, pick, null), ModList(false, set, each, on, pick, null));
             };
             fill();
-            TextBox box = Ui.Input(find, s => { find = s; fill(); });
+            TextBox box = Ui.Input(find, s => { find = s; fill(); }).Renews();
             System.Windows.Automation.AutomationProperties.SetName(box, "Search modifiers");
             box.Loaded += delegate { box.Focus(); };
             var hint = Ui.Text("Search", 16, Ui.Dim).At(16); hint.IsHitTestVisible = false;
@@ -589,7 +590,7 @@ namespace AutoCraft
         {
             if (running || demo) return;
             // never put chaos orbs on an item that is being crafted by hand
-            if (jewelView == "craft") { Flash("Open Gear rolling first, then press " + K("start") + " to roll.", "", Ui.Amber); return; }
+            if (jewelView == "craft") { Flash("Open Chaos rolling first, then press " + K("start") + " to roll.", "", Ui.Amber); return; }
             if (jewelView != "log" && jewelPick == "start") { ReadItem(); return; }
             Save();
             List<string> missing = JewelMissing();
@@ -764,14 +765,14 @@ namespace AutoCraft
                 groups.Count < 2 ? null : Ui.Seg(logKind, v => { logKind = v; Render(); }, new object[] { "", "All" }.Concat(groups.SelectMany(g => new object[] { g, g })).ToArray()).At(0, 0, 0, 14),
                 logMissing ? Ui.Chip("Input missing", () => { logMissing = false; Render(); }).At(0, 0, 0, 10) : null,
                 Ui.ListRow(Ui.Text("Total", 16, null, true), logAt == null, () => { logAt = null; Render(); }, 44).At(0, 0, 0, 6));
-            foreach (JewelRecord x in shown.Take(200)) // more would make the page slow
+            Func<JewelRecord, UIElement> line = r =>
             {
-                JewelRecord r = x;
                 var words = Ui.Col(Ui.Limit(Ui.Text(r.Base, 16, null, true), 146), Ui.Limit(Ui.Hint(Ended(r)), 146));
                 words.VerticalAlignment = VerticalAlignment.Center;
                 var g = Ui.Split(Ui.Columns(new double[] { 46, 0 }, Icons.Gear(ArtOf(r), TypeOf(r.Kind), 28).At(-8), words), CraftOf(r) != null ? Ui.Text("Crafting log", 14, Ui.Dim) : r.Now() == JewelRecord.Missing ? Ui.Text("Input missing", 14, Ui.Amber) : r.Now() == JewelRecord.Unsold ? Ui.Text("Not sold yet", 14, Ui.Dim) : Ui.Text(r.NoRate() ? "?" : Money(r.Profit(), true), 16, r.NoRate() ? Ui.Dim : Gain(r.Profit()), true)).At(0, 8, 0, 8);
-                list.Children.Add(Ui.ListRow(g, r == logAt, () => { logAt = r; Render(); }).At(0, 0, 0, 2));
-            }
+                return Ui.ListRow(g, r == logAt, () => { logAt = r; Render(); }).At(0, 0, 0, 2);
+            };
+            FillRows(list, "jewel-log", 58, shown.Take(200).Select(r => (Func<UIElement>)(() => line(r))));
             if (shown.Count > 200) list.Children.Add(Ui.Hint("Only the newest 200 are listed. The total counts all.").At(14, 8));
             return TwoParts(Keep("jewel-log", list), Ui.Box(logAt != null ? Keep("record", RecordPage(logAt)) : TotalPage(shown), 28));
         }

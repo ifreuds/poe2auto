@@ -142,6 +142,7 @@ namespace AutoCraft
         public bool PriceImplicit { get; set; }            // and the implicit is part of it
         public List<string> PriceExact { get; set; }       // price check: groups of modifiers where the player changed the normal choice: not "any element", or chaos with the elements
         public List<WheelItem> Wheel { get; set; }         // the quick wheel, clockwise from the top; null = never made
+        public int Examples { get; set; }                  // 1 = the first examples of Stash search were taken out, see StashSearch.DropOld
         public List<string> Seen { get; set; }             // guides that were shown, see HubGuide.cs
 
         public AppSettings()

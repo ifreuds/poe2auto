@@ -114,7 +114,7 @@ namespace AutoCraft
                     if (i == storyStep && playing) part.BeginAnimation(ScaleTransform.ScaleXProperty, new DoubleAnimation(0, 1, TimeSpan.FromMilliseconds(StepMs)));
                 }
                 bool end = storyStep == s.Steps.Count - 1;
-                Button b = Ui.Raw(new System.Windows.Shapes.Path { Data = Geometry.Parse(PlayShape[playing ? 1 : 0]), Fill = Brushes.White, Width = 24, Height = 24 }, PlayStory, Ui.Main, Ui.MainHover, Ui.MainDown, 24, 48, 0);
+                Button b = Ui.Raw(new System.Windows.Shapes.Path { Data = Ui.Drawn(PlayShape[playing ? 1 : 0]), Fill = Brushes.White, Width = 24, Height = 24 }, PlayStory, Ui.Main, Ui.MainHover, Ui.MainDown, 24, 48, 0);
                 b.Width = 48; b.Focusable = false; b.ToolTip = playing ? "Pause (space)" : end ? "Play again (space)" : "Play (space)";
                 AutomationProperties.SetName(b, playing ? "Pause" : "Play");
                 play.Content = b;
@@ -344,7 +344,7 @@ namespace AutoCraft
                 t.Inlines.Add(l.Value.Length == 0 ? new Run("none") : new Run(l.Value) { Foreground = l.Changed ? Ui.Hex("#fff0bd") : Ui.Ink });
                 p.Children.Add(Lit(t.At(12, 1, 12, 2), l.Changed ? "#75a87728" : null, still, flash));
             }
-            foreach (string f in it.Fixed) p.Children.Add(Script(f, 19, RollBlue).At(16, 1, 16, 1));
+            foreach (string f in it.FixedShown) p.Children.Add(Script(f, 19, RollBlue).At(16, 1, 16, 1));
             p.Children.Add(GoldLine());
             foreach (StorySlot k in x.Prefix) p.Children.Add(SlotRow(k, true, still, flash, shot != null));
             if (x.Prefix.Count > 0 && x.Suffix.Count > 0) p.Children.Add(GoldLine());

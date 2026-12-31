@@ -17,6 +17,7 @@ namespace AutoCraft
     {
         public static void Run()
         {
+            Hub.ReadEarly();
             var a = new Application { ShutdownMode = ShutdownMode.OnMainWindowClose };
             a.DispatcherUnhandledException += (s, e) =>
             {
@@ -286,6 +287,11 @@ namespace AutoCraft
                 bookKind = "One-hand axe"; take("64-book-axe" + big); bookKind = "Wand Fire"; take("64-book-wand" + big); find = "zzz"; take("64-book-none" + big); find = "";
             }
             root.Width = FoldedWidth + SmallPage; root.Height = 600; bookKind = ""; take("61-book-small"); bookKind = "Ring"; take("62-book-small"); root.Width = MenuWidth + PageWidth; root.Height = 740;
+            // one click on a number selects all of it, so that typing replaces it
+            System.Windows.Input.Keyboard.ClearFocus();
+            bookLevelBox.RaiseEvent(new System.Windows.Input.MouseButtonEventArgs(System.Windows.Input.Mouse.PrimaryDevice, 0, System.Windows.Input.MouseButton.Left) { RoutedEvent = PreviewMouseDownEvent });
+            if (bookLevelBox.IsKeyboardFocused && bookLevelBox.SelectedText != bookLevelBox.Text) throw new Exception("a click does not select the whole item level");
+            if (!bookLevelBox.IsKeyboardFocused) throw new Exception("a click does not reach the item level");
             OpenBook("Two-hand sword", 70, jewelMods.Base("Greatsword"), Seen()); modsOpen.Add("prefix: Adds # to # Fire Damage"); take("65-book-item"); modsOpen.Clear();
             foreach (int at in library.For(bookKind).Select(e => BookSectionOf(e)).Distinct().ToList()) { bookSection = at; take("66-book-other-" + at); }
             bookSection = -1; app.BookLevel = 82; page = "jewel";

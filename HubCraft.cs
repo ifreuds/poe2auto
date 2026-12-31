@@ -82,14 +82,14 @@ namespace AutoCraft
             Button add = Ui.Primary("New item", NewCraft);
             add.HorizontalAlignment = HorizontalAlignment.Stretch;
             var list = Ui.Col(add.At(0, 4, 0, 14));
-            foreach (CraftRecord x in Enumerable.Reverse(crafts).Take(200))
+            Func<CraftRecord, UIElement> line = r =>
             {
-                CraftRecord r = x;
                 var words = Ui.Col(Ui.Limit(Ui.Text(CraftName(r), 16, null, true), 160), Ui.Hint(r.Status == CraftRecord.ForSale && r.Worth > 0 ? "For sale at " + Money(r.Worth) : StatusName(r.Status) + ", " + StepCount(r)));
                 words.VerticalAlignment = VerticalAlignment.Center;
                 var money = r.Done() ? Ui.Text(Money(r.Profit(), true), 16, Gain(r.Profit()), true) : Ui.Text(prices.Say(r.Spent()), 16, Ui.Dim, true);
-                list.Children.Add(Ui.ListRow(Ui.Split(Ui.Columns(new double[] { 46, 0 }, Icons.Gear(CraftArt(r.Name, r.Kind), TypeOf(r.Kind), 28).At(-8), words), money).At(0, 8, 0, 8), false, () => { if (r.Status != CraftRecord.Crafting && Story.Worth(r)) OpenStory(r, true); else OpenCraft(r); }).At(0, 0, 0, 2));
-            }
+                return Ui.ListRow(Ui.Split(Ui.Columns(new double[] { 46, 0 }, Icons.Gear(CraftArt(r.Name, r.Kind), TypeOf(r.Kind), 28).At(-8), words), money).At(0, 8, 0, 8), false, () => { if (r.Status != CraftRecord.Crafting && Story.Worth(r)) OpenStory(r, true); else OpenCraft(r); }).At(0, 0, 0, 2);
+            };
+            FillRows(list, "crafts", 58, Enumerable.Reverse(crafts).Take(200).Select(r => (Func<UIElement>)(() => line(r))));
             if (crafts.Count > 200) list.Children.Add(Ui.Hint("Only the newest 200 are listed. The totals count all.").At(14, 8));
 
             list.Children.Add(Ui.Ghost("Open a shared craft", OpenShared).At(0, 8));
@@ -226,7 +226,7 @@ namespace AutoCraft
 
         List<JewelRoll> RollsOf(CraftShot s)
         {
-            if (s.Text.Length > 0) return CraftParser.Parse(s.Text).Select(b => jewelMods.Find(s.Kind, b)).ToList();
+            if (s.Text.Length > 0) return jewelMods.Rolls(s.Kind, s.Text);
             return s.Mods.Select(CraftFit.Line.Of).Select(l => new JewelRoll { IsPrefix = l.Prefix, Tier = l.Tier, Text = l.Text, Kind = l.Kind }).ToList();
         }
 
@@ -251,7 +251,7 @@ namespace AutoCraft
                 line.Inlines.Add(new System.Windows.Documents.Run(x.Substring(at + 2)) { Foreground = Ui.Ink, FontWeight = FontWeights.SemiBold });
                 head.Children.Add(line.At(0, 1));
             }
-            foreach (string x in it.Fixed) head.Children.Add(Ui.Text(x, 14, Blue).At(0, 3));
+            foreach (string x in it.FixedShown) head.Children.Add(Ui.Text(x, 14, Blue).At(0, 3));
             if (shot.Corrupted) head.Children.Add(Ui.Text("Corrupted", 14, Lost, true).At(0, 4));
             string when = s == null ? "At the start" : s.After == null ? "Step " + r.Number(s) + " has no snapshot. This is the item before it." : "After step " + r.Number(s) + (newest ? ", now" : "");
             var p = Ui.Col(Ui.Text(when, 14, s != null && s.After == null ? Ui.Amber : Ui.Ember, true).At(0, 0, 0, 12), Ui.Columns(new double[] { 108, 0 }, Icons.Art(CraftArt(shot.Base, shot.Kind), 96, true).At(-6), head), new Border { Height = 1, Background = Ui.Track }.At(0, 14, 0, 12));
@@ -269,7 +269,7 @@ namespace AutoCraft
                     string id = Source(x);
                     CraftFit.Line was = null;
                     if (fit != null) fit.Was.TryGetValue(id, out was);
-                    p.Children.Add(Marked(SheetRow(x), came.Remove(id) ? "New" : was != null ? "Was " + was.Text : "", came.Count >= 0 && was != null ? Ui.Amber : Green));
+                    p.Children.Add(Marked(SheetRow(x), came.Remove(id) ? "New" : was != null ? "Was " + (old.Where(o => Source(o) == was.Source).Select(o => o.Seen).FirstOrDefault() ?? was.Text) : "", came.Count >= 0 && was != null ? Ui.Amber : Green));
                 }
                 foreach (JewelRoll x in old.Where(x => x.IsPrefix == prefix)) if (gone.Remove(Source(x))) { FrameworkElement e = Marked(SheetRow(x), "Gone", Lost); e.Opacity = 0.65; p.Children.Add(e); }
                 if (l.Count == 0) p.Children.Add(Ui.Text("None", 16, Ui.Quiet).At(0, 2, 0, 4));
@@ -489,7 +489,7 @@ namespace AutoCraft
                 tiles.Children.Add(w);
             };
             fill();
-            TextBox box = Ui.Input(matFind, s => { matFind = s; fill(); });
+            TextBox box = Ui.Input(matFind, s => { matFind = s; fill(); }).Renews();
             System.Windows.Automation.AutomationProperties.SetName(box, "Search materials");
             var hint = Ui.Text("Search all materials", 16, Ui.Dim).At(16); hint.IsHitTestVisible = false;
             Action see = () => hint.Visibility = box.Text.Length == 0 ? Visibility.Visible : Visibility.Hidden;

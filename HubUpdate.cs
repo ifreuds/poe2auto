@@ -60,7 +60,7 @@ namespace AutoCraft
                 try
                 {
                     var files = Updater.Open(Updater.Download(r));
-                    Dispatcher.Invoke((Action)Save); // the copy in "previous" gets the newest settings
+                    Dispatcher.Invoke((Action)SaveNow); // the copy in "previous" gets the newest settings
                     back = Updater.Install(dir, files);
                     // the new one waits until this one has saved and closed
                     SetErrorMode(1); // an exe that can't start is an error here, not a Windows message that waits for a click

@@ -21,7 +21,8 @@ namespace AutoCraft
     // A page as the menu and the home page show it.
     class Place
     {
-        public string Id = "", Group = "", Name = "", Icon = "";
+        public string Id = "", Group = "", Name = "", Icon = "", Also = ""; // Also = another word for it that players know
+        public string Full { get { return Also.Length > 0 ? Name + " (" + Also + ")" : Name; } }
         public Action Open;
         public Func<string> Line;               // one short line on the card
         public Func<FrameworkElement> Picture;  // the item on the card
@@ -31,12 +32,14 @@ namespace AutoCraft
     {
         const string HomeIcon = "M4,11 L12,4.5 L20,11 M6.5,9.5 V19.5 H17.5 V9.5", WayIcon = "M12,4 A8,8 0 1 1 11.99,4 M12,8.5 A3.5,3.5 0 1 1 11.99,8.5 M12,4 V8.5 M12,15.5 V20 M4,12 H8.5 M15.5,12 H20",
             MenuTabletIcon = "M5,6 L7,4 H17 L19,6 V18 L17,20 H7 L5,18 Z M12,8 L15,12 L12,16 L9,12 Z", RollIcon = "M19,8 A8,8 0 1 0 20,13 M19.5,4 V8.5 H15", BookIcon = "M5,5 H11 L12,6.5 L13,5 H19 V18.5 H13 L12,20 L11,18.5 H5 Z M12,6.5 V20",
-            LogIcon = "M6,4 H18 V20 H6 Z M9,8.5 H15 M9,12 H15 M9,15.5 H12.5", OddsIcon = "M5,19 V12 M10,19 V6 M15,19 V14 M20,19 V9", PriceIcon = "M12,4 H19.5 V11.5 L11.5,19.5 L4.5,12.5 Z M15.5,8 H15.51", MarketIcon = "M4,17 L9.5,11 L13.5,14.5 L20,7.5 M15.5,7.5 H20 V12", FoldIcon = "M13.5,6 L7.5,12 L13.5,18 M19.5,6 L13.5,12 L19.5,18", UnfoldIcon = "M4.5,6 L10.5,12 L4.5,18 M10.5,6 L16.5,12 L10.5,18";
+            LogIcon = "M6,4 H18 V20 H6 Z M9,8.5 H15 M9,12 H15 M9,15.5 H12.5", OddsIcon = "M5,19 V12 M10,19 V6 M15,19 V14 M20,19 V9", PriceIcon = "M12,4 H19.5 V11.5 L11.5,19.5 L4.5,12.5 Z M15.5,8 H15.51", MarketIcon = "M4,17 L9.5,11 L13.5,14.5 L20,7.5 M15.5,7.5 H20 V12";
+
+        const string MenuIcon = "M4,5.5 H20 V18.5 H4 Z M9.5,5.5 V18.5", GearIcon = "M10.32,5.93 L10.49,3.23 L13.51,3.23 L13.68,5.93 L15.11,6.52 L17.14,4.73 L19.27,6.86 L17.48,8.89 L18.07,10.32 L20.77,10.49 L20.77,13.51 L18.07,13.68 L17.48,15.11 L19.27,17.14 L17.14,19.27 L15.11,17.48 L13.68,18.07 L13.51,20.77 L10.49,20.77 L10.32,18.07 L8.89,17.48 L6.86,19.27 L4.73,17.14 L6.52,15.11 L5.93,13.68 L3.23,13.51 L3.23,10.49 L5.93,10.32 L6.52,8.89 L4.73,6.86 L6.86,4.73 L8.89,6.52 Z M12,9.2 A2.8,2.8 0 1 1 11.99,9.2";
 
         internal const double MenuWidth = 232, FoldedWidth = 72, PageWidth = 1180, SmallPage = 1120;
 
         // The shelves of the home page: name, what it is for, colour.
-        static readonly string[][] Shelves = { new[] { "Craft", "Change items with orbs.", "#ff7a61" }, new[] { "Track", "What you spent and got.", "#efb955" }, new[] { "Market", "What things are worth.", "#6fd0c0" } };
+        static readonly string[][] Shelves = { new[] { "Craft", "Change items with orbs.", "#ff7a61" }, new[] { "Track", "What you spent and got.", "#efb955" }, new[] { "Tools", "Prices, searches, shortcuts.", "#6fd0c0" } };
 
         List<Place> Places()
         {
@@ -44,13 +47,14 @@ namespace AutoCraft
             {
                 new Place { Id = "way", Group = "Craft", Name = "Waystones", Icon = WayIcon, Open = () => OpenCrafter("way", "craft"), Line = () => LastOf("way", "Craft a full tab, then sort it"), Picture = () => Icons.Get(Icons.Waystone(15), 108, true) },
                 new Place { Id = "tab", Group = "Craft", Name = "Tablets", Icon = MenuTabletIcon, Open = () => OpenCrafter("tab", "lists"), Line = () => LastOf("tab", "Craft and sort by price"), Picture = () => Icons.Get("Ritual Tablet", 104, true) },
-                new Place { Id = "roll", Group = "Craft", Name = "Gear rolling", Icon = RollIcon, Open = OpenJewel, Line = () => rolled.Count == 0 ? "Roll one item until it hits" : rolled[rolled.Count - 1].Base + (rolled[rolled.Count - 1].IsHit() ? ", hit" : ", no hit"), Picture = SwordPicture },
+                new Place { Id = "roll", Group = "Craft", Name = "Chaos rolling", Icon = RollIcon, Open = OpenJewel, Line = () => rolled.Count == 0 ? "Roll one item until it hits" : rolled[rolled.Count - 1].Base + (rolled[rolled.Count - 1].IsHit() ? ", hit" : ", no hit"), Picture = SwordPicture },
                 new Place { Id = "mods", Group = "Craft", Name = "Mod book", Icon = BookIcon, Open = OpenBook, Line = () => "Every modifier for " + jewelMods.Kinds.Count + " item types", Picture = () => ArtOfBase("Wyrmscale Coat", 150) },
                 new Place { Id = "log", Group = "Track", Name = "Crafting log", Icon = LogIcon, Open = () => OpenLog(), Line = LogLine, Picture = () => ArtOfBase("Gold Amulet", 108) },
                 new Place { Id = "odds", Group = "Track", Name = "Tablet chances", Icon = OddsIcon, Open = () => OpenCrafter("tab", "odds"), Line = () => { int n = tabRolls.Used.Sum(o => o.Count); return n == 0 ? "What tablets really roll" : n.ToString("N0", CultureInfo.InvariantCulture) + " rolls counted"; }, Picture = () => Icons.Get("Breach Tablet", 104, true) },
-                new Place { Id = "price", Group = "Market", Name = "Price check", Icon = PriceIcon, Open = () => Go("price"), Line = () => priceNotes.Count == 0 ? "Hover an item, press " + K("price") : priceNotes.Count + (priceNotes.Count == 1 ? " price" : " prices") + " saved", Picture = () => ArtOfBase("Gold Ring", 92) },
-                new Place { Id = "market", Group = "Market", Name = "Market prices", Icon = MarketIcon, Open = () => Go("market"), Line = () => "Currency, uniques and more", Picture = () => Icons.Get("Divine Orb", 96, true) },
-                new Place { Id = "search", Group = "Market", Name = "Stash search", Icon = SearchIcon, Open = () => Go("search"), Line = () => searches.Count == 0 ? "Find items in your stash" : searches.Count + (searches.Count == 1 ? " search" : " searches") + " saved", Picture = () => new Border() }
+                new Place { Id = "price", Group = "Tools", Name = "Price check", Icon = PriceIcon, Open = () => Go("price"), Line = () => priceNotes.Count == 0 ? "Hover an item, press " + K("price") : priceNotes.Count + (priceNotes.Count == 1 ? " price" : " prices") + " saved", Picture = () => ArtOfBase("Gold Ring", 92) },
+                new Place { Id = "market", Group = "Tools", Name = "Market prices", Icon = MarketIcon, Open = () => Go("market"), Line = () => "Currency, uniques and more", Picture = () => Icons.Get("Divine Orb", 96, true) },
+                new Place { Id = "search", Group = "Tools", Name = "Stash search", Also = "Regex", Icon = SearchIcon, Open = () => Go("search"), Line = () => searches.Count == 0 ? "Find items in your stash" : searches.Count + (searches.Count == 1 ? " search" : " searches") + " saved", Picture = () => new Border() },
+                new Place { Id = "wheel", Group = "Tools", Name = "Quick wheel", Icon = WheelIcon_, Open = () => Go("wheel"), Line = () => "Press " + K("wheel") + " in the game", Picture = () => new Border() }
             };
         }
 
@@ -59,7 +63,6 @@ namespace AutoCraft
         {
             if (page == "craft") return !Tablets ? "way" : view == "odds" ? "odds" : "tab";
             if (page == "jewel") return jewelView == "craft" ? "log" : "roll";
-            if (page == "wheel") return "search";
             return page;
         }
 
@@ -99,61 +102,104 @@ namespace AutoCraft
         // A small window has no room for the names next to a page.
         bool TooSmall() { double w = Wide(); return w > 0 && w < MenuWidth + SmallPage; }
         bool Folded() { return app.MenuHidden || TooSmall(); }
-        bool wasSmall;
+        // A higher window has room for more air between the names.
+        bool Roomy() { double h = double.IsNaN(root.Height) ? root.ActualHeight : root.Height; return h > 850; }
+        bool wasSmall, wasRoomy;
 
-        void MenuFits() { if (loaded && TooSmall() != wasSmall) Render(); }
+        void MenuFits() { if (loaded && (TooSmall() != wasSmall || Roomy() != wasRoomy)) Render(); }
 
-        FrameworkElement WithMenu(UIElement content)
+        Grid WithMenu(UIElement content)
         {
-            wasSmall = TooSmall();
+            wasSmall = TooSmall(); wasRoomy = Roomy();
             return Ui.Columns(new double[] { Folded() ? FoldedWidth : MenuWidth, 0 }, Menu(Folded()), content);
         }
+
+        static Brush Soft_(string color, byte from, byte to)
+        {
+            Color c = (Color)ColorConverter.ConvertFromString(color);
+            var b = new LinearGradientBrush(Color.FromArgb(from, c.R, c.G, c.B), Color.FromArgb(to, c.R, c.G, c.B), 0);
+            b.Freeze();
+            return b;
+        }
+
+        static readonly Dictionary<string, Brush[]> SectionBrushes = Shelves.ToDictionary(s => s[0], s => new[] { Ui.Hex(s[2]), Soft_(s[2], 62, 14), Soft_(s[2], 90, 0) }); // the colour, behind the open page, the line beside the name
 
         FrameworkElement Menu(bool folded)
         {
             string at = PlaceNow();
+            bool roomy = Roomy();
             var top = new StackPanel();
-            if (!folded) top.Children.Add(Ui.Text("AutoCraft", 18, null, true).At(14, 4, 0, 10));
+            if (!TooSmall())
+            {
+                string say = folded ? "Show menu" : "Hide menu";
+                Button fold = Ui.Raw(Ui.Line(MenuIcon, 22, NameInk), () => { app.MenuHidden = !app.MenuHidden; Changed(); }, Ui.Raised, Ui.Hover, Ui.Picked, 10, 38, 0);
+                fold.Width = 38; fold.ToolTip = say; fold.IsEnabled = !running;
+                AutomationProperties.SetName(fold, say);
+                if (folded) fold.HorizontalAlignment = HorizontalAlignment.Center;
+                top.Children.Add((folded ? fold : (FrameworkElement)Ui.Split(Ui.Text("AutoCraft", 18, null, true), fold).At(12)).At(folded ? 0 : 12, 0, 0, 8));
+            }
             top.Children.Add(MenuRow(HomeIcon, "Home", at == "home", folded, () => Go("home")));
             string group = "";
             foreach (Place p in Places())
             {
-                if (p.Group != group) top.Children.Add(folded ? (UIElement)new Border { Height = 1, Background = Ui.Hover, Margin = new Thickness(8, 7, 8, 7) } : Ui.Hint(p.Group).At(14, 10, 0, 3));
+                if (p.Group != group)
+                {
+                    Brush[] c = SectionBrushes[p.Group];
+                    if (folded) top.Children.Add(new Border { Height = 1, Background = c[0], Opacity = 0.35, Margin = new Thickness(10, roomy ? 9 : 6, 10, roomy ? 9 : 6) });
+                    else
+                    {
+                        TextBlock name = Ui.Text(p.Group, 13, c[0], true);
+                        top.Children.Add(Ui.Columns(new double[] { 0, 0 }, name, new Border { Height = 1, Background = c[2], Margin = new Thickness(10, 1, 0, 0), VerticalAlignment = VerticalAlignment.Center }).At(12, roomy ? 14 : 9, 12, roomy ? 5 : 3));
+                        ((Grid)top.Children[top.Children.Count - 1]).ColumnDefinitions[0].Width = GridLength.Auto;
+                    }
+                }
                 group = p.Group;
-                top.Children.Add(MenuRow(p.Icon, p.Name, at == p.Id, folded, p.Open));
+                top.Children.Add(MenuRow(p.Icon, p.Name, at == p.Id, folded, p.Open, p.Group, p.Also));
             }
-            var low = new StackPanel();
             FrameworkElement pins = MarketPins(folded);
-            if (pins != null) low.Children.Add(pins);
-            if (HasUpdate) low.Children.Add(MenuRow(UpdateIcon, updating ? "Updating" : "Update to " + newest.Version, false, folded, () => { if (updating) { settingsAt = "update"; Go("settings"); } else UpdateNow(); }, Ui.Ember));
-            low.Children.Add(MenuRow(Ui.Sliders, "Settings", at == "settings", folded, () => { slotAt = null; Go("settings"); }));
-            if (!TooSmall())
+            if (pins != null) top.Children.Add(pins);
+            var low = new StackPanel { Margin = new Thickness(0, 10, 0, 0) };
+            if (HasUpdate)
             {
-                Button fold = MenuRow(folded ? UnfoldIcon : FoldIcon, folded ? "Show menu" : "Hide menu", false, folded, () => { app.MenuHidden = !app.MenuHidden; Changed(); });
-                fold.Background = Ui.Raised; fold.Foreground = Ui.Ink; fold.IsEnabled = true;
-                low.Children.Add(fold.At(0, 4));
+                Button up = MenuRow(UpdateIcon, updating ? "Updating" : "Update to " + newest.Version, false, folded, () => { if (updating) { settingsAt = "update"; Go("settings"); } else UpdateNow(); });
+                up.Background = SectionBrushes["Craft"][1];
+                low.Children.Add(up.At(0, 0, 0, 6));
             }
+            // alone at the bottom, so that it is found at once
+            Button set = MenuRow(GearIcon, "Settings", at == "settings", folded, () => { slotAt = null; Go("settings"); });
+            set.Background = at == "settings" ? Ui.Picked : Ui.Raised; set.MinHeight = 42;
+            low.Children.Add(set);
             DockPanel.SetDock(low, Dock.Bottom);
             var all = new DockPanel { Margin = new Thickness(12, 12, 12, 12) };
-            all.Children.Add(low); all.Children.Add(Ui.Scroll(top));
+            all.Children.Add(low); all.Children.Add(Keep("menu", top));
             var bar = new Border { Background = Ui.Panel, Child = all };
             AutomationProperties.SetName(bar, "Menu");
             return bar;
         }
 
-        Button MenuRow(string icon, string name, bool on, bool folded, Action open, Brush color = null)
+        static readonly Brush NameInk = Ui.Hex("#cfc8c9");
+
+        Button MenuRow(string icon, string name, bool on, bool folded, Action open, string section = "", string also = "")
         {
-            Brush c = color ?? (on ? Ui.Ink : Ui.Dim);
-            FrameworkElement line = Ui.Line(icon, 22, c);
-            TextBlock text = folded ? null : Ui.Text(name, 16, c);
+            Brush[] c;
+            if (!SectionBrushes.TryGetValue(section, out c)) c = new[] { Ui.Ink, Ui.Hover, Ui.None };
+            bool roomy = Roomy();
+            FrameworkElement line = Ui.Line(icon, 22, c[0]);
+            if (!on) line.Opacity = 0.82;
+            TextBlock text = folded ? null : Ui.Text(name, 16, on ? Ui.Ink : NameInk, on);
             if (text != null) text.TextWrapping = TextWrapping.NoWrap;
-            Button b = Ui.Raw(folded ? line : (UIElement)Ui.Row(line.At(0, 0, 14), text), open, on ? Ui.Hover : Ui.None, on ? Ui.Hover : Ui.Raised, Ui.Hover, 12, folded ? 42 : 34, folded ? 0 : 12);
-            b.HorizontalAlignment = HorizontalAlignment.Stretch;
-            b.HorizontalContentAlignment = folded ? HorizontalAlignment.Center : HorizontalAlignment.Left;
+            FrameworkElement face = folded ? line : Ui.Row(line.At(0, 0, 13), text, also.Length > 0 ? Ui.Hint(also).At(7, 1) : null);
+            var g = new Grid { MinHeight = folded ? (roomy ? 42 : 34) : (roomy ? 34 : 30) };
+            face.HorizontalAlignment = folded ? HorizontalAlignment.Center : HorizontalAlignment.Left; face.VerticalAlignment = VerticalAlignment.Center;
+            if (!folded) face.Margin = new Thickness(10, 0, 0, 0);
+            if (on && section.Length > 0) g.Children.Add(new Border { Width = 3, CornerRadius = new CornerRadius(1.5), Background = c[0], HorizontalAlignment = HorizontalAlignment.Left, Margin = new Thickness(-2, 5, 0, 5) });
+            g.Children.Add(face);
+            Button b = Ui.Raw(g, open, on ? c[1] : Ui.None, on ? c[1] : Ui.Raised, Ui.Hover, 10, 0, 0);
+            b.HorizontalAlignment = HorizontalAlignment.Stretch; b.HorizontalContentAlignment = HorizontalAlignment.Stretch;
             b.IsEnabled = !running; // a run needs its own page
-            if (folded) { b.ToolTip = name; ToolTipService.SetPlacement(b, System.Windows.Controls.Primitives.PlacementMode.Right); }
+            if (folded) { b.ToolTip = also.Length > 0 ? name + " (" + also + ")" : name; ToolTipService.SetPlacement(b, System.Windows.Controls.Primitives.PlacementMode.Right); }
             AutomationProperties.SetName(b, name + (on ? ", open" : ""));
-            return b.At(0, 0, 0, 2);
+            return b;
         }
 
         // ---------- the home page ----------
@@ -272,7 +318,7 @@ namespace AutoCraft
             var size = new ScaleTransform(); // the item gets smaller with the card
             FrameworkElement item = p.Picture();
             var place = new Border { Child = item, RenderTransform = lift, HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Top, Margin = new Thickness(0, p.Id == "mods" ? 8 : p.Id == "roll" ? 14 : 20, p.Id == "roll" ? 0 : 14, 0), LayoutTransform = size };
-            TextBlock name = Ui.Text(p.Name, 20, null, true), line = Ui.Text(p.Line(), 14, Ui.Hex("#d3cbcc"));
+            TextBlock name = Ui.Text(p.Full, 20, null, true), line = Ui.Text(p.Line(), 14, Ui.Hex("#d3cbcc"));
             line.HorizontalAlignment = HorizontalAlignment.Left;
             var words = Ui.Col(name, line);
             words.VerticalAlignment = VerticalAlignment.Bottom; words.HorizontalAlignment = HorizontalAlignment.Left;
