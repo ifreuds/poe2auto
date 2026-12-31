@@ -329,7 +329,7 @@ namespace AutoCraft
                 string go = rowOf.TryGetValue(has, out r) ? r.Choice : Fits(has, false) >= 0 ? Regal : Alchemy;
                 return go == Keep ? null : go == Regal ? TabletOrbs.Regal : Orbs.Alchemy;
             }
-            // a rare one always gets all its modifiers, also when the regal missed: a full tablet sells better (Freud)
+            // a rare one always gets all its modifiers, also when the regal missed (the player wants no tablet with 3)
             return it.Rarity == "Rare" && it.Mods.Count < TabletConfig.FullMods ? Orbs.Exalted : null;
         }
 
