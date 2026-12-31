@@ -252,6 +252,20 @@ namespace AutoCraft
             Check(Json(s).Contains("\"type\":\"Ice Nova\"") && Json(s).Contains("\"gem_level\":{\"min\":19}") && Json(s).Contains("\"quality\":{\"min\":20}") && !Json(s).Contains("rarity"), "a gem: " + Json(s));
             Check(!other("Stackable Currency", "Currency", "Chaos Orb", "Stack Size: 5/20\r\n").Known, "currency has no search here");
 
+            // unidentified: the game shows only the base
+            Func<string, string, string, string, PriceSearch> unid = (cls, rarity, name, says) => PriceSearch.Of("Item Class: " + cls + "\r\nRarity: " + rarity + "\r\n" + name + "\r\n--------\r\nQuality: +5% (augmented)\r\nArmour: 100\r\n--------\r\nItem Level: 81\r\n--------\r\n" + says, mods, stats, new List<string>(), tabs).With(stats);
+            s = unid("Belts", "Unique", "Superior Heavy Belt", "Unidentified\r\n");
+            Check(s.Unidentified && s.Item.Name == "" && s.BaseName == "Heavy Belt" && Json(s).Contains("\"type\":\"Heavy Belt\"") && Json(s).Contains("\"rarity\":{\"option\":\"unique\"}") && !Json(s).Contains("\"name\"") && !Json(s).Contains("identified"), "an unidentified unique: every unique of its base: " + Json(s));
+            s.Item.Name = "Headhunter"; s.Item.Unidentified = true;
+            Check(Json(s).Contains("\"name\":\"Headhunter\"") && Json(s).Contains("\"type\":\"Heavy Belt\"") && !Json(s).Contains("rarity"), "and by its name once the player says which one it is");
+            s.OnlyUnidentified = true;
+            Check(Json(s).Contains("\"misc_filters\":{\"filters\":{\"identified\":{\"option\":\"false\"}},\"disabled\":false}"), "only unidentified ones");
+            Check(unid("Belts", "Unique", "Heavy Belt", "").Unidentified && !PriceSearch.Of("Item Class: Belts\r\nRarity: Unique\r\nHeadhunter\r\nHeavy Belt\r\n--------\r\nItem Level: 81\r\n", mods, stats, new string[0]).Unidentified, "a unique without a name is not identified, also when the text does not say so");
+            s = unid("Boots", "Rare", "Superior Vaal Greaves", "Unidentified (Tier 4)\r\n");
+            Check(Json(s).Contains("\"type\":\"Vaal Greaves\"") && Json(s).Contains("\"rarity\":{\"option\":\"rare\"}") && Json(s).Contains("\"ilvl\":{\"min\":81}") && Json(s).Contains("\"unidentified_tier\":{\"min\":4}") && Json(s).Contains("\"identified\":{\"option\":\"false\"}") && !Json(s).Contains("equipment_filters"), "an unidentified rare one: base, item level and tier: " + Json(s));
+            s = unid("Waystones", "Magic", "Waystone (Tier 15)", "Unidentified\r\n");
+            Check(Json(s).Contains("\"map_tier\":{\"min\":15,\"max\":15}") && Json(s).Contains("\"corrupted\":{\"option\":\"false\"}") && Json(s).Contains("\"identified\":{\"option\":\"false\"}"), "an unidentified waystone keeps its tier: " + Json(s));
+
             // every modifier of every type can be read and asked for
             int bad = 0;
             foreach (GearKind k in mods.Kinds)

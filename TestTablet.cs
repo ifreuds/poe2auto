@@ -599,7 +599,7 @@ namespace AutoCraft
             id = id.Replace('-', '+').Replace('_', '/'); while (id.Length % 4 > 0) id += "=";
             using (var zip = new System.IO.Compression.GZipStream(new MemoryStream(Convert.FromBase64String(id)), System.IO.Compression.CompressionMode.Decompress)) json = new StreamReader(zip).ReadToEnd();
             Console.WriteLine("      " + link); Console.WriteLine("      " + json);
-            Check(link.StartsWith("https://pathofexile2.com/trade/search/poe2/Test%20%28PL1%29/H4sI") || link.StartsWith("https://pathofexile2.com/trade/search/poe2/Test%20(PL1)/H4sI"), "the link has the league and the packed search");
+            Check(link.StartsWith("https://www.pathofexile.com/trade2/search/poe2/Test%20%28PL1%29/H4sI") || link.StartsWith("https://www.pathofexile.com/trade2/search/poe2/Test%20(PL1)/H4sI"), "the link has the league and the packed search");
             Check(json.Contains("\"type\":\"Ritual Tablet\"") && json.Contains("pseudo_number_of_uses_remaining\",\"value\":{\"min\":10}") && json.Contains("stat_4219853180\",\"value\":{\"min\":60}") && json.Contains("stat_2282052746\",\"value\":{\"max\":-25}"), "it asks for the type, the uses and both modifiers with their rolls");
 
             for (int seed = 0; seed < 40; seed++)
