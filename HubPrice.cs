@@ -187,7 +187,7 @@ namespace AutoCraft
             FrameworkElement which = Small(Search.AsTotal, v => { Search.AsTotal = v; ChoseTotal(); Draw(); }, true, "Total", false, "One by one");
             if (!Search.AsTotal) return Ui.Split(Ui.Hint("Elemental resistance").At(12), which).At(0, 0, 4, 4);
             Button left = Ticked(t.On, Ui.Text("+" + Say(t.Of(PriceSearch.ThisRoll)) + "% total elemental resistance", 15, t.On ? Ui.Ink : Ui.Dim),
-                Ui.Text(t.Fixed > 0 ? "Modifiers " + Say(t.Of(PriceSearch.ThisRoll) - (t.WithImplicit ? t.Fixed : 0)) + "%, implicit and runes " + Say(t.Fixed) + "%" : "All its fire, cold and lightning resistance", 13, Ui.Dim), () => { t.On = !t.On; Draw(); });
+                Ui.Text(t.From.Count == 0 ? "Only from the implicit and runes" : t.Fixed > 0 ? "Modifiers " + Say(t.Of(PriceSearch.ThisRoll) - (t.WithImplicit ? t.Fixed : 0)) + "%, implicit and runes " + Say(t.Fixed) + "%" : "All its fire, cold and lightning resistance", 13, Ui.Dim), () => { t.On = !t.On; Draw(); });
             System.Windows.Automation.AutomationProperties.SetName(left, "Total elemental resistance" + (t.On ? ", on" : ", off"));
             var quick = new Border();
             Action ways = () => quick.Child = Small(t.Way, v => { t.Set(v); Draw(); }, PriceSearch.ThisTier, "This tier", PriceSearch.OneLower, "1 lower", PriceSearch.ThisRoll, "Roll", PriceSearch.AnyRoll, "Any");

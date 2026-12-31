@@ -172,6 +172,14 @@ Everything an item type can get, on the PC and without loading. Open it from the
 
 Weights are community estimates from poe2db. `~` marks an estimate from a similar item type, "no data" means that nobody has published one. The coloured words under a modifier are the game's tags; the search finds them too.
 
+## Price check
+
+Hover an item in the game and press the price check key (F10 by default). A small window shows what can be searched, and **Open trade search** opens the filled-in search in your browser. The app itself never asks the trade site.
+
+- **Armour, evasion, energy shield and DPS** are counted at 20% quality (or the item's own, if it is higher) and without runes. A modifier that is part of such a number starts switched off.
+- **Any element** also finds the same tier of another element or damage type. Chaos resistance is searched by itself, unless you pick **Or elemental**.
+- **This tier, 1 lower, Roll, Any** set the lowest value, for all or for one line. You can also type it.
+
 ## Market prices
 
 Prices of everything on the currency exchange, plus uniques and tablets, in chaos, divine or exalted. Search, pick a kind, click a title to sort. Click an item for its last 7 days.
