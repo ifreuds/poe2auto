@@ -37,6 +37,12 @@ namespace AutoCraft
             foreach (Dictionary<string, object> g in (object[])q["stats"])
             {
                 var f = ((object[])g["filters"]).Cast<Dictionary<string, object>>().ToList();
+                if ((string)g["type"] == "weight")
+                {
+                    double sum = f.Sum(x => { double v; return listing.TryGetValue((string)x["id"], out v) ? v * Convert.ToDouble(((Dictionary<string, object>)x["value"])["weight"]) : 0; });
+                    if (sum < Convert.ToDouble(((Dictionary<string, object>)g["value"])["min"])) return false;
+                    continue;
+                }
                 int hits = f.Count(x =>
                 {
                     double v;
@@ -53,7 +59,16 @@ namespace AutoCraft
         static Dictionary<string, double> Has(params object[] idsAndValues)
         {
             var d = new Dictionary<string, double>();
-            for (int i = 0; i < idsAndValues.Length; i += 2) d[((string)idsAndValues[i]).Replace("E", "explicit.stat_").Replace("F", "fractured.stat_")] = Convert.ToDouble(idsAndValues[i + 1]);
+            for (int i = 0; i < idsAndValues.Length; i += 2)
+            {
+                // the site has a fractured (F) or desecrated (D) modifier as an explicit one too; P, Q = the site's own totals, elemental and chaos
+                string id = (string)idsAndValues[i], stat = "stat_" + id.Substring(1);
+                double v = Convert.ToDouble(idsAndValues[i + 1]);
+                if (id == "P" || id == "Q") { d["pseudo.pseudo_total_" + (id == "P" ? "elemental" : "chaos") + "_resistance"] = v; continue; }
+                d["explicit." + stat] = v;
+                if (id[0] == 'F') d["fractured." + stat] = v;
+                if (id[0] == 'D') d["desecrated." + stat] = v;
+            }
             return d;
         }
 
@@ -90,6 +105,7 @@ namespace AutoCraft
             s = Read("Rings", "Sapphire Ring", Block("Suffix", 1, "+45(41-45)% to Fire Resistance"), Block("Fractured Suffix", 5, "+22(21-25)% to Cold Resistance"));
             Check(s.Rows[1].CanFracture && s.Rows[1].OnlyFractured && !s.Rows[0].CanFracture, "the fractured one is found");
             Check(Fits(s, Has("F" + Lightning, 25, "E" + Cold, 42)) && !Fits(s, Has("E" + Lightning, 25, "E" + Cold, 42)) && !Fits(s, Has("F" + Lightning, 45)), "fractured and of any element");
+            Check(Fits(s, Has("F" + Lightning, 45, "E" + Cold, 41)) && !Fits(s, Has("F" + Lightning, 45, "E" + Cold, 40)), "the fractured one never counts for the other one too");
             s.Rows[1].OnlyFractured = false;
             Check(Fits(s, Has("F" + Lightning, 25, "E" + Cold, 42)) && Fits(s, Has("E" + Lightning, 25, "E" + Cold, 42)) && !Fits(s, Has("F" + Lightning, 45)), "fractured or not");
             s.Rows[1].Similar = false; s.Rows[1].OnlyFractured = true; s.Rows[0].On = false;
@@ -120,12 +136,12 @@ namespace AutoCraft
             s = Read("Rings", "Sapphire Ring", imp, Block("Suffix", 1, "+45(41-45)% to Fire Resistance"), Block("Suffix", 5, "+22(21-25)% to Lightning Resistance"));
             s.AsTotal = true;
             Check(s.Total.Fixed == 25 && s.Total.Min == 87 && s.Total.Of(PriceSearch.ThisRoll) == 92, "with the implicit: 41 + 21 + 25 = " + s.Total.Min);
-            Check(Json(s).Contains("\"id\":\"pseudo.pseudo_total_elemental_resistance\",\"value\":{\"min\":87}") && !Json(s).Contains("stat_"), "the total replaces the single resistances");
+            Check(Json(s).Contains("\"min\":87}") && Fits(s, Has("P", 87)) && !Fits(s, Has("P", 86)) && Fits(s, Has("P", 61, "Q", 13)) && !Json(s).Contains("stat_"), "the total replaces the single resistances, chaos counts double");
             s.Total.WithImplicit = false; s.Total.Set(PriceSearch.ThisTier);
-            Check(s.Total.Min == 62 && Json(s).Contains("\"type\":\"weight\",\"value\":{\"min\":62}") && Json(s).Contains("explicit.stat_2901986750\",\"value\":{\"weight\":3}") && !Json(s).Contains("pseudo") && !Json(s).Contains("implicit."), "without the implicit: a sum of the modifiers, 41 + 21 = " + s.Total.Min);
+            Check(s.Total.Min == 62 && Json(s).Contains("\"type\":\"weight\",\"value\":{\"min\":62}") && Json(s).Contains("explicit.stat_2901986750\",\"value\":{\"weight\":3}") && !Json(s).Contains("pseudo") && !Json(s).Contains("implicit.") && !Json(s).Contains("desecrated.") && !Json(s).Contains("fractured.") && !Json(s).Contains("crafted."), "without the implicit: a sum of the modifiers, 41 + 21 = " + s.Total.Min);
             s = Read("Rings", "Sapphire Ring", Block("Fractured Suffix", 1, "+45(41-45)% to Fire Resistance"), Block("Suffix", 5, "+22(21-25)% to Lightning Resistance"));
             s.AsTotal = true;
-            Check(Json(s).Contains("pseudo_total") && Json(s).Contains("fractured.stat_" + Fire) && !Json(s).Contains("explicit.stat_"), "a fractured resistance can be asked for next to the total");
+            Check(Json(s).Contains("pseudo_total") && Json(s).Contains("fractured.stat_" + Fire) && Json(s).Contains("\"type\":\"and\""), "a fractured resistance can be asked for next to the total");
             Check(Read("Rings", "Sapphire Ring", Block("Prefix", 1, "+100 to maximum Life")).Total == null, "no resistance, no total");
 
             // two lines, a negative one, a crafted one, the type
@@ -179,7 +195,25 @@ namespace AutoCraft
             s.Rows[0].Similar = true;
             Check(!Fits(s, Has("E" + Lightning, 45)) && !Fits(s, Has("E" + Chaos, 27)) && Fits(s, Has("E" + Lightning, 45, "E" + Cold, 41)) && Fits(s, Has("E" + Chaos, 24, "E" + Cold, 41)), "with fire next to it: always two, and one is elemental");
             s.AsTotal = true; s.Total.WithImplicit = false;
-            Check(Json(s).Contains("\"type\":\"weight\",\"value\":{\"min\":82}") && Json(s).Contains("explicit.stat_" + Chaos + "\",\"value\":{\"weight\":1.71}") && !Json(s).Contains("\"count\""), "in the total T1 chaos counts as T1 elemental: 41 + 41");
+            Check(Json(s).Contains("\"type\":\"weight\",\"value\":{\"min\":89}") && Json(s).Contains("explicit.stat_" + Chaos + "\",\"value\":{\"weight\":2}") && !Json(s).Contains("\"count\""), "in the total chaos counts double: 41 + 2 x 24");
+            s.Rows[0].Similar = false;
+            Check(!Fits(s, Has("E" + Chaos, 30)) && Fits(s, Has("E" + Chaos, 24, "E" + Cold, 41)), "chaos by itself does not count for the total again");
+
+            s.Total.WithImplicit = true;
+            Check(!Json(s).Contains("total_chaos") && Json(s).Contains("explicit.stat_" + stats.Find("+#% to Fire and Chaos Resistances").Ids[0] + "\",\"value\":{\"weight\":2}"), "then the site's own total of chaos is left out");
+            s = Read("Rings", "Amethyst Ring", "{ Implicit Modifier }\r\n+10(7-13)% to Chaos Resistance\r\n--------\r\n", Block("Suffix", 1, "+45(41-45)% to Fire Resistance"));
+            s.AsTotal = true;
+            Check(s.Total.Min == 61 && Fits(s, Has("P", 41, "Q", 10)), "a chaos implicit counts double too: " + s.Total.Min);
+            s.Total.Min = 50;
+            Check(s.Total.Way == PriceSearch.Typed && Json(s).Contains("\"min\":50}"), "a typed total is asked for as it is");
+
+            // Freud's boots: 83% total, and a listing with one desecrated resistance of 39%, which the site had counted twice
+            s = Read("Boots", "Vaal Greaves", Block("Suffix", 2, "+43(41-45)% to Cold Resistance"), Block("Suffix", 3, "+40(36-40)% to Lightning Resistance"));
+            s.AsTotal = true; s.Total.WithImplicit = false; s.Total.Set(PriceSearch.ThisTier);
+            string Hybrid = stats.Find("+#% to Fire and Chaos Resistances").Ids.Single();
+            Check(s.Total.Min == 77 && !Fits(s, Has("D" + Cold, 39)) && !Fits(s, Has("F" + Cold, 45)) && Fits(s, Has("D" + Cold, 39, "F" + Fire, 38)), "a desecrated or fractured resistance counts once: " + s.Total.Min);
+            Check(Fits(s, Has("E" + Cold, 38, "E" + Hybrid, 13)) && !Fits(s, Has("E" + Cold, 38, "E" + Hybrid, 12)) && Fits(s, Has("E" + Chaos, 20, "E" + Cold, 37)), "fire and chaos counts three times, chaos twice");
+            Check(PriceSearch.Worth("+13% to Fire and Chaos Resistances") == 3 && PriceSearch.Worth("+13% to all Elemental Resistances") == 3 && PriceSearch.Worth("+13% to Fire Resistance") == 1 && PriceSearch.Worth("+13% to Chaos Resistance") == 0, "what each one is worth");
             Check(PriceSearch.Of("Item Class: Rings\r\nRarity: Rare\r\nTest Name\r\nSapphire Ring\r\n--------\r\nItem Level: 82\r\n--------\r\n" + Block("Suffix", 1, "+26(24-27)% to Chaos Resistance"), mods, stats, new[] { dark.Group }).Rows[0].Similar, "the choice for chaos is remembered");
 
             // a fractured resistance next to the total
