@@ -199,9 +199,11 @@ namespace AutoCraft
                     PriceSearch one = other("Tablet", "Rare", "Test\r\n" + type + " Tablet", "5 uses remaining\r\n--------\r\n" + Block(m.IsPrefix ? "Prefix" : "Suffix", 1, System.Text.RegularExpressions.Regex.Replace(m.Text, "\\(\\d+-\\d+\\)", m.Highest + "$0")).Replace("\"x\"", "\"" + m.Name + "\""));
                     if (one.Rows.Count != 1 || !Json(one).Contains("explicit.stat_" + m.Trade[0]) || one.Rows[0].Lines[0].Min != m.Lowest) Check(false, "tablet modifier " + m.Text);
                 }
-            string way = "Pack Size: +16%\r\nItem Rarity: +14%\r\nWaystone Drop Chance: +117%\r\n--------\r\n" + Block("Prefix", 1, "Monsters deal 17(15-19)% of Damage as Extra Fire") + Block("Suffix", 1, "-7(8-6)% maximum Player Resistances");
+            string way = "Pack Size: +16%\r\nMonster Effectiveness: +43%\r\nMonster Rarity: +22%\r\nItem Rarity: +14%\r\nWaystone Drop Chance: +117%\r\n--------\r\n" + Block("Prefix", 1, "Monsters deal 17(15-19)% of Damage as Extra Fire") + Block("Suffix", 1, "-7(8-6)% maximum Player Resistances");
             s = other("Waystones", "Rare", "Test\r\nWaystone (Tier 15)", way + "--------\r\nCorrupted\r\n");
             Check(s.Unknown == 0 && s.Rows.Count == 2 && s.Rows.All(r => !r.On) && Json(s).Contains("map.waystone") && Json(s).Contains("\"map_tier\":{\"min\":15,\"max\":15}") && Json(s).Contains("\"map_bonus\":{\"min\":110}") && Json(s).Contains("\"corrupted\":{\"option\":\"true\"}") && !Json(s).Contains("stat_") && !Json(s).Contains("map_iir") && !Json(s).Contains("\"type\":\"Waystone"), "a waystone: " + Json(s));
+            foreach (PriceValue v in s.Values) v.On = true;
+            Check(Json(s).Contains("\"map_packsize\":{\"min\":15}") && Json(s).Contains("\"map_iir\":{\"min\":10}") && Json(s).Contains("\"map_magic_monsters\":{\"min\":40}") && Json(s).Contains("\"map_rare_monsters\":{\"min\":20}"), "all numbers of a waystone can be asked for");
             s.Rows[1].On = true; s.SameCorrupted = false;
             Check(Json(s).Contains("explicit.stat_3376488707\",\"value\":{\"max\":-") && !Json(s).Contains("misc_filters"), "less maximum resistance is a negative number");
             string waystones = string.Join("; ", new JavaScriptSerializer().Deserialize<List<WaystoneMod>>(File.ReadAllText("waystone-mods.json", Encoding.UTF8)).Where(m => m.Text.Split(';').All(l => stats.Find(l.Trim().Replace("(", "1("), "Waystones") == null)).Select(m => m.Text).ToArray());

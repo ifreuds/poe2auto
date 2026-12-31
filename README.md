@@ -180,7 +180,7 @@ Hover an item in the game and press the price check key (F10 by default). A smal
 - **Armour, evasion, energy shield and DPS** are counted at 20% quality (or the item's own, if it is higher) and without runes. A modifier that is part of such a number starts switched off, also a fractured one.
 - **Any element** also finds the same tier of another element or damage type. Chaos resistance is searched by itself, unless you switch on **Or elemental**.
 - **This tier, 1 lower, Roll, Any** set the lowest value, for all or for one line. You can also type it.
-- **Tablets** are searched by kind, rarity, uses left and modifiers. **Waystones** by tier, drop chance and whether they are corrupted; pack size, item rarity and modifiers can be added.
+- **Tablets** are searched by kind, rarity, uses left and modifiers. **Waystones** by tier, drop chance and whether they are corrupted; pack size, item rarity, monster effectiveness, monster rarity and modifiers can be added.
 - **Flasks, charms, relics and gems** are searched by name, with their modifiers, level or quality.
 - **Currency, runes, omens, essences** and everything else on the currency exchange show their price at once, without a search. Uniques and tablets also show the asking price from poe.ninja.
 
