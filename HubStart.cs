@@ -248,7 +248,7 @@ namespace AutoCraft
             List<TabletMod> free = tabMods.For("Ritual").Where(m => tab.List.LevelOf(m.Text) == 0).ToList();
             TabletMod one = free.First(m => m.IsPrefix), two = free.First(m => !m.IsPrefix && m.HasRange);
             Press(this, "Add a combination");
-            Press(this, "Pick " + one.Short); Press(this, "Pick " + two.Short);
+            Press(this, "Pick " + one.Short); Press(this, "Pick " + two.Short); UpdateLayout();
             TextBox sum2 = Inside<TextBox>(this).First(x => System.Windows.Automation.AutomationProperties.GetName(x) == "Price of a combination");
             sum2.Text = "90"; take("22-tab-marks-add");
             sum2 = Inside<TextBox>(this).First(x => System.Windows.Automation.AutomationProperties.GetName(x) == "Price of a combination"); if (sum2.Text != "90") throw new Exception("the price is lost");
