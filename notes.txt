@@ -1,3 +1,4 @@
-Crafting log: after Done, a summary plays every step of the craft, with the item, the cost and what changed.
-Crafting log: share a craft as a GIF, a picture, or a file that friends open in AutoCraft.
-Crafting log: Void Flux and the other fluxes come first when a resistance turned into another one, also for hybrids.
+Stash search (Regex) is much faster.
+Quick wheel: it is in the menu now, any shortcut can have its own key, for example for /hideout, and deleted searches leave the wheel.
+Stash search: old examples that nobody changed are replaced by one T15+ search with 120% drop chance.
+Crafting log: modifiers show their value with catalyst quality, like the game does (+3 melee skills with 35% attack quality is +4).
