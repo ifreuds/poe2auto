@@ -450,6 +450,8 @@ namespace AutoCraft
         PriceWindow priceExample; // made once, and keeps what the player tried
         bool priceHelp;           // the example, although there are saved prices
 
+        static readonly Brush ToolColor = Ui.Hex("#6fd0c0"); // the colour of its section on the home page
+
         // "Ctrl+D" as two keys to press.
         static FrameworkElement KeyCap(string keys)
         {
@@ -459,7 +461,7 @@ namespace AutoCraft
                 if (p.Children.Count > 0) p.Children.Add(Ui.Text("+", 18, Ui.Dim).At(8, 0, 8));
                 p.Children.Add(new Border
                 {
-                    Background = Ui.Picked, BorderBrush = Ui.Ember, BorderThickness = new Thickness(1.5, 1.5, 1.5, 5), CornerRadius = new CornerRadius(10), Padding = new Thickness(16, 5, 16, 5), MinWidth = 56,
+                    Background = Ui.Picked, BorderBrush = ToolColor, BorderThickness = new Thickness(1.5, 1.5, 1.5, 5), CornerRadius = new CornerRadius(10), Padding = new Thickness(16, 5, 16, 5), MinWidth = 56,
                     VerticalAlignment = VerticalAlignment.Center, Child = Ui.Text(k, 22, Brushes.White, true).Center()
                 });
             }
@@ -469,7 +471,7 @@ namespace AutoCraft
 
         static FrameworkElement HowTo(int n, string title, string text)
         {
-            var dot = new Border { Width = 32, Height = 32, CornerRadius = new CornerRadius(16), Background = Ui.Raised, BorderBrush = Ui.Ember, BorderThickness = new Thickness(1.5), Child = Ui.Text(n.ToString(), 15, Ui.Ember, true).Center(), VerticalAlignment = VerticalAlignment.Top, HorizontalAlignment = HorizontalAlignment.Left };
+            var dot = new Border { Width = 32, Height = 32, CornerRadius = new CornerRadius(16), Background = Ui.Raised, BorderBrush = ToolColor, BorderThickness = new Thickness(1.5), Child = Ui.Text(n.ToString(), 15, ToolColor, true).Center(), VerticalAlignment = VerticalAlignment.Top, HorizontalAlignment = HorizontalAlignment.Left };
             return Ui.Columns(new double[] { 48, 0 }, dot, Ui.Col(Ui.Text(title, 17, null, true).At(0, 4, 0, 4), Ui.Text(text, 15, Ui.Dim))).At(0, 0, 0, 22);
         }
 
