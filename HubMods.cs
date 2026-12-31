@@ -388,8 +388,8 @@ namespace AutoCraft
                         r += c[n].R * l; g += c[n].G * l; b += c[n].B * l;
                     }
                     double lit = Math.Exp(-1.3 * spot(px - 0.5, py - 0.5, 0.62, 0.7));
-                    double calm = 1 - 0.45 * Math.Exp(-1.2 * spot(px - 0.5, py - 0.47, 0.3, 0.36)); // darker right behind the item
-                    double rough = (1 + (from[o + 2] / 127.5 - 1) * 0.85) * (0.5 + 0.5 * lit) * calm, tint = 0.48 + 0.62 * from[o] / 255, line = from[o + 1] / 255.0 * lit * 0.55;
+                    double calm = 1 - 0.6 * Math.Exp(-1.2 * spot(px - 0.5, py - 0.47, 0.34, 0.4)); // darker right behind the item
+                    double rough = (1 + (from[o + 2] / 127.5 - 1) * 0.7) * (0.5 + 0.5 * lit) * calm, tint = 0.48 + 0.62 * from[o] / 255, line = from[o + 1] / 255.0 * lit * 0.42;
                     to[i + 2] = Shine((22 + r * tint) * rough + (r * 1.5 + 10) * line);
                     to[i + 1] = Shine((20 + g * tint) * rough + (g * 1.5 + 10) * line);
                     to[i] = Shine((20.8 + b * tint) * rough + (b * 1.5 + 10) * line);
@@ -398,6 +398,13 @@ namespace AutoCraft
             made = new ImageBrush(BitmapSource.Create(w, h, 96, 96, PixelFormats.Bgra32, null, to, row)) { Stretch = Stretch.UniformToFill };
             made.Freeze();
             return Stones[key] = made;
+        }
+
+        static Border StoneBack(string[] colors, bool turned, double corner)
+        {
+            var b = new Border { Background = Stone(colors, turned), CornerRadius = new CornerRadius(corner) };
+            RenderOptions.SetBitmapScalingMode(b, BitmapScalingMode.HighQuality); // the carving stays clean on small tiles
+            return b;
         }
 
         static byte Shine(double v) { return (byte)Math.Max(0, Math.Min(255, v)); }
@@ -411,7 +418,7 @@ namespace AutoCraft
             string[] lit = k.Variant.Split(' ').Where(Lights.ContainsKey).ToArray();
             if (lit.Length == 0) lit = new[] { Lights.ContainsKey(k.Group) ? k.Group : "Off-hand" };
             var g = new Grid { Height = height };
-            g.Children.Add(new Border { Background = Stone(lit.Select(l => Lights[l]).ToArray(), k.Id.Sum(x => x) % 2 == 1) });
+            g.Children.Add(StoneBack(lit.Select(l => Lights[l]).ToArray(), k.Id.Sum(x => x) % 2 == 1, 12));
             bool zoom = Icons.Zooms(k.Type), low = name.Length > 0;
             double size = zoom ? height : height * (low ? 0.74 : 0.86);
             Image i = Icons.Gear(Book.Face(jewelMods, k.Id).Art, k.Type, size);

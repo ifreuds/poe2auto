@@ -188,7 +188,9 @@ namespace AutoCraft
         static Button Card(string title, string text, Action go, FrameworkElement p)
         {
             var g = new Grid();
-            g.Children.Add(new Border { Background = Stone(new[] { Lights["One-handed"] }, false), CornerRadius = new CornerRadius(24) });
+            Border stone = StoneBack(new[] { Lights["One-handed"] }, false, 24);
+            stone.Opacity = 0.55; // there are words on it
+            g.Children.Add(stone);
             g.Children.Add(p);
             var words = Ui.Split(Ui.Col(Ui.Text(title, 24, null, true), Ui.Text(text, 16, Ui.Dim).At(0, 4)), Ui.Line(Ui.Next, 28, Ui.Ember));
             words.VerticalAlignment = VerticalAlignment.Bottom;
