@@ -572,10 +572,13 @@ namespace AutoCraft
             return missing;
         }
 
+        public static event Action<string> Came; // a picture was downloaded
+
         static void Show(string name)
         {
             List<WeakReference> l;
             BitmapSource b = Load(name);
+            if (b != null && Came != null) Came(name);
             if (b == null || !Waiting.TryGetValue(name, out l)) return;
             foreach (WeakReference r in l) { var i = r.Target as Image; if (i != null) i.Source = i.Tag is Cut ? Part(name, b, (Cut)i.Tag) : b; }
             Waiting.Remove(name);

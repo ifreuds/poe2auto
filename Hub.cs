@@ -57,7 +57,7 @@ namespace AutoCraft
 
     public partial class Hub : Window
     {
-        public const string Version = "1.22"; // raise with every build that is handed out
+        public const string Version = "1.23"; // raise with every build that is handed out
 
         string page = "home", kind = "way", view = "craft"; // page: home / craft / jewel / mods / price / market / search / wheel / settings, see PlaceNow()
         int mode;          // 0 craft and sort, 1 craft only, 2 sort only
@@ -81,6 +81,8 @@ namespace AutoCraft
         string Things { get { return Tablets ? "tablets" : "waystones"; } }
 
         public Hub() : this(false) { }
+
+        const string AppPicture = "Vaal Orb"; // AutoCraft.ico is our own drawing of the same thing
 
         internal Hub(bool demo)
         {
@@ -136,8 +138,10 @@ namespace AutoCraft
                 if (ActualWidth > area.Width) { Width = area.Width; Left = area.Left; }
             };
             Closing += Quit;
-            BitmapSource i = Icons.Picture(Icons.Waystone(15));
-            if (i != null) Icon = i;
+            // the game's own picture, as soon as it is on this PC. Until then, and on the file, it is AutoCraft.ico
+            Action<string> face = name => { BitmapSource i = name == AppPicture ? Icons.Picture(name) : null; if (i != null) Icon = i; };
+            face(AppPicture);
+            if (!demo) Icons.Came += face;
         }
 
         // ---------- pages ----------
