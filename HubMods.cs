@@ -13,7 +13,6 @@ using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Documents;
 using System.Windows.Media;
-using System.Windows.Media.Imaging;
 using System.Windows.Threading;
 
 namespace AutoCraft
@@ -104,19 +103,24 @@ namespace AutoCraft
             return wordWidths[key] = t.DesiredSize.Width;
         }
 
-        // A name with small coloured words behind it, on one line if at all possible. The first "must" words are always there, on a second line if needed; the others only while they fit.
-        static TextBlock OneLine(string name, double size, Brush color, double room, int must, IEnumerable<KeyValuePair<string, Brush>> words)
+        // A name with small coloured words and then its tags behind it, on one line if at all possible. The words are always there, on a second line if needed; the tags only while they fit.
+        static TextBlock OneLine(string name, double size, Brush color, double room, IEnumerable<KeyValuePair<string, Brush>> words, IEnumerable<string> tags, bool off)
         {
             var t = new TextBlock { TextWrapping = TextWrapping.Wrap, VerticalAlignment = VerticalAlignment.Center, FontSize = size, Foreground = color };
             t.Inlines.Add(new Run(name));
             double left = room - WidthOf(name, size) - 2;
-            int at = 0;
             foreach (KeyValuePair<string, Brush> w in words)
             {
-                double wide = WidthOf(w.Key, 12) + 9;
-                if (wide > left && at >= must) break;
                 t.Inlines.Add(new Run("\u2002" + w.Key) { Foreground = w.Value, FontSize = 12 });
-                left -= wide; at++;
+                left -= WidthOf(w.Key, 12) + 9;
+            }
+            bool first = true;
+            foreach (string s in tags)
+            {
+                double wide = WidthOf(s, 11.5) + 18 + (first ? 5 : 0);
+                if (wide > left) break;
+                t.Inlines.Add(ModTags.Inline(s, off, first ? 9 : 4));
+                left -= wide; first = false;
             }
             return t;
         }
@@ -132,7 +136,7 @@ namespace AutoCraft
             var must = new List<KeyValuePair<string, Brush>>();
             if (l.On.Length > 0) must.Add(Word(l.On.Replace("On the item: ", "has "), Ui.Ember));
             if (l.Off) must.Add(Word(l.Why.Replace("Can't roll: ", "").Split(',')[0], Ui.Amber));
-            return OneLine((picked ? "\u2713 " : "") + l.Name, 14, l.Off ? Muted : Ui.Ink, room, must.Count, must.Concat(TagOrder(l.Mod.Tags).Select(s => Word(s, l.Off ? Ui.Quiet : ModTags.Color(s)))));
+            return OneLine((picked ? "\u2713 " : "") + l.Name, 14, l.Off ? Muted : Ui.Ink, room, must, TagOrder(l.Mod.Tags), l.Off);
         }
 
         static string Tip(ModLine l) { return l.Mod.Text + (l.Mod.Tags.Count > 0 ? "\n" + string.Join(", ", l.Mod.Tags.ToArray()) : "") + (l.Off ? "\n" + l.Why : "") + (l.On.Length > 0 ? "\n" + l.On : ""); }
@@ -154,14 +158,14 @@ namespace AutoCraft
 
         static TextBlock Words(string s, double size, Brush color, bool bold = false) { TextBlock t = Num(s, color, size, bold); t.TextWrapping = TextWrapping.NoWrap; return t; }
 
-        // The name, its tags as coloured words, and what is special about it on this item.
+        // The name, its tags, and what is special about it on this item.
         static TextBlock NameOf(string name, List<string> tags, bool off, string extra, string why, double size = 15)
         {
             var t = new TextBlock { TextWrapping = TextWrapping.Wrap, VerticalAlignment = VerticalAlignment.Center, FontSize = size, Foreground = off ? Muted : Ui.Ink };
             t.Inlines.Add(new Run(name));
             Action<string, Brush> small = (s, c) => t.Inlines.Add(new Run(s) { Foreground = c, FontSize = 12.5 });
             if (tags.Count > 0) t.Inlines.Add(new LineBreak());
-            foreach (string s in tags) small(s + "   ", off ? Ui.Quiet : ModTags.Color(s));
+            foreach (string s in tags) t.Inlines.Add(ModTags.Inline(s, off, s == tags[0] ? 0 : 4));
             if (extra.Length > 0) { t.Inlines.Add(new LineBreak()); small(extra, Ui.Ember); }
             if (why.Length > 0) { t.Inlines.Add(new LineBreak()); small(why, Ui.Amber); }
             return t;
@@ -356,75 +360,69 @@ namespace AutoCraft
 
         // ---------- first page: find an item ----------
 
-        static readonly Dictionary<string, string> Lights = new Dictionary<string, string> { { "Str", "6b2418" }, { "Dex", "1f5a34" }, { "Int", "223c7a" }, { "Jewellery", "553c16" }, { "Off-hand", "3d3335" }, { "One-handed", "4d2118" }, { "Two-handed", "4d2118" } };
+        static readonly Dictionary<string, string> Lights = new Dictionary<string, string> { { "Str", "c43a26" }, { "Dex", "349654" }, { "Int", "3e68d6" }, { "Jewellery", "c48c30" }, { "Off-hand", "787080" }, { "One-handed", "b0402c" }, { "Two-handed", "b0402c" } };
 
-        // The shared background: old carved stone, lit in the given colours from left to right.
-        // scenes/stone.jpg keeps the stone in red, the carved lines in green and the smoke in blue.
-        static readonly Dictionary<string, Brush> Stones = new Dictionary<string, Brush>();
+        // The shared background: flat angled planes like a cut gem, in the given colours from left to right. seed = which cut, so that neighbours differ.
+        static readonly Dictionary<string, Brush> Cuts = new Dictionary<string, Brush>();
 
-        static Brush Stone(string[] colors, bool turned)
+        static Brush Planes(string[] colors, int seed)
         {
-            string key = string.Join(" ", colors) + turned;
+            string key = string.Join(" ", colors) + " " + seed;
             Brush made;
-            if (Stones.TryGetValue(key, out made)) return made;
-            BitmapSource s = Scene("stone");
-            if (s == null) return TileBack;
-            var f = new FormatConvertedBitmap(s, PixelFormats.Bgra32, null, 0);
-            int w = f.PixelWidth, h = f.PixelHeight, row = w * 4;
-            byte[] from = new byte[row * h], to = new byte[row * h];
-            f.CopyPixels(from, row, 0);
+            if (Cuts.TryGetValue(key, out made)) return made;
+            const int Across = 7, Down = 6;
+            const double W = 4, H = 3; // the seen part goes from 0,0 to W,H
+            var r = new Random(1000 + seed);
+            var p = new Point[Across, Down];
+            for (int x = 0; x < Across; x++) for (int y = 0; y < Down; y++) p[x, y] = new Point(x - 1 + r.NextDouble() * 0.76 - 0.38, y - 1 + r.NextDouble() * 0.76 - 0.38);
             Color[] c = colors.Select(x => (Color)ColorConverter.ConvertFromString("#" + x)).ToArray();
-            double[] at = c.Length == 1 ? new[] { 0.5 } : c.Length == 2 ? new[] { 0.15, 0.85 } : new[] { 0.05, 0.5, 0.95 };
-            double wide = c.Length == 1 ? 0.62 : 0.5;
-            Func<double, double, double, double, double> spot = (dx, dy, rx, ry) => dx * dx / (rx * rx) + dy * dy / (ry * ry);
-            for (int y = 0; y < h; y++)
-                for (int x = 0; x < w; x++)
+            var all = new DrawingGroup { ClipGeometry = new RectangleGeometry(new Rect(0, 0, W, H)) };
+            Action<Point, Point, Point> plane = (k, l, m) =>
+            {
+                double cx = (k.X + l.X + m.X) / 3 / W, cy = (k.Y + l.Y + m.Y) / 3 / H;
+                double light = Math.Pow(0.1 + 0.9 * r.NextDouble(), 1.4) * Math.Exp(-Math.Pow((cx - 0.55) / 0.6, 2) - Math.Pow((cy - 0.45) / 0.75, 2)), part = 0.02 + 0.4 * light;
+                double at = Math.Max(0, Math.Min(1, (cx - 0.12) / 0.76)) * (c.Length - 1);
+                int n = Math.Max(0, Math.Min(c.Length - 2, (int)at));
+                Color from = c[n], to = c[Math.Min(n + 1, c.Length - 1)];
+                double f = at - n;
+                f = f * f * (3 - 2 * f);
+                Func<double, byte, byte, double, byte> mix = (dark, u, v, more) => (byte)Math.Min(255, dark + (u * (1 - f) + v * f) * part + more);
+                Func<double, SolidColorBrush> shade = more => new SolidColorBrush(Color.FromRgb(mix(18, from.R, to.R, more), mix(16, from.G, to.G, more), mix(17.5, from.B, to.B, more)));
+                var shape = new StreamGeometry();
+                using (StreamGeometryContext g = shape.Open()) { g.BeginFigure(k, true, true); g.LineTo(l, true, true); g.LineTo(m, true, true); }
+                all.Children.Add(new GeometryDrawing(shade(0), new Pen(shade(16 * light), 0.012) { LineJoin = PenLineJoin.Round }, shape)); // the edge catches a little light
+            };
+            for (int x = 0; x + 1 < Across; x++)
+                for (int y = 0; y + 1 < Down; y++)
                 {
-                    int i = y * row + x * 4, o = y * row + (turned ? w - 1 - x : x) * 4;
-                    double px = x / (double)w, py = y / (double)h, r = 0, g = 0, b = 0;
-                    for (int n = 0; n < c.Length; n++)
-                    {
-                        double l = Math.Exp(-1.5 * spot(px - at[n], py - 0.6, wide, 0.75));
-                        r += c[n].R * l; g += c[n].G * l; b += c[n].B * l;
-                    }
-                    double lit = Math.Exp(-1.3 * spot(px - 0.5, py - 0.5, 0.62, 0.7));
-                    double calm = 1 - 0.6 * Math.Exp(-1.2 * spot(px - 0.5, py - 0.47, 0.34, 0.4)); // darker right behind the item
-                    double rough = (1 + (from[o + 2] / 127.5 - 1) * 0.7) * (0.5 + 0.5 * lit) * calm, tint = 0.48 + 0.62 * from[o] / 255, line = from[o + 1] / 255.0 * lit * 0.42;
-                    to[i + 2] = Shine((22 + r * tint) * rough + (r * 1.5 + 10) * line);
-                    to[i + 1] = Shine((20 + g * tint) * rough + (g * 1.5 + 10) * line);
-                    to[i] = Shine((20.8 + b * tint) * rough + (b * 1.5 + 10) * line);
-                    to[i + 3] = 255;
+                    Point a = p[x, y], b = p[x + 1, y], d = p[x, y + 1], e = p[x + 1, y + 1];
+                    if (r.Next(2) == 0) { plane(a, b, d); plane(b, e, d); } else { plane(a, b, e); plane(a, e, d); }
                 }
-            made = new ImageBrush(BitmapSource.Create(w, h, 96, 96, PixelFormats.Bgra32, null, to, row)) { Stretch = Stretch.UniformToFill };
+            made = new DrawingBrush(all) { Stretch = Stretch.UniformToFill, Viewbox = new Rect(0, 0, W, H), ViewboxUnits = BrushMappingMode.Absolute };
             made.Freeze();
-            return Stones[key] = made;
+            return Cuts[key] = made;
         }
-
-        static Border StoneBack(string[] colors, bool turned, double corner)
-        {
-            var b = new Border { Background = Stone(colors, turned), CornerRadius = new CornerRadius(corner) };
-            RenderOptions.SetBitmapScalingMode(b, BitmapScalingMode.HighQuality); // the carving stays clean on small tiles
-            return b;
-        }
-
-        static byte Shine(double v) { return (byte)Math.Max(0, Math.Min(255, v)); }
 
         static readonly Brush TileBack = Ui.Hex("#171415"), Shade = Shade_();
         static Brush Shade_() { var b = new LinearGradientBrush((Color)ColorConverter.ConvertFromString("#000b0a0b"), (Color)ColorConverter.ConvertFromString("#d90b0a0b"), 90); b.Freeze(); return b; }
 
-        // A type as a picture, on stone lit in the colours of its attributes. name = "" for pictures in a table that says what they are.
+        // A type as a picture, on planes in the colours of its attributes. name = "" for pictures in a table that says what they are.
         Button Tile(GearKind k, string name, double height, Action click)
         {
             string[] lit = k.Variant.Split(' ').Where(Lights.ContainsKey).ToArray();
             if (lit.Length == 0) lit = new[] { Lights.ContainsKey(k.Group) ? k.Group : "Off-hand" };
             var g = new Grid { Height = height };
-            g.Children.Add(StoneBack(lit.Select(l => Lights[l]).ToArray(), k.Id.Sum(x => x) % 2 == 1, 12));
+            g.Children.Add(new Border { Background = Planes(lit.Select(l => Lights[l]).ToArray(), k.Id.Sum(x => x) % 97) });
             bool zoom = Icons.Zooms(k.Type), low = name.Length > 0;
-            double size = zoom ? height : height * (low ? 0.74 : 0.86);
-            Image i = Icons.Gear(Book.Face(jewelMods, k.Id).Art, k.Type, size);
-            i.Width = double.NaN; i.MaxWidth = zoom ? double.PositiveInfinity : height * 1.5;
-            i.VerticalAlignment = zoom || !low ? VerticalAlignment.Center : VerticalAlignment.Top;
-            if (!zoom && low) i.Margin = new Thickness(4, height * 0.05, 4, 0);
+            Image i = Icons.Gear(Book.Face(jewelMods, k.Id).Art, k.Type, height);
+            i.Width = double.NaN;
+            if (!zoom)
+            {
+                // in the middle of the room that the name leaves
+                double air = height * 0.07;
+                i.Height = double.NaN; i.VerticalAlignment = VerticalAlignment.Stretch;
+                i.Margin = new Thickness(8, air, 8, low ? Math.Min(32, height * 0.27) : air);
+            }
             var grow = new ScaleTransform(1, 1);
             i.RenderTransform = grow; i.RenderTransformOrigin = new Point(0.5, 0.5);
             g.Children.Add(i);
@@ -473,14 +471,29 @@ namespace AutoCraft
             return Page(bar.At(0, 0, 0, 12), WithFoot(body, BookFoot("Click a picture to see everything it can get. " + K("start") + " reads the item in the middle slot of the currency tab.")));
         }
 
+        // The headline of a section: a bar in its colour, the name, and a line that fades out.
+        static FrameworkElement Section(string name, string color)
+        {
+            Color c = (Color)ColorConverter.ConvertFromString(color);
+            var line = new LinearGradientBrush(Color.FromArgb(150, c.R, c.G, c.B), Color.FromArgb(0, c.R, c.G, c.B), 0); line.Freeze();
+            var bar = new Border { Width = 4, Height = 20, CornerRadius = new CornerRadius(2), Background = Ui.Hex(color), HorizontalAlignment = HorizontalAlignment.Left };
+            TextBlock t = Ui.Text(name, 19, null, true); t.TextWrapping = TextWrapping.NoWrap;
+            var g = new Grid { Height = 26 };
+            g.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(14) }); g.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto }); g.ColumnDefinitions.Add(new ColumnDefinition());
+            t.VerticalAlignment = VerticalAlignment.Center;
+            var rest = new Border { Height = 1, Background = line, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(14, 2, 0, 0) };
+            Grid.SetColumn(t, 1); Grid.SetColumn(rest, 2);
+            g.Children.Add(bar); g.Children.Add(t); g.Children.Add(rest);
+            return g.At(0, 0, 0, 6);
+        }
+
         FrameworkElement BookTypes()
         {
-            double a = Math.Max(56, Math.Min(104, (bookHigh - 150) / 6.7)), t = 2 * a - 13, low = Math.Max(82, Math.Min(150, a * 1.35));
-            Func<string, TextBlock> title = s => Ui.Text(s, 16, null, true).At(4, 0, 0, 4);
+            double a = Math.Max(56, Math.Min(104, (bookHigh - 184) / 6.7)), t = 2 * a - 5, low = Math.Max(78, Math.Min(150, a * 1.35));
             Func<GearKind, string, double, UIElement> tile = (k, name, high) => { string id = k.Id; return Tile(k, name, high, () => { string keep = find; BookType(id); find = keep; }); };
             Func<string, int, double, FrameworkElement> group = (name, columns, high) => Even(columns, jewelMods.Kinds.Where(k => k.Group == name).GroupBy(k => k.Type).OrderBy(g => g.Key == "Trap").Select(g => tile(g.First(), Book.Short(g.Key), high)));
 
-            var armour = new List<UIElement> { title("Armour") };
+            var armour = new List<UIElement> { new Border() };
             foreach (string s in Stats)
             {
                 TextBlock n = Ui.Text(s == "Str Dex Int" ? "All three" : s.Replace(" ", ", "), 14, s == "Str" ? Ui.Hex("#ff8f78") : s == "Dex" ? Ui.Hex("#86d69a") : s == "Int" ? Ui.Hex("#8fb4ff") : Soft).Center();
@@ -497,9 +510,9 @@ namespace AutoCraft
             }
             Grid left = Even(8, armour);
             left.ColumnDefinitions[0].Width = new GridLength(bookWide > 1300 ? 128 : 104);
-            var right = Ui.Col(title("Jewellery"), group("Jewellery", 3, t - 4), title("Off-hand").At(4, 12, 0, 4), group("Off-hand", 6, t - 4));
-            return Ui.Col(Ui.Columns(new double[] { 0, bookWide > 1300 ? 48 : 28, bookWide * 0.4 }, left.Top(), null, right.Top()),
-                title("One-handed weapons").At(4, 12, 0, 4), group("One-handed", 9, low), title("Two-handed weapons").At(4, 12, 0, 4), group("Two-handed", 9, low)).At(0, 0, 8);
+            var right = Ui.Col(Section("Jewellery", "#efb955"), group("Jewellery", 3, t - 4), Section("Off-hand", "#a9a3b5").At(0, 10, 0, 6), group("Off-hand", 6, t - 4));
+            return Ui.Col(Ui.Columns(new double[] { 0, bookWide > 1300 ? 48 : 28, bookWide * 0.4 }, Ui.Col(Section("Armour", "#ff7a61"), left).Top(), null, right.Top()),
+                Section("One-handed weapons", "#ff7a61").At(0, 10, 0, 6), group("One-handed", 9, low), Section("Two-handed weapons", "#ff7a61").At(0, 10, 0, 6), group("Two-handed", 9, low)).At(0, 0, 8);
         }
 
         class Hit { public JewelMod Mod; public List<GearKind> On = new List<GearKind>(); }
@@ -678,7 +691,7 @@ namespace AutoCraft
         {
             Func<string, string, FrameworkElement> big = (n, of) => Ui.Col(Ui.Text(n.Length > 0 ? n : "0%", n == "no data" ? 18 : 24, null, true), Ui.Text(of, 13, Ui.Dim));
             var tags = new TextBlock { FontSize = 14, TextWrapping = TextWrapping.Wrap };
-            foreach (string s in l.Mod.Tags) tags.Inlines.Add(new Run(s + "   ") { Foreground = ModTags.Color(s) });
+            foreach (string s in l.Mod.Tags) tags.Inlines.Add(ModTags.Inline(s, false, s == l.Mod.Tags[0] ? 0 : 4));
             return Ui.Col(Ui.Text((l.Mod.IsPrefix() ? "Prefix, " : "Suffix, ") + Book.Themes[Book.Theme(l.Mod)].ToLowerInvariant(), 13, SideColor(l.Mod.IsPrefix())), Ui.Text(l.Mod.Text, 19, null, true).At(0, 2, 0, 4), tags,
                 l.Why.Length > 0 ? Ui.Text(l.Why, 14, Ui.Amber).At(0, 6) : null, l.On.Length > 0 ? Ui.Text(l.On, 14, Ui.Ember).At(0, 6) : null,
                 Ui.Columns(new double[] { 0, 0 }, big(l.SidePart, l.Mod.IsPrefix() ? "of prefixes" : "of suffixes"), big(l.AllPart, "of all modifiers")).At(0, 14, 0, 12),
@@ -822,7 +835,7 @@ namespace AutoCraft
         {
             bool low = app.BookLevel > 0 && e.Level > app.BookLevel;
             double room = (bookWide - 32 - 32 - 32) / 2 - 104;
-            TextBlock t = OneLine(e.Text, 14, low ? Muted : Ui.Ink, room, 1, new[] { Word(e.Name, low ? Muted : Soft) }.Concat(TagOrder(e.Tags).Select(s => Word(s, low ? Ui.Quiet : ModTags.Color(s)))));
+            TextBlock t = OneLine(e.Text, 14, low ? Muted : Ui.Ink, room, new[] { Word(e.Name, low ? Muted : Soft) }, TagOrder(e.Tags), low);
             bool prefix = e.Affix == "prefix";
             return new Border { BorderBrush = Ui.Raised, BorderThickness = new Thickness(0, 0, 0, 1), Child = Ui.Columns(new double[] { 0, 46, 58 }, t, e.Affix.Length == 0 ? null : Words(prefix ? "Prefix" : "Suffix", 13, SideColor(prefix)), Words(e.Level > 1 ? "level " + e.Level : "", 13, low ? Ui.Amber : Ui.Dim)).At(0, 2, 0, 2) };
         }
@@ -841,11 +854,22 @@ namespace AutoCraft
 
         public static Brush Color(string tag) { Brush c; return Colors.TryGetValue(tag, out c) ? c : Rest; }
 
-        public static Border Chip(string tag)
+        static Brush Weak(Brush b, byte alpha) { Color c = ((SolidColorBrush)b).Color; var w = new SolidColorBrush(System.Windows.Media.Color.FromArgb(alpha, c.R, c.G, c.B)); w.Freeze(); return w; }
+
+        // A tag as a chip in its colour, grey for a modifier that can't come.
+        public static Border Chip(string tag, bool off = false)
         {
-            TextBlock t = Ui.Text(tag, 12, Color(tag));
+            Brush c = off ? Ui.Quiet : Color(tag);
+            TextBlock t = Ui.Text(tag, 11.5, c);
             t.TextWrapping = TextWrapping.NoWrap;
-            return new Border { Background = Ui.Hover, CornerRadius = new CornerRadius(4), Padding = new Thickness(5, 0, 5, 1), Margin = new Thickness(0, 2, 4, 2), Child = t, VerticalAlignment = VerticalAlignment.Center };
+            return new Border { Background = Weak(c, 34), BorderBrush = Weak(c, 80), BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(5), Padding = new Thickness(5, 0, 5, 1), Child = t, VerticalAlignment = VerticalAlignment.Center };
+        }
+
+        public static InlineUIContainer Inline(string tag, bool off, double before)
+        {
+            Border b = Chip(tag, off);
+            b.Margin = new Thickness(before, 0, 0, 0);
+            return new InlineUIContainer(b) { BaselineAlignment = BaselineAlignment.Center };
         }
     }
 }

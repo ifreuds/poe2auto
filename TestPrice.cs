@@ -140,6 +140,48 @@ namespace AutoCraft
             s = PriceSearch.Of("Item Class: Rings\r\nRarity: Unique\r\nThe Test\r\nSapphire Ring\r\n--------\r\nItem Level: 82\r\n", mods, stats, new string[0]).With(stats);
             Check(Json(s).Contains("\"name\":\"The Test\"") && Json(s).Contains("\"type\":\"Sapphire Ring\"") && !Json(s).Contains("rarity"), "a unique item by its name");
 
+            // local or global: the same text, another id
+            Func<string, string, string, string> asks = (cls, on, line) => { PriceSearch q = Read(cls, on, Block("Prefix", 1, line)); foreach (PriceRow r in q.Rows) r.On = true; return Json(q); };
+            Check(asks("Boots", "Vaal Greaves", "98% increased Armour").Contains("explicit.stat_1062208444") && asks("Amulets", "Gold Amulet", "30% increased Armour").Contains("explicit.stat_2866361420"), "increased armour on boots is local, on an amulet global");
+            Check(stats.Find("+#% to Fire Resistance", "Boots").Ids.Single() == Fire && stats.Find("#% increased Attack Speed", "Gloves").Ids.Single() == "681332047" && stats.Find("#% increased Attack Speed", "Bows").Ids.Single() == "210067635", "attack speed: global on gloves, local on a bow");
+            Check(stats.Find("+# to Accuracy Rating", "Rings").Ids.Single() == "803737631" && stats.Find("+# to Accuracy Rating", "Spears").Ids.Single() == "691932474" && stats.Find("+# to maximum Energy Shield", "Foci").Ids.Single() == "4052037485" && stats.Find("+# to Evasion Rating", "Helmets").Ids.Single() == "53045048", "accuracy, energy shield and evasion too");
+
+            // armour: 268 base, 98% increased, a rune with 20% more of it, no quality yet
+            string greaves = "Item Class: Boots\r\nRarity: Rare\r\nTest Name\r\nVaal Greaves\r\n--------\r\n{Q}Armour: {A} (augmented)\r\n--------\r\nItem Level: 80\r\n--------\r\n20% increased Armour, Evasion and Energy Shield (rune)\r\n--------\r\n" + Block("Prefix", 1, "98(92-100)% increased Armour") + Block("Suffix", 1, "+26(24-27)% to Chaos Resistance");
+            s = PriceSearch.Of(greaves.Replace("{Q}", "").Replace("{A}", "584"), mods, stats, new List<string>()).With(stats);
+            Check(s.Values.Count == 1 && s.Values[0].On && Math.Abs(s.Values[0].At(PriceSearch.ThisRoll) - 268 * 1.98 * 1.2) < 1.5 && Math.Abs(s.Values[0].Min - 268 * 1.92 * 1.2) < 5, "armour at 20% quality without the rune: " + s.Values[0].Say() + ", at least " + s.Values[0].Min);
+            Check(!s.Rows[0].On && s.Inside(s.Rows[0]) == s.Values[0] && s.Rows[1].On && Json(s).Contains("\"equipment_filters\":{\"filters\":{\"ar\":{\"min\":" + s.Values[0].Min + "}},\"disabled\":false}") && !Json(s).Contains("1062208444"), "the armour stands for its modifier");
+            double bare = s.Values[0].At(PriceSearch.ThisRoll);
+            s = PriceSearch.Of(greaves.Replace("{Q}", "Quality: +10% (augmented)\r\n").Replace("{A}", "643"), mods, stats, new List<string>()).With(stats);
+            Check(Math.Abs(s.Values[0].At(PriceSearch.ThisRoll) - bare) < 1.5, "the same item with 10% quality gives the same");
+            s = PriceSearch.Of(greaves.Replace("{Q}", "Quality: +28% (augmented)\r\n").Replace("{A}", "748"), mods, stats, new List<string>()).With(stats);
+            Check(Math.Abs(s.Values[0].At(PriceSearch.ThisRoll) - bare / 1.2 * 1.28) < 1.5, "more than 20% quality stays");
+
+            // damage per second: a real greatsword, base 81-190, no quality
+            string blade = "Item Class: Two Hand Swords\r\nRarity: Rare\r\nRapture Razor\r\nGreatsword\r\n--------\r\nPhysical Damage: 293-672 (augmented)\r\nFire Damage: 39-67 (fire)\r\nCritical Hit Chance: 7.50%\r\nAttacks per Second: 1.00\r\n--------\r\nItem Level: 80\r\n--------\r\n" + Block("Fractured Prefix", 1, "Adds 38(34-51) to 83(58-86) Physical Damage") + Block("Prefix", 3, "146(135-154)% increased Physical Damage") + Block("Prefix", 5, "Adds 39(36-49) to 67(54-74) Fire Damage");
+            s = PriceSearch.Of(blade, mods, stats, new List<string>()).With(stats);
+            Func<string, PriceValue> val = id => s.Values.First(v => v.Id == id);
+            Check(Math.Abs(val("pdps").At(PriceSearch.ThisRoll) - 482.5 * 1.2) < 1 && Math.Abs(val("edps").At(PriceSearch.ThisRoll) - 53) < 0.1 && Math.Abs(val("dps").At(PriceSearch.ThisRoll) - 632) < 1, "damage per second: " + val("dps").Say() + " = " + val("pdps").Say() + " + " + val("edps").Say());
+            Check(Math.Abs(val("pdps").Of(PriceSearch.ThisTier) - (135.5 + 46) * 2.35 * 1.2) < 4 && val("pdps").On && !val("dps").On, "with the lowest rolls of the tiers: " + val("pdps").Of(PriceSearch.ThisTier));
+            Check(s.Rows[0].On && !s.Rows[1].On && s.Inside(s.Rows[2]) == null, "a fractured modifier is still asked for, the increase is part of the damage, fire is not");
+            s = PriceSearch.Of(blade.Replace("Fire Damage: 39-67 (fire)", "Fire Damage: 39-67 (fire)\r\nCold Damage: 10-20 (cold)").Replace("Item Level: 80\r\n--------\r\n", "Item Level: 80\r\n--------\r\nAdds 10 to 20 Cold Damage (rune)\r\n--------\r\n"), mods, stats, new List<string>()).With(stats);
+            Check(Math.Abs(val("edps").At(PriceSearch.ThisRoll) - 53) < 0.1, "damage from a rune does not count");
+            Check(Read("Rings", "Sapphire Ring", Block("Suffix", 1, "+45(41-45)% to Fire Resistance")).Values.Count == 0, "a ring has no such number");
+
+            // chaos resistance: by itself, or like an elemental one
+            string Chaos = stats.Find("+#% to Chaos Resistance").Ids.Single();
+            s = Read("Rings", "Sapphire Ring", Block("Suffix", 1, "+26(24-27)% to Chaos Resistance"));
+            PriceRow dark = s.Rows[0];
+            Check(!dark.Similar && dark.Chaos && dark.Family.Count == 4 && Fits(s, Has("E" + Chaos, 24)) && !Fits(s, Has("E" + Fire, 45)), "chaos: only chaos at first");
+            dark.Similar = true;
+            Check(Fits(s, Has("E" + Chaos, 24)) && Fits(s, Has("E" + Fire, 41)) && !Fits(s, Has("E" + Fire, 40)) && !Fits(s, Has("E" + Chaos, 23)), "or an elemental one of the same tier");
+            s = Read("Rings", "Sapphire Ring", Block("Suffix", 1, "+26(24-27)% to Chaos Resistance"), Block("Suffix", 1, "+45(41-45)% to Fire Resistance"));
+            s.Rows[0].Similar = true;
+            Check(!Fits(s, Has("E" + Lightning, 45)) && !Fits(s, Has("E" + Chaos, 27)) && Fits(s, Has("E" + Lightning, 45, "E" + Cold, 41)) && Fits(s, Has("E" + Chaos, 24, "E" + Cold, 41)), "with fire next to it: always two, and one is elemental");
+            s.AsTotal = true; s.Total.WithImplicit = false;
+            Check(Json(s).Contains("\"type\":\"weight\",\"value\":{\"min\":82}") && Json(s).Contains("explicit.stat_" + Chaos + "\",\"value\":{\"weight\":1.71}") && !Json(s).Contains("\"count\""), "in the total T1 chaos counts as T1 elemental: 41 + 41");
+            Check(PriceSearch.Of("Item Class: Rings\r\nRarity: Rare\r\nTest Name\r\nSapphire Ring\r\n--------\r\nItem Level: 82\r\n--------\r\n" + Block("Suffix", 1, "+26(24-27)% to Chaos Resistance"), mods, stats, new[] { dark.Group }).Rows[0].Similar, "the choice for chaos is remembered");
+
             // every modifier of every type can be read and asked for
             int bad = 0;
             foreach (GearKind k in mods.Kinds)

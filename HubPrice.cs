@@ -80,10 +80,15 @@ namespace AutoCraft
             var p = new StackPanel();
             p.Children.Add(Ui.Split(Ui.Col(Ui.Text(it.Name.Length > 0 ? it.Name : it.Base, 20, null, true),
                 Ui.Hint((it.Name.Length > 0 ? it.Base + ", " : "") + (it.Level > 0 ? "item level " + it.Level : it.Rarity))), Ui.Icon(Ui.Cross, "Close (Esc)", Close).Top()).At(4, 0, -8, 10));
-            if (Search.Rows.Count > 0 || Search.Total != null)
+            if (Search.Rows.Count > 0 || Search.Total != null || Search.Values.Count > 0)
             {
                 p.Children.Add(Ui.Split(Ui.Hint("Set all to at least").At(4), Ui.Seg(AllWay(), v => { Search.SetAll(v); Draw(); }, PriceSearch.ThisTier, "This tier", PriceSearch.OneLower, "1 tier lower", PriceSearch.ThisRoll, "This roll", PriceSearch.AnyRoll, "Any roll")).At(0, 0, 0, 8));
                 var rows = new StackPanel();
+                if (Search.Values.Count > 0)
+                {
+                    foreach (PriceValue v in Search.Values) rows.Children.Add(Value(v));
+                    rows.Children.Add(Ui.Hint("Counted at 20% quality, without runes.").At(12, 0, 0, 8));
+                }
                 if (Search.Total != null) rows.Children.Add(Resistances());
                 foreach (PriceRow r in Search.Rows.Where(x => !Search.InTotal(x))) rows.Children.Add(Row(r));
                 list.Content = null;
@@ -127,6 +132,9 @@ namespace AutoCraft
         {
             string tier = (r.Roll.Tier > 0 ? "T" + r.Roll.Tier + " " : "") + (r.Roll.IsPrefix ? "prefix" : "suffix");
             var note = Ui.Row(Ui.Text(r.Roll.Tier > 0 ? tier : char.ToUpperInvariant(tier[0]) + tier.Substring(1), 13, Ui.Dim), r.Roll.Kind.Length > 0 ? Ui.Text(", " + r.Roll.Kind, 13, r.Roll.Kind.Contains("fractured") ? Ui.Amber : Ui.Dim) : null);
+            PriceValue inside = Search.Inside(r);
+            if (inside != null) note.Children.Add(Ui.Text(", part of " + inside.Name, 13, Ui.Dim));
+            else if (Search.AsElement(r)) note.Children.Add(Ui.Text(", counts for the total", 13, Ui.Dim));
             Button left = Ticked(r.On, Ui.Text(r.Roll.Text, 15, r.On ? Ui.Ink : Ui.Dim), note, () => { r.On = !r.On; Draw(); });
             System.Windows.Automation.AutomationProperties.SetName(left, r.Roll.Text + (r.On ? ", on" : ", off"));
             StackPanel all = Ui.Col(Ui.Split(left, r.On ? Least(r) : null));
@@ -155,8 +163,21 @@ namespace AutoCraft
         // The choice that all of them have now, or none.
         int AllWay()
         {
-            List<int> l = Search.Rows.Where(r => !Search.InTotal(r)).Select(r => r.Way).Concat(Search.Total != null && Search.AsTotal ? new[] { Search.Total.Way } : new int[0]).Distinct().ToList();
+            List<int> l = Search.Rows.Where(r => !Search.InTotal(r)).Select(r => r.Way).Concat(Search.Values.Select(v => v.Way)).Concat(Search.Total != null && Search.AsTotal ? new[] { Search.Total.Way } : new int[0]).Distinct().ToList();
             return l.Count == 1 ? l[0] : PriceSearch.Typed;
+        }
+
+        // Armour or damage per second, as one number.
+        FrameworkElement Value(PriceValue v)
+        {
+            Button left = Ticked(v.On, Ui.Text(v.Name, 15, v.On ? Ui.Ink : Ui.Dim), Ui.Text(v.Say() + " on this item", 13, Ui.Dim), () => { v.On = !v.On; Draw(); });
+            System.Windows.Automation.AutomationProperties.SetName(left, v.Name + (v.On ? ", on" : ", off"));
+            if (!v.On) return Boxed(left, false);
+            var quick = new Border();
+            Action ways = () => quick.Child = Small(v.Way, x => { v.Set(x); Draw(); }, PriceSearch.ThisTier, "This tier", PriceSearch.OneLower, "1 lower", PriceSearch.ThisRoll, "Roll", PriceSearch.AnyRoll, "Any");
+            ways();
+            TextBox b = Box(v.Min, "At least, " + v.Name, x => { if (x == v.Min) return; v.Min = x; v.Way = PriceSearch.Typed; ways(); });
+            return Boxed(Ui.Col(Ui.Split(left, b.At(6)), quick.At(42, 0, 0, 4)), true);
         }
 
         // Elemental resistance: one total, or each modifier by itself.
@@ -166,7 +187,7 @@ namespace AutoCraft
             FrameworkElement which = Small(Search.AsTotal, v => { Search.AsTotal = v; ChoseTotal(); Draw(); }, true, "Total", false, "One by one");
             if (!Search.AsTotal) return Ui.Split(Ui.Hint("Elemental resistance").At(12), which).At(0, 0, 4, 4);
             Button left = Ticked(t.On, Ui.Text("+" + Say(t.Of(PriceSearch.ThisRoll)) + "% total elemental resistance", 15, t.On ? Ui.Ink : Ui.Dim),
-                Ui.Text(t.Fixed > 0 ? "Modifiers " + Say(t.Of(PriceSearch.ThisRoll) - (t.WithImplicit ? t.Fixed : 0)) + "%, implicit and runes " + Say(t.Fixed) + "%" : "All its fire, cold and lightning resistance", 13, Ui.Dim), () => { t.On = !t.On; Draw(); });
+                Ui.Text(t.From.Count == 0 ? "Only from the implicit and runes" : t.Fixed > 0 ? "Modifiers " + Say(t.Of(PriceSearch.ThisRoll) - (t.WithImplicit ? t.Fixed : 0)) + "%, implicit and runes " + Say(t.Fixed) + "%" : "All its fire, cold and lightning resistance", 13, Ui.Dim), () => { t.On = !t.On; Draw(); });
             System.Windows.Automation.AutomationProperties.SetName(left, "Total elemental resistance" + (t.On ? ", on" : ", off"));
             var quick = new Border();
             Action ways = () => quick.Child = Small(t.Way, v => { t.Set(v); Draw(); }, PriceSearch.ThisTier, "This tier", PriceSearch.OneLower, "1 lower", PriceSearch.ThisRoll, "Roll", PriceSearch.AnyRoll, "Any");
@@ -303,7 +324,7 @@ namespace AutoCraft
             w.Chose = r =>
             {
                 app.PriceExact.Remove(r.Group);
-                if (!r.Similar) app.PriceExact.Add(r.Group);
+                if (r.Similar == r.Chaos) app.PriceExact.Add(r.Group);
                 if (!demo) Save();
             };
             s.AsTotal = app.PriceTotal;
@@ -365,13 +386,15 @@ namespace AutoCraft
         {
             const string ring = "Item Class: Rings\r\nRarity: Rare\r\nGloom Loop\r\nSapphire Ring\r\n--------\r\nItem Level: 82\r\n--------\r\n{ Implicit Modifier }\r\n+25(20-30)% to Cold Resistance\r\n--------\r\n{ Prefix Modifier \"Flaming\" (Tier: 3) }\r\nAdds 15(13-19) to 30(27-32) Fire damage to Attacks\r\n"
                 + "{ Suffix Modifier \"of the Magma\" (Tier: 1) }\r\n+45(41-45)% to Fire Resistance\r\n{ Fractured Suffix Modifier \"of the Test\" (Tier: 5) }\r\n+22(21-25)% to Cold Resistance\r\n";
-            foreach (string text in new[] { ring, sword })
+            const string boots = "Item Class: Boots\r\nRarity: Rare\r\nVengeance Track\r\nVaal Greaves\r\n--------\r\nArmour: 584 (augmented)\r\n--------\r\nItem Level: 80\r\n--------\r\n+12% to Fire Resistance (rune)\r\n20% increased Armour, Evasion and Energy Shield (rune)\r\n--------\r\n{ Fractured Prefix Modifier \"x\" (Tier: 1) }\r\n98(92-100)% increased Armour\r\n{ Prefix Modifier \"x\" (Tier: 2) }\r\n+139(120-149) to maximum Life\r\n{ Suffix Modifier \"x\" (Tier: 1) }\r\n+26(24-27)% to Chaos Resistance\r\n";
+            foreach (string text in new[] { ring, sword, boots })
             {
                 PriceSearch s = PriceSearch.Of(text, jewelMods, tradeStats, app.PriceExact).With(tradeStats);
                 if (s.Rows.Count == 0 || s.Unknown > 0) throw new Exception("the price check does not know a modifier of " + s.Item.Base);
                 PriceWindow w = PriceWindowFor(s, new Rect_(0, 0, 1920, 1080), new System.Drawing.Point(300, 500));
-                string name = text == ring ? "ring" : "sword";
-                w.Show(); shot("80-price-" + name, w);
+                string name = text == ring ? "ring" : text == boots ? "boots" : "sword";
+                if (text == boots) s.Rows.Last().Similar = true;
+                w.Draw(); w.Show(); shot("80-price-" + name, w);
                 w.Opened = true; w.Keep(text == ring ? 3 : 12.5, "divine"); w.Draw(); shot("81-price-" + name + "-saved", w);
                 s.SetAll(PriceSearch.OneLower); s.AsTotal = false; w.Draw(); shot("82-price-" + name + "-lower", w); s.AsTotal = true;
                 s.Rows[0].On = false; s.SetAll(PriceSearch.AnyRoll); w.Draw(); shot("82-price-" + name + "-any", w);

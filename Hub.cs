@@ -57,7 +57,7 @@ namespace AutoCraft
 
     public partial class Hub : Window
     {
-        public const string Version = "1.12"; // raise with every build that is handed out
+        public const string Version = "1.13"; // raise with every build that is handed out
 
         string page = "home", kind = "way", view = "craft"; // page: home / craft / jewel / mods / price / market / settings, see PlaceNow()
         int mode;          // 0 craft and sort, 1 craft only, 2 sort only
@@ -191,9 +191,7 @@ namespace AutoCraft
         static Button Card(string title, string text, Action go, FrameworkElement p)
         {
             var g = new Grid();
-            Border stone = StoneBack(new[] { Lights["One-handed"] }, false, 24);
-            stone.Opacity = 0.55; // there are words on it
-            g.Children.Add(stone);
+            g.Children.Add(new Border { Background = Planes(new[] { Lights["One-handed"] }, title.Length), CornerRadius = new CornerRadius(24), Opacity = 0.8 });
             g.Children.Add(p);
             var words = Ui.Split(Ui.Col(Ui.Text(title, 24, null, true), Ui.Text(text, 16, Ui.Dim).At(0, 4)), Ui.Line(Ui.Next, 28, Ui.Ember));
             words.VerticalAlignment = VerticalAlignment.Bottom;

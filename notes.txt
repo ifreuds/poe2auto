@@ -1,7 +1,5 @@
-Tablets: modifiers are small labels now, and the whole list fits in one view. The next button to press is highlighted, magic is blue and rare is yellow.
-Tablets: the plan shows your own prices next to the averages, and the arrow of each row shows how the number is made.
-Tablets: new option "Scroll of Wisdom" puts one scroll between the groups and sorts through your inventory. Try it with a few tablets first.
-Pinned prices: drag them into your own order, and choose the currency for each one.
-Settings: choose your own key for every action, the price check too.
-Price check: should now also read the gear you wear.
-Mod book: one short line per modifier, so most fit on the screen. Item pictures lie on carved stone instead of a plain colour fade.
+Price check: the trade search uses local modifiers for armour and weapons.
+Price check: search by armour, evasion, energy shield or DPS, at 20% quality and without runes.
+Price check: chaos resistance can count like an elemental one of the same tier.
+Mod book: new background, centred pictures, clearer sections, tags as chips.
+Home: the Gear rolling card shows the whole sword.
