@@ -182,12 +182,14 @@ namespace AutoCraft
             string[] tips = { "", "", "The best roll this item can get", "How often it comes, next to the others", "Its part of all " + (prefix ? "prefixes" : "suffixes"), "Its part of prefixes and suffixes together" };
             foreach (FrameworkElement e in head.Children) e.ToolTip = tips[Grid.GetColumn(e)].Length > 0 ? tips[Grid.GetColumn(e)] : null;
             var rows = new StackPanel();
+            var lines = new List<Func<UIElement>>();
             double top = set.Top(prefix);
             foreach (IGrouping<int, ModLine> g in set.Themes(prefix))
             {
-                if (rows.Children.Count > 0) rows.Children.Add(new Border { Height = 1, Background = Ui.Raised }.At(10, 3, 14, 3)); // the themes are only kept apart, a headline for each would cost too much room
-                foreach (ModLine l in g) rows.Children.Add(ModRow(l, set, w, wide - 16 - w.Sum(), top, isOn, pick, show));
+                if (lines.Count > 0) lines.Add(() => new Border { Height = 1, Background = Ui.Raised }.At(10, 3, 14, 3)); // the themes are only kept apart, a headline for each would cost too much room
+                lines.AddRange(g.Select(l => (Func<UIElement>)(() => ModRow(l, set, w, wide - 16 - w.Sum(), top, isOn, pick, show))));
             }
+            FillRows(rows, "mods-" + side, 24, lines);
             if (rows.Children.Count == 0) rows.Children.Add(Ui.Hint(find.Length > 0 ? "Nothing found on this side." : "None").At(10, 14));
             ScrollViewer s = Keep("mods-" + side, rows.At(0, 3, 0, 4));
             Action edge = () => head.Margin = new Thickness(before, 6, s.ComputedVerticalScrollBarVisibility == Visibility.Visible ? 26 : 16, 4);
@@ -711,15 +713,17 @@ namespace AutoCraft
             return Page(new Border { BorderBrush = Ui.Hover, BorderThickness = new Thickness(0, 0, 0, 1), Child = head }, s);
         }
 
-        FrameworkElement TableRows(ModSet set, double[] w, Func<ModLine, int, FrameworkElement> cell)
+        FrameworkElement TableRows(string key, ModSet set, double[] w, Func<ModLine, int, FrameworkElement> cell)
         {
             var p = new StackPanel();
+            var lines = new List<Func<UIElement>>();
             foreach (bool prefix in new[] { true, false })
             {
                 List<ModLine> l = set.Themes(prefix).SelectMany(g => g).ToList();
                 if (l.Count == 0) continue;
-                p.Children.Add(Ui.Text(prefix ? "Prefix" : "Suffix", 17, SideColor(prefix), true).At(10, 6, 0, 1));
-                foreach (ModLine x in l)
+                bool first = prefix;
+                lines.Add(() => Ui.Text(first ? "Prefix" : "Suffix", 17, SideColor(first), true).At(10, 6, 0, 1));
+                lines.AddRange(l.Select(x => (Func<UIElement>)(() =>
                 {
                     var cells = new UIElement[w.Length];
                     TextBlock name = LineName(x, w[0] - 8); name.ToolTip = Tip(x);
@@ -727,9 +731,10 @@ namespace AutoCraft
                     cells[1] = Words(x.SidePart, 14, x.Known ? Ui.Ink : Muted, x.Known).At(0, 0, 6);
                     cells[2] = Words(x.AllPart, 13, Soft).At(0, 0, 6);
                     for (int i = 3; i < w.Length; i++) cells[i] = cell(x, i - 3);
-                    p.Children.Add(new Border { BorderBrush = Rule, BorderThickness = new Thickness(0, 0, 0, 1), Child = Ui.Columns(w, cells).At(10, 2, 8, 2) });
-                }
+                    return new Border { BorderBrush = Rule, BorderThickness = new Thickness(0, 0, 0, 1), Child = Ui.Columns(w, cells).At(10, 2, 8, 2) };
+                })));
             }
+            FillRows(p, key, 26, lines);
             if (p.Children.Count == 0) p.Children.Add(Ui.Hint("Nothing found").At(10, 14));
             return p;
         }
@@ -750,7 +755,7 @@ namespace AutoCraft
             double[] w = new[] { name, 74, 58.0 }.Concat(Enumerable.Repeat(0.0, n)).ToArray();
             UIElement[] head = TableHead("Best tier first. The small number\nis the item level it needs.", n);
             for (int i = 0; i < n; i++) head[i + 3] = Num("T" + (i + 1), Ui.Dim, 14, true);
-            return Table("book-tiers", Ui.Columns(w, head), TableRows(set, w, (l, i) =>
+            return Table("book-tiers", Ui.Columns(w, head), TableRows("book-tiers", set, w, (l, i) =>
             {
                 if (i >= l.Mod.Tiers.Count) return null;
                 JewelTier t = l.Mod.Tiers[i];
@@ -786,7 +791,7 @@ namespace AutoCraft
             };
             head[3] = level(0, "Lower", "under " + from);
             for (int i = 0; i < cuts.Count; i++) { int at = cuts[i]; head[i + 4] = level(at, at.ToString(), jewelMods.For(set.Kind).Sum(m => m.Tiers.Count(t => t.Level == at)) + " new"); }
-            return Table("book-levels", Ui.Columns(w, head), TableRows(set, w, (l, i) =>
+            return Table("book-levels", Ui.Columns(w, head), TableRows("book-levels", set, w, (l, i) =>
             {
                 int at = l.Mod.Tiers.FindIndex(t => i == 0 ? t.Level < from : t.Level == cuts[i - 1]);
                 if (at < 0) return null;

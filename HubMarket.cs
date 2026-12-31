@@ -11,6 +11,7 @@ using System.Linq;
 using System.Net;
 using System.Text;
 using System.Threading;
+using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Automation;
 using System.Windows.Controls;
@@ -107,10 +108,30 @@ namespace AutoCraft
         // ---------- the file ----------
 
         // The last list is on the disk, so prices are there at once, even without internet.
+        static MarketList SavedList()
+        {
+            string f = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, MarketList.File);
+            try { return File.Exists(f) ? MarketList.Read(File.ReadAllBytes(f)) : null; } catch { return null; }
+        }
+
         void LoadList()
         {
-            try { if (File.Exists(FilePath(MarketList.File))) list = MarketList.Read(File.ReadAllBytes(FilePath(MarketList.File))); } catch { }
-            FetchList(false);
+            // reading it takes a moment, and the window does not wait for that
+            Task<MarketList> saved = earlyList ?? Task.Run((Func<MarketList>)SavedList);
+            earlyList = null;
+            if (saved.IsCompleted) { list = saved.Result; FetchList(false); }
+            else
+            {
+                listLoading = true;
+                saved.ContinueWith(t => OnUi(delegate
+                {
+                    listLoading = false;
+                    list = t.Result;
+                    FetchList(false);
+                    if (page == "market" && mktFill != null) mktFill();
+                    PinsChanged();
+                }), TaskScheduler.Default);
+            }
             listTimer = new DispatcherTimer { Interval = TimeSpan.FromMinutes(5) };
             listTimer.Tick += delegate { if (!running) FetchList(false); };
             listTimer.Start();
@@ -322,7 +343,7 @@ namespace AutoCraft
         static FrameworkElement StarIcon(bool on, double size)
         {
             Brush c = on ? Ui.Amber : Ui.Dim;
-            var p = new System.Windows.Shapes.Path { Data = Geometry.Parse(PinStar), Stroke = c, Fill = on ? c : null, StrokeThickness = 1.6, StrokeLineJoin = PenLineJoin.Round };
+            var p = new System.Windows.Shapes.Path { Data = Ui.Drawn(PinStar), Stroke = c, Fill = on ? c : null, StrokeThickness = 1.6, StrokeLineJoin = PenLineJoin.Round };
             var box = new Canvas { Width = 24, Height = 24 };
             box.Children.Add(p);
             return new Viewbox { Width = size, Height = size, Child = box, VerticalAlignment = VerticalAlignment.Center };
@@ -469,9 +490,8 @@ namespace AutoCraft
             Func<TextBlock, TextBlock> right_ = t => { t.HorizontalAlignment = HorizontalAlignment.Right; return NoWrap(t); };
             var p = new StackPanel();
             var drag = new List<Button>();
-            foreach (Quote x in rows)
+            Func<Quote, UIElement> line = q =>
             {
-                Quote q = x;
                 MarketItem i = q.Item;
                 bool pinned = app.Pins.Contains(i.Id);
                 var star = Ui.Raw(StarIcon(pinned, 20), () => Pin(i.Id), Ui.None, Ui.Hover, Ui.Picked, 10, 40, 0);
@@ -491,8 +511,10 @@ namespace AutoCraft
                 both.Children.Add(row); both.Children.Add(star.At(4));
                 if (own) { Button unit = UnitButton(i); unit.HorizontalAlignment = HorizontalAlignment.Right; unit.VerticalAlignment = VerticalAlignment.Center; both.Children.Add(unit.At(0, 0, 10)); }
                 drag.Add(row);
-                p.Children.Add(both.At(0, 0, 0, 2));
-            }
+                return both.At(0, 0, 0, 2);
+            };
+            if (own) foreach (Quote q in rows) p.Children.Add(line(q)); // all at once, they can be dragged
+            else FillRows(p, "market", 50, rows.Select(q => (Func<UIElement>)(() => line(q))));
             if (own && rows.Count > 0)
             {
                 List<string> ids = rows.Select(q => q.Item.Id).ToList();

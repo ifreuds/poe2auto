@@ -119,9 +119,20 @@ namespace AutoCraft
             Up = "M12,18.5 V6 M6.5,11 L12,5.5 L17.5,11", Down = "M12,5.5 V18 M6.5,13 L12,18.5 L17.5,13", Grip = "M9,6 V6.01 M15,6 V6.01 M9,12 V12.01 M15,12 V12.01 M9,18 V18.01 M15,18 V18.01", Copy = "M9,9 H19 V19 H9 Z M15,9 V5 H5 V15 H9", Bin = "M5,7 H19 M10,7 V4.5 H14 V7 M7,7 L8,19.5 H16 L17,7",
             Sliders = "M4,8 H11 M17,8 H20 M4,16 H7 M13,16 H20 M14,5.4 A2.6,2.6 0 1 1 13.99,5.4 M10,13.4 A2.6,2.6 0 1 1 9.99,13.4";
 
+        static readonly Dictionary<string, Geometry> Shapes = new Dictionary<string, Geometry>();
+
+        // Read only once, a page can have hundreds of them.
+        public static Geometry Drawn(string path)
+        {
+            Geometry g;
+            if (Shapes.TryGetValue(path, out g)) return g;
+            g = Geometry.Parse(path); g.Freeze();
+            return Shapes[path] = g;
+        }
+
         public static FrameworkElement Line(string path, double size = 20, Brush color = null)
         {
-            var p = new System.Windows.Shapes.Path { Data = Geometry.Parse(path), Stroke = color ?? Ink, StrokeThickness = 1.8, StrokeStartLineCap = PenLineCap.Round, StrokeEndLineCap = PenLineCap.Round, StrokeLineJoin = PenLineJoin.Round };
+            var p = new System.Windows.Shapes.Path { Data = Drawn(path), Stroke = color ?? Ink, StrokeThickness = 1.8, StrokeStartLineCap = PenLineCap.Round, StrokeEndLineCap = PenLineCap.Round, StrokeLineJoin = PenLineJoin.Round };
             var c = new Canvas { Width = 24, Height = 24 };
             c.Children.Add(p);
             return new Viewbox { Width = size, Height = size, Child = c, VerticalAlignment = VerticalAlignment.Center };
@@ -247,12 +258,15 @@ namespace AutoCraft
 
         // ---------- fields ----------
 
-        public static TextBox Input(string value, Action<string> changed, double size = 16, bool line = false, Brush fill = null)
+        static ControlTemplate InputTemplate(bool line, Brush fill)
         {
-            var t = new ControlTemplate(typeof(TextBox));
+            string key = "input/" + line + "/" + fill;
+            ControlTemplate t;
+            if (Templates.TryGetValue(key, out t)) return t;
+            t = new ControlTemplate(typeof(TextBox));
             var back = new FrameworkElementFactory(typeof(Border), "back");
             back.SetValue(Border.CornerRadiusProperty, new CornerRadius(12));
-            back.SetValue(Border.BackgroundProperty, line ? None : fill ?? Raised);
+            back.SetValue(Border.BackgroundProperty, line ? None : fill);
             back.SetValue(Border.BorderThicknessProperty, new Thickness(2));
             back.SetValue(Border.BorderBrushProperty, Brushes.Transparent);
             back.SetValue(Border.PaddingProperty, new Thickness(line ? 6 : 12, 0, 12, 0));
@@ -262,7 +276,13 @@ namespace AutoCraft
             t.VisualTree = back;
             t.Triggers.Add(On(UIElement.IsMouseOverProperty, true, Border.BackgroundProperty, Hover));
             t.Triggers.Add(On(UIElement.IsKeyboardFocusedProperty, true, Border.BorderBrushProperty, Ember));
-            var b = new TextBox { Text = value, Template = t, Foreground = Ink, CaretBrush = Ink, SelectionBrush = Main, FontSize = size, FontWeight = line ? FontWeights.SemiBold : FontWeights.Normal, Height = 44, FocusVisualStyle = null };
+            t.Seal();
+            return Templates[key] = t;
+        }
+
+        public static TextBox Input(string value, Action<string> changed, double size = 16, bool line = false, Brush fill = null)
+        {
+            var b = new TextBox { Text = value, Template = InputTemplate(line, fill ?? Raised), Foreground = Ink, CaretBrush = Ink, SelectionBrush = Main, FontSize = size, FontWeight = line ? FontWeights.SemiBold : FontWeights.Normal, Height = 44, FocusVisualStyle = null };
             b.TextChanged += delegate { changed(b.Text); };
             return b;
         }

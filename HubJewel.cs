@@ -765,14 +765,14 @@ namespace AutoCraft
                 groups.Count < 2 ? null : Ui.Seg(logKind, v => { logKind = v; Render(); }, new object[] { "", "All" }.Concat(groups.SelectMany(g => new object[] { g, g })).ToArray()).At(0, 0, 0, 14),
                 logMissing ? Ui.Chip("Input missing", () => { logMissing = false; Render(); }).At(0, 0, 0, 10) : null,
                 Ui.ListRow(Ui.Text("Total", 16, null, true), logAt == null, () => { logAt = null; Render(); }, 44).At(0, 0, 0, 6));
-            foreach (JewelRecord x in shown.Take(200)) // more would make the page slow
+            Func<JewelRecord, UIElement> line = r =>
             {
-                JewelRecord r = x;
                 var words = Ui.Col(Ui.Limit(Ui.Text(r.Base, 16, null, true), 146), Ui.Limit(Ui.Hint(Ended(r)), 146));
                 words.VerticalAlignment = VerticalAlignment.Center;
                 var g = Ui.Split(Ui.Columns(new double[] { 46, 0 }, Icons.Gear(ArtOf(r), TypeOf(r.Kind), 28).At(-8), words), CraftOf(r) != null ? Ui.Text("Crafting log", 14, Ui.Dim) : r.Now() == JewelRecord.Missing ? Ui.Text("Input missing", 14, Ui.Amber) : r.Now() == JewelRecord.Unsold ? Ui.Text("Not sold yet", 14, Ui.Dim) : Ui.Text(r.NoRate() ? "?" : Money(r.Profit(), true), 16, r.NoRate() ? Ui.Dim : Gain(r.Profit()), true)).At(0, 8, 0, 8);
-                list.Children.Add(Ui.ListRow(g, r == logAt, () => { logAt = r; Render(); }).At(0, 0, 0, 2));
-            }
+                return Ui.ListRow(g, r == logAt, () => { logAt = r; Render(); }).At(0, 0, 0, 2);
+            };
+            FillRows(list, "jewel-log", 58, shown.Take(200).Select(r => (Func<UIElement>)(() => line(r))));
             if (shown.Count > 200) list.Children.Add(Ui.Hint("Only the newest 200 are listed. The total counts all.").At(14, 8));
             return TwoParts(Keep("jewel-log", list), Ui.Box(logAt != null ? Keep("record", RecordPage(logAt)) : TotalPage(shown), 28));
         }

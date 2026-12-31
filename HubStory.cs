@@ -114,7 +114,7 @@ namespace AutoCraft
                     if (i == storyStep && playing) part.BeginAnimation(ScaleTransform.ScaleXProperty, new DoubleAnimation(0, 1, TimeSpan.FromMilliseconds(StepMs)));
                 }
                 bool end = storyStep == s.Steps.Count - 1;
-                Button b = Ui.Raw(new System.Windows.Shapes.Path { Data = Geometry.Parse(PlayShape[playing ? 1 : 0]), Fill = Brushes.White, Width = 24, Height = 24 }, PlayStory, Ui.Main, Ui.MainHover, Ui.MainDown, 24, 48, 0);
+                Button b = Ui.Raw(new System.Windows.Shapes.Path { Data = Ui.Drawn(PlayShape[playing ? 1 : 0]), Fill = Brushes.White, Width = 24, Height = 24 }, PlayStory, Ui.Main, Ui.MainHover, Ui.MainDown, 24, 48, 0);
                 b.Width = 48; b.Focusable = false; b.ToolTip = playing ? "Pause (space)" : end ? "Play again (space)" : "Play (space)";
                 AutomationProperties.SetName(b, playing ? "Pause" : "Play");
                 play.Content = b;

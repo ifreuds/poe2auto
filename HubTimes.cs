@@ -33,6 +33,7 @@ namespace AutoCraft
             if (to == "fill") { Fill(dir); return 0; }
             on = true;
             Mark("the program runs");
+            Hub.ReadEarly();
             var a = new Application { ShutdownMode = ShutdownMode.OnMainWindowClose };
             int code = 0;
             var h = new Hub();
@@ -108,6 +109,17 @@ namespace AutoCraft
             mem("at the start");
             app.League = list != null && list.Leagues.Count > 0 ? list.Leagues[0].Name : "Standard";
             time("Save", Save);
+            time("Save to the files", SaveNow);
+            // a change must reach the file by itself, and in the right form
+            if (crafts.Count > 0)
+            {
+                crafts[0].Name = "Changed"; Save();
+                var g = new DispatcherFrame();
+                After(3000, () => g.Continue = false); Dispatcher.PushFrame(g);
+                string[] names = { "craft-log.json", "jewel-log.json", "settings.json" };
+                object[] now = { crafts, rolled, app };
+                to.AppendLine("files right after a save: " + string.Join(", ", names.Select((n, i) => n + " " + (File.ReadAllText(FilePath(n), Encoding.UTF8) == ser.Serialize(now[i]))).ToArray()));
+            }
             time("Home", () => Go("home"));
             foreach (string v in new[] { "craft", "sort", "setup" }) { string x = v; time("Waystones, " + v, () => OpenCrafter("way", x)); }
             time("Waystones, pick modifiers", () => { picking = "must"; Render(); }); picking = null;

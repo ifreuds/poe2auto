@@ -82,14 +82,14 @@ namespace AutoCraft
             Button add = Ui.Primary("New item", NewCraft);
             add.HorizontalAlignment = HorizontalAlignment.Stretch;
             var list = Ui.Col(add.At(0, 4, 0, 14));
-            foreach (CraftRecord x in Enumerable.Reverse(crafts).Take(200))
+            Func<CraftRecord, UIElement> line = r =>
             {
-                CraftRecord r = x;
                 var words = Ui.Col(Ui.Limit(Ui.Text(CraftName(r), 16, null, true), 160), Ui.Hint(r.Status == CraftRecord.ForSale && r.Worth > 0 ? "For sale at " + Money(r.Worth) : StatusName(r.Status) + ", " + StepCount(r)));
                 words.VerticalAlignment = VerticalAlignment.Center;
                 var money = r.Done() ? Ui.Text(Money(r.Profit(), true), 16, Gain(r.Profit()), true) : Ui.Text(prices.Say(r.Spent()), 16, Ui.Dim, true);
-                list.Children.Add(Ui.ListRow(Ui.Split(Ui.Columns(new double[] { 46, 0 }, Icons.Gear(CraftArt(r.Name, r.Kind), TypeOf(r.Kind), 28).At(-8), words), money).At(0, 8, 0, 8), false, () => { if (r.Status != CraftRecord.Crafting && Story.Worth(r)) OpenStory(r, true); else OpenCraft(r); }).At(0, 0, 0, 2));
-            }
+                return Ui.ListRow(Ui.Split(Ui.Columns(new double[] { 46, 0 }, Icons.Gear(CraftArt(r.Name, r.Kind), TypeOf(r.Kind), 28).At(-8), words), money).At(0, 8, 0, 8), false, () => { if (r.Status != CraftRecord.Crafting && Story.Worth(r)) OpenStory(r, true); else OpenCraft(r); }).At(0, 0, 0, 2);
+            };
+            FillRows(list, "crafts", 58, Enumerable.Reverse(crafts).Take(200).Select(r => (Func<UIElement>)(() => line(r))));
             if (crafts.Count > 200) list.Children.Add(Ui.Hint("Only the newest 200 are listed. The totals count all.").At(14, 8));
 
             list.Children.Add(Ui.Ghost("Open a shared craft", OpenShared).At(0, 8));

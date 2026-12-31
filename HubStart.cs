@@ -17,6 +17,7 @@ namespace AutoCraft
     {
         public static void Run()
         {
+            Hub.ReadEarly();
             var a = new Application { ShutdownMode = ShutdownMode.OnMainWindowClose };
             a.DispatcherUnhandledException += (s, e) =>
             {

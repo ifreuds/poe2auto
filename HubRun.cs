@@ -11,6 +11,7 @@ using System.Runtime.InteropServices;
 using System.Text;
 using System.Text.RegularExpressions;
 using System.Threading;
+using System.Threading.Tasks;
 using System.Web.Script.Serialization;
 using System.Windows;
 using System.Windows.Controls;
@@ -179,11 +180,43 @@ namespace AutoCraft
 
         string FilePath(string name) { return System.IO.Path.Combine(dir, name); }
 
+        // The large files are read on other threads from the first moment on, while Windows still prepares the window.
+        static readonly Dictionary<string, Task<Tuple<object, long>>> early = new Dictionary<string, Task<Tuple<object, long>>>();
+        static Task<MarketList> earlyList;
+
+        static void Early<T>(string name) where T : class
+        {
+            string f = System.IO.Path.Combine(AppDomain.CurrentDomain.BaseDirectory, name);
+            early[name] = Task.Run(() => Parse<T>(f));
+        }
+
+        internal static void ReadEarly()
+        {
+            Early<GearData>("gear-data.json"); Early<GearLibrary>("gear-library.json"); Early<Dictionary<string, string>>("trade-stats.json"); Early<List<Material>>("materials.json"); Early<SearchBook>("search-mods.json");
+            Early<List<CraftRecord>>("craft-log.json"); Early<List<JewelRecord>>("jewel-log.json");
+            earlyList = Task.Run((Func<MarketList>)SavedList);
+        }
+
+        static Tuple<object, long> Parse<T>(string f) where T : class
+        {
+            if (!File.Exists(f)) return Tuple.Create((object)null, 0L);
+            string text = File.ReadAllText(f, Encoding.UTF8);
+            return Tuple.Create((object)new JavaScriptSerializer { MaxJsonLength = int.MaxValue }.Deserialize<T>(text), SumOf(text, First));
+        }
+
         T Read<T>(string name, ref string problem) where T : class
         {
-            try { return File.Exists(FilePath(name)) ? ser.Deserialize<T>(File.ReadAllText(FilePath(name), Encoding.UTF8)) : null; }
+            try
+            {
+                Task<Tuple<object, long>> t;
+                Tuple<object, long> r = early.TryGetValue(name, out t) ? t.GetAwaiter().GetResult() : Parse<T>(FilePath(name));
+                early.Remove(name);
+                if (r.Item1 != null) lock (written) written[name] = r.Item2;
+                return (T)r.Item1;
+            }
             catch (Exception ex)
             {
+                early.Remove(name);
                 problem = "Could not read " + name + ". A copy is kept as " + name + ".bad. " + ex.Message;
                 try { File.Copy(FilePath(name), FilePath(name) + ".bad", true); } catch { }
                 return null;
@@ -244,26 +277,118 @@ namespace AutoCraft
             return problem;
         }
 
-        readonly Dictionary<string, string> written = new Dictionary<string, string>();
+        // ---------- saving ----------
+
+        // What is in every file, as a number: a file that would stay the same is left alone.
+        readonly Dictionary<string, long> written = new Dictionary<string, long>();
+        Task writing = Task.FromResult(0);  // the files are written one after another on another thread, because a virus scanner can hold each one for a while
+        DispatcherTimer saveTimer;
+        IEnumerator<int> saving;            // the save that goes on in small steps
+
+        const long First = unchecked((long)14695981039346656037);
+        static long SumOf(string text, long before) { unchecked { foreach (char c in text) before = (before ^ c) * 1099511628211; } return before; }
 
         void Write(string name, object what)
         {
-            // through a second file, so a crash cannot leave half a settings file
-            string f = FilePath(name), text = ser.Serialize(what), before;
-            // every page change saves, so a file that would stay the same is left alone
-            if (written.TryGetValue(name, out before) && before == text && File.Exists(f)) return;
-            File.WriteAllText(f + ".new", text, Encoding.UTF8);
-            if (File.Exists(f)) File.Replace(f + ".new", f, null); else File.Move(f + ".new", f);
-            written[name] = text;
+            string text = ser.Serialize(what);
+            Put(name, SumOf(text, First), () => text);
         }
 
+        void Put(string name, long mark, Func<string> text)
+        {
+            string f = FilePath(name);
+            lock (written)
+            {
+                long before;
+                if (written.TryGetValue(name, out before) && before == mark && File.Exists(f)) return;
+                written[name] = mark;
+                string all = text();
+                writing = writing.ContinueWith(t =>
+                {
+                    try
+                    {
+                        // through a second file, so a crash cannot leave half a settings file
+                        File.WriteAllText(f + ".new", all, Encoding.UTF8);
+                        if (File.Exists(f)) File.Replace(f + ".new", f, null); else File.Move(f + ".new", f);
+                    }
+                    catch (Exception ex)
+                    {
+                        lock (written) written.Remove(name); // the next save tries again
+                        OnUi(() => Toast("Could not save " + name + ": " + ex.Message, null, null));
+                    }
+                }, TaskScheduler.Default);
+            }
+        }
+
+        // The logs grow for a whole league, so they are put together entry by entry.
+        IEnumerable<int> WriteList<T>(string name, List<T> list)
+        {
+            var all = new StringBuilder("[");
+            long mark = SumOf("[", First);
+            foreach (T x in list.ToList())
+            {
+                string one = (all.Length > 1 ? "," : "") + ser.Serialize(x);
+                all.Append(one); mark = SumOf(one, mark);
+                yield return 0;
+            }
+            all.Append(']');
+            Put(name, SumOf("]", mark), all.ToString);
+        }
+
+        IEnumerable<int> SaveSteps()
+        {
+            Write("settings.json", app); yield return 0;
+            Write("waystone.json", way); yield return 0;
+            Write("tablet.json", tab); yield return 0;
+            SaveRolls(); yield return 0;
+            Write("jewel.json", jewel); yield return 0;
+            if (prices.Time.Length > 0) Write("prices.json", prices);
+            foreach (int i in WriteList("jewel-log.json", rolled)) yield return i;
+            foreach (int i in WriteList("craft-log.json", crafts)) yield return i;
+        }
+
+        // Every click comes here, so the files follow half a second later, a little at a time between the clicks.
         void Save()
         {
             CommitName();
             ApplyShared();
             if (demo) return;
-            try { Write("settings.json", app); Write("waystone.json", way); Write("tablet.json", tab); SaveRolls(); Write("jewel.json", jewel); Write("jewel-log.json", rolled); Write("craft-log.json", crafts); if (prices.Time.Length > 0) Write("prices.json", prices); }
+            if (saveTimer == null)
+            {
+                saveTimer = new DispatcherTimer(DispatcherPriority.Background) { Interval = TimeSpan.FromMilliseconds(500) };
+                saveTimer.Tick += delegate
+                {
+                    if (saving != null) return; // the one before is not done yet
+                    saveTimer.Stop();
+                    saving = SaveSteps().GetEnumerator();
+                    SaveNext();
+                };
+            }
+            saveTimer.Start();
+        }
+
+        void SaveNext()
+        {
+            if (saving == null) return;
+            var w = System.Diagnostics.Stopwatch.StartNew();
+            try { while (w.ElapsedMilliseconds < 5) if (!saving.MoveNext()) { saving = null; return; } }
+            catch (Exception ex) { saving = null; Toast("Could not save your settings: " + ex.Message, null, null); return; }
+            Dispatcher.BeginInvoke((Action)SaveNext, DispatcherPriority.Background);
+        }
+
+        // Before the app closes or is replaced: everything is in the files when this returns.
+        void SaveNow()
+        {
+            CommitName();
+            ApplyShared();
+            if (demo) return;
+            if (saveTimer != null) saveTimer.Stop();
+            saving = null;
+            try { foreach (int i in SaveSteps()) { } }
             catch (Exception ex) { Toast("Could not save your settings: " + ex.Message, null, null); }
+            Task all;
+            lock (written) all = writing;
+            all.Wait(20000);
         }
 
         void ApplyShared()
@@ -556,7 +681,7 @@ namespace AutoCraft
             if (worker != null && worker.IsAlive) { try { worker.Join(2500); } catch { } }
             Inp.ReleaseAllInputs();
             CloseStrip();
-            if (loaded) Save();
+            if (loaded) SaveNow();
             Hotkeys(false);
         }
     }

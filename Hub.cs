@@ -176,6 +176,32 @@ namespace AutoCraft
             return s;
         }
 
+        // A long list: the rows down to the lower edge are drawn at once, the others follow between the clicks. key: as in Keep, high: about the height of a row.
+        void FillRows(Panel to, string key, double high, IEnumerable<Func<UIElement>> rows)
+        {
+            double at;
+            scrolled.TryGetValue(key, out at);
+            double seen = (at + (double.IsNaN(root.Height) ? root.ActualHeight : root.Height)) / high;
+            var later = new Queue<Action>();
+            foreach (Func<UIElement> x in rows)
+            {
+                Func<UIElement> row = x;
+                if (to.Children.Count <= seen) { to.Children.Add(row()); continue; }
+                var b = new Border { MinHeight = high };
+                to.Children.Add(b);
+                later.Enqueue(() => { b.Child = row(); b.MinHeight = 0; });
+            }
+            Action next = null;
+            next = () =>
+            {
+                if (!to.IsLoaded) return; // another page is open
+                var w = System.Diagnostics.Stopwatch.StartNew();
+                while (later.Count > 0 && w.ElapsedMilliseconds < 8) later.Dequeue()();
+                if (later.Count > 0) Dispatcher.BeginInvoke(next, DispatcherPriority.Background);
+            };
+            if (later.Count > 0) Dispatcher.BeginInvoke(next, DispatcherPriority.Background);
+        }
+
         void Toast(string text, string action, Action what)
         {
             if (toastTimer != null) toastTimer.Stop();
