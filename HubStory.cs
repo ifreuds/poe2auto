@@ -95,7 +95,9 @@ namespace AutoCraft
                 right.Children.Add(Ui.Second("Share", () => { StopStory(); storyShow(); ShowShare(""); }).At(8));
                 if (r.Status == CraftRecord.ForSale) right.Children.Add(Ui.Primary("Sold", () => { StopStory(); storyShow(); OpenFinish(r, CraftRecord.Sold); }).At(8));
             }
-            var top = Ui.Split(Ui.Second("\u2039  All items", ToCrafts), right).At(24, 14, 24, 0);
+            Button back = Ui.Second("\u2039  All items", ToCrafts);
+            AutomationProperties.SetName(back, "All items");
+            var top = Ui.Split(back, right).At(24, 14, 24, 0);
 
             var stage = new Border();
             var fills = new List<Border>(); var cells = new List<FrameworkElement>(); var names = new List<TextBlock>();
