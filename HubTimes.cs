@@ -143,11 +143,15 @@ namespace AutoCraft
             mem("after all pages");
             for (int i = 0; i < 30; i++) { Go("market"); UpdateLayout(); Go("home"); UpdateLayout(); idle(); }
             mem("after 60 more pages");
-            TimeSpan cpu = Process.GetCurrentProcess().TotalProcessorTime;
-            var until = Stopwatch.StartNew();
-            var f = new DispatcherFrame();
-            After(6000, () => f.Continue = false); Dispatcher.PushFrame(f);
-            to.AppendLine("work while idle: " + ((Process.GetCurrentProcess().TotalProcessorTime - cpu).TotalMilliseconds / until.Elapsed.TotalMilliseconds * 100).ToString("0.0") + " % of one core");
+            foreach (string when in new[] { "right after", "later", "later" })
+            {
+                TimeSpan cpu = Process.GetCurrentProcess().TotalProcessorTime;
+                var until = Stopwatch.StartNew();
+                var f = new DispatcherFrame();
+                After(4000, () => f.Continue = false); Dispatcher.PushFrame(f);
+                to.AppendLine("work while idle, " + when + ": " + ((Process.GetCurrentProcess().TotalProcessorTime - cpu).TotalMilliseconds / until.Elapsed.TotalMilliseconds * 100).ToString("0.0") + " % of one core");
+            }
+            to.AppendLine("graphics tier " + (RenderCapability.Tier >> 16) + ", animations " + SystemParameters.ClientAreaAnimation);
         }
     }
 }
