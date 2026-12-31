@@ -61,7 +61,8 @@ namespace AutoCraft
                 if (s.StartsWith(orbs[i])) { x.Index = i; x.Icon = orbs[i]; x.Title = doing[i]; return x; }
             if (s.StartsWith("Moving")) { x.Index = orbs.Length; x.Title = "Sorting"; }
             else if (s.StartsWith("Closing")) { x.Index = orbs.Length; x.Title = "Closing gaps"; }
-            else if (s.StartsWith("Reading the source")) x.Title = "Reading the tab";
+            else if (s.StartsWith("Reading the source")) x.Title = "Reading the tab" + (tablets ? s.Substring(s.IndexOf(',')) : "");
+            else if (s.StartsWith("Empty slots") || s.StartsWith("Checking the gaps")) x.Title = s;
             else if (s.StartsWith("Counting")) x.Title = "Counting currency";
             else { int cut = s.IndexOf(m.Success ? m.Value : ","); x.Title = (cut > 0 ? s.Substring(0, cut) : s).TrimEnd(' ', ',', ':'); }
             return x;
@@ -544,7 +545,8 @@ namespace AutoCraft
             Log("=== START: " + (craft && sort ? "craft and sort" : craft ? "craft only" : "sort only") + " (AutoCraft " + Version + ") ===");
             last = null;
             var r = new RunResult { Tablets = tablets };
-            WaystoneConfig keepWay = way, keepTab = tab;
+            WaystoneConfig keepWay = way;
+            TabletConfig keepTab = tab;
             TabletList list = tablets ? tab.List : null;
             TabletRunner tr = null;
             Dictionary<string, double> cost = tablets ? OrbCost() : null;
@@ -556,7 +558,7 @@ namespace AutoCraft
                     TabletRunner x = tr = new TabletRunner((TabletConfig)run, tabMods, game, Log);
                     x.OnProgress = s => Progress(s, true);
                     x.OnRoll = KeepRoll;
-                    x.OnSortUntil = slot => OnUi(delegate { keepTab.SortUntil = slot; Save(); });
+                    x.OnFilled = l => OnUi(delegate { keepTab.Filled = l; keepTab.SortUntil = 0; Save(); });
                     try { x.Run(craft, sort); }
                     finally { r.Count = craft ? x.Crafted : x.Sorted; r.Left = x.Left; r.Used = x.UsedBy; Log("Total: " + x.Totals()); }
                 }

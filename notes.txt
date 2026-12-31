@@ -1,3 +1,3 @@
-Tablets: the app stops reading after one empty column, instead of reading the whole tab.
-Tablets and waystones: craft all, the first 5, the first 10, or type your own number.
-Tablets: a run for a few reads only until it has them, then puts those in price order in their own slots. All sorts the whole tab.
+Tablets: some unidentified tablets don't say so in the text the game copies. The app now notices that and identifies them first. Before, the run stopped at the Orb of Augmentation.
+Tablets: reading ends a few empty slots after the last tablet, not after a whole column, and the strip over the game says when it looks at empty slots.
+Tablets: when a currency does nothing, the app picks it up again and tries once more before it stops. The message says what the app read on the tablet.
