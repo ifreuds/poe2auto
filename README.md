@@ -8,7 +8,7 @@ A crafting helper for Path of Exile 2. Double-click `AutoCraft.exe` and pick wha
 - **Mod book**, **Crafting log**, **Tablet chances**, **Price check** (F10 by default), **Market prices** and **Stash search (Regex)** (builds, saves and copies texts for the search box of the game's stash).
 - **Quick wheel** (F4 by default, or a mouse button): opens around the mouse over the game. Hold the key, move to a name and let go. It fills in a saved search or sends one chat command such as `/hideout`. A shortcut can also have a key of its own, which does it at once without the wheel. Set it up on the page Quick wheel.
 
-The menu on the left is on every page. **Hide menu** folds it to small pictures.
+The menu on the left is on every page. The button next to "AutoCraft" folds it to small pictures.
 
 No install is needed, it uses the .NET Framework that comes with Windows 10 and 11. The exe is not in the repository: double-click `build.bat` once to make it. Keep the `.json` files and the `fonts` folder next to the exe.
 
