@@ -69,8 +69,9 @@ namespace AutoCraft
         public double Expected { get; set; } // what the plan said for all of them, orbs already paid
         public List<TabletGroup> Groups { get; set; }
         public int Rows { get; set; }        // of the tab
+        public string Note { get; set; }
 
-        public TabletOutcome() { When = ""; Time = ""; Groups = new List<TabletGroup>(); }
+        public TabletOutcome() { Note = ""; When = ""; Time = ""; Groups = new List<TabletGroup>(); }
 
         public double Worth() { return Groups.Sum(g => g.Made * g.Chaos); }
         public double More() { return Worth() - Orbs - Normal; }
@@ -88,9 +89,10 @@ namespace AutoCraft
         public Dictionary<string, string> Own { get; set; } // what the player decided against the plan: hits of the magic tablet, choice
         public string Gaps { get; set; }         // see TabletLayout
         public string Seen { get; set; }         // the prices when the plan was accepted
+        public string ShowIn { get; set; }       // the currency of averages, "" = the one of the normal tablet
         public TabletOutcome Last { get; set; }
 
-        public TabletList() { Name = ""; Type = "Ritual"; Prices = new List<TabletPrice>(); Normal = new TabletPrice(); Nothing = new TabletPrice(); Own = new Dictionary<string, string>(); Gaps = TabletLayout.Auto; Seen = ""; }
+        public TabletList() { Name = ""; Type = "Ritual"; Prices = new List<TabletPrice>(); Normal = new TabletPrice(); Nothing = new TabletPrice(); Own = new Dictionary<string, string>(); Gaps = TabletLayout.Auto; Seen = ""; ShowIn = ""; }
 
         // Changes when a price changes, so the plan is only shown again when it can be different.
         public string Stamp() { return StopMagic + ";" + string.Join(";", Prices.Concat(new[] { Normal, Nothing }).Select(p => (p.Magic ? "m" : "r") + p.Key() + "=" + p.Price.ToString("0.###", CultureInfo.InvariantCulture) + p.Coin).OrderBy(s => s, StringComparer.Ordinal).ToArray()); }
@@ -112,6 +114,7 @@ namespace AutoCraft
             public List<WantedMod> Mods = new List<WantedMod>(); // empty = nothing listed
             public double Share;                                 // of all magic tablets with two modifiers
             public Dictionary<string, double> Worth = new Dictionary<string, double>(); // chaos on average, orbs already paid
+            public Dictionary<int, double> Ends = new Dictionary<int, double>(); // after regal and exalt: how often each price comes out (its place in Prices, -1 = nothing good)
             public string Best = "", Choice = "";                // Choice = Best, or what the player decided
         }
 
@@ -121,6 +124,7 @@ namespace AutoCraft
         public readonly List<Row> Rows;            // the most valuable first
         public readonly double AlchemyWorth, TransmuteWorth, NormalWorth, NothingWorth;
         public readonly bool Guess;                // no weights: every modifier counts as equally likely
+        public readonly Dictionary<int, double> AlchemyEnds = new Dictionary<int, double>();
         public double CraftWorth { get { return Math.Max(AlchemyWorth, TransmuteWorth); } }
 
         readonly TabletList list;
@@ -132,7 +136,7 @@ namespace AutoCraft
         readonly Dictionary<TabletMod, double> weight = new Dictionary<TabletMod, double>();
         readonly List<Roll>[] rolls = new List<Roll>[2]; // suffixes, prefixes
         readonly double[] total = new double[2];
-        readonly Dictionary<ulong, double> bestRare = new Dictionary<ulong, double>();
+        readonly Dictionary<ulong, int> bestRare = new Dictionary<ulong, int>();
         readonly Dictionary<ulong, Row> rowOf = new Dictionary<ulong, Row>();
         readonly Dictionary<string, double> cost;
 
@@ -161,7 +165,7 @@ namespace AutoCraft
                 rolls[s] = side.SelectMany(m => Levels(m)).ToList();
             }
 
-            AlchemyWorth = Worth(Two(1), Two(0), 0) - Cost(Orbs.Alchemy);
+            AlchemyWorth = Worth(Two(1), Two(0), 0, 1, AlchemyEnds) - Cost(Orbs.Alchemy);
             Rows = MagicRows();
             foreach (Row r in Rows) rowOf[r.Has] = r;
             double sum = 0;
@@ -169,7 +173,7 @@ namespace AutoCraft
             TransmuteWorth = sum / (total[0] + total[1]) - Cost(TabletOrbs.Transmute);
         }
 
-        double Cost(string orb) { double c; return cost.TryGetValue(orb, out c) ? c : 0; }
+        public double Cost(string orb) { double c; return cost.TryGetValue(orb, out c) ? c : 0; }
 
         ulong Bit(WantedMod w) { int i = hits.FindIndex(h => h.Mod == w.Mod && h.Min == w.Min); return i < 0 ? 0 : 1ul << i; }
 
@@ -212,12 +216,22 @@ namespace AutoCraft
             return d;
         }
 
-        double Worth(Dictionary<ulong, double> pre, Dictionary<ulong, double> suf, ulong has)
+        // The average price. ends: how often each price comes out, times share.
+        double Worth(Dictionary<ulong, double> pre, Dictionary<ulong, double> suf, ulong has, double share, Dictionary<int, double> ends)
         {
             double sum = 0;
-            foreach (KeyValuePair<ulong, double> p in pre) foreach (KeyValuePair<ulong, double> s in suf) sum += p.Value * s.Value * Rare(has | p.Key | s.Key);
+            foreach (KeyValuePair<ulong, double> p in pre)
+                foreach (KeyValuePair<ulong, double> s in suf)
+                {
+                    int i = RareAt(has | p.Key | s.Key);
+                    double part = p.Value * s.Value, was;
+                    sum += part * PriceAt(i);
+                    ends.TryGetValue(i, out was); ends[i] = was + part * share;
+                }
             return sum;
         }
+
+        public double PriceAt(int i) { return i < 0 ? NothingWorth : worth[i]; }
 
         // The price that fits a finished tablet, or -1.
         int Fits(ulong has, bool magic)
@@ -232,13 +246,15 @@ namespace AutoCraft
             return best;
         }
 
-        double Rare(ulong has)
+        int RareAt(ulong has)
         {
-            double v;
-            if (bestRare.TryGetValue(has, out v)) return v;
-            int i = Fits(has, false);
-            return bestRare[has] = i < 0 ? NothingWorth : Math.Max(worth[i], NothingWorth);
+            int i;
+            if (bestRare.TryGetValue(has, out i)) return i;
+            i = Fits(has, false);
+            return bestRare[has] = i >= 0 && worth[i] < NothingWorth ? -1 : i;
         }
+
+        double Rare(ulong has) { return PriceAt(RareAt(has)); }
 
         List<Row> MagicRows()
         {
@@ -254,12 +270,13 @@ namespace AutoCraft
                     Row r;
                     if (!rows.TryGetValue(has, out r)) { rows[has] = r = new Row { Has = has, Mods = Named(has) }; sums[has] = 0; }
                     r.Share += share;
-                    sums[has] += share * Worth(second[p.Mod], second[s.Mod], has);
+                    sums[has] += share * Worth(second[p.Mod], second[s.Mod], has, share, r.Ends);
                 }
             foreach (Row r in rows.Values)
             {
                 r.Key = string.Join("|", r.Mods.Select(m => m.Mod + ">" + m.Min).ToArray());
                 r.Worth[Regal] = sums[r.Has] / r.Share - Cost(TabletOrbs.Regal) - Cost(Orbs.Exalted);
+                foreach (int i in r.Ends.Keys.ToList()) r.Ends[i] /= r.Share;
                 r.Worth[Alchemy] = AlchemyWorth;
                 int magic = Fits(r.Has, true);
                 if (list.StopMagic && magic >= 0) r.Worth[Keep] = worth[magic];
@@ -333,17 +350,19 @@ namespace AutoCraft
     public static class TabletLayout
     {
         public const string Auto = "auto", One = "one", None = "none";
+        public const string Scroll = "scroll"; // one empty slot, filled with a Scroll of Wisdom. The tablets go through the inventory then
 
         // The first slot of each group. Auto: a new column for each group when there is room, or else one empty slot between them.
         // When even that is too much, the cheapest groups lose their gap first.
-        public static int[] Starts(IList<int> counts, int slots, int rows, string gaps)
+        // most: not more gaps than this.
+        public static int[] Starts(IList<int> counts, int slots, int rows, string gaps, int most = int.MaxValue)
         {
             var start = new int[counts.Count];
             int all = counts.Sum(), at = 0;
             if (all > slots) throw new ArgumentException("more tablets than slots");
             List<int> used = Enumerable.Range(0, counts.Count).Where(i => counts[i] > 0).ToList();
             bool columns = gaps == Auto && used.Sum(i => (counts[i] + rows - 1) / rows) <= slots / rows;
-            int free = gaps == None ? 0 : slots - all;
+            int free = gaps == None ? 0 : Math.Min(slots - all, most);
             for (int i = 0; i < counts.Count; i++)
             {
                 start[i] = at;
@@ -353,6 +372,20 @@ namespace AutoCraft
                 else if (free > 0) { at++; free--; }
             }
             return start;
+        }
+
+        // The slots between two groups.
+        public static List<int> Between(IList<int> counts, int[] start)
+        {
+            var l = new List<int>();
+            int end = -1;
+            for (int i = 0; i < counts.Count; i++)
+            {
+                if (counts[i] == 0) continue;
+                if (end >= 0) for (int s = end; s < start[i]; s++) l.Add(s);
+                end = start[i] + counts[i];
+            }
+            return l;
         }
     }
 }

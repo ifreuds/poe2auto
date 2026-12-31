@@ -325,6 +325,9 @@ namespace AutoCraft
         readonly Action<string> log;
         List<Tab> all = new List<Tab>();     // everything in the tab
         List<Tab> tablets = new List<Tab>(); // only the ones this run crafts
+        readonly List<int> scrolls = new List<int>();   // slots of the tab with a Scroll of Wisdom from an earlier sort
+        readonly List<int> free = new List<int>();      // empty inventory slots, only these are used
+        readonly Dictionary<int, Tab> hand = new Dictionary<int, Tab>(); // inventory slot, tablet
         string held;        // currency on the cursor, kept there by holding Shift
         int heldLeft;
         string lastText;
@@ -332,6 +335,8 @@ namespace AutoCraft
 
         public int Crafted, Sorted, Left, Used;
         public bool Holding; // a tablet may be on the cursor
+        public int InInventory { get { return hand.Count; } } // tablets that are on their way through the inventory
+        public string Note = ""; // something the player should know after a run that went well
         public readonly Dictionary<string, int> UsedBy = new Dictionary<string, int>();   // per currency
         public List<TabletGroup> Groups = new List<TabletGroup>(); // how the tab looks after sorting
         public Action<string> OnProgress;
@@ -414,6 +419,7 @@ namespace AutoCraft
         {
             int total = cfg.GridSize * cfg.GridSize, empty = 0;
             var found = new List<Tab>();
+            scrolls.Clear();
             for (int slot = 0; slot < total; slot++)
             {
                 Progress("Reading the source tab, slot " + (slot + 1) + " of " + total + ", " + found.Count + " tablet(s)");
@@ -421,10 +427,11 @@ namespace AutoCraft
                 if (text == null) { empty++; continue; }
                 empty = 0;
                 TabletItem it = TabletItem.Parse(text, mods);
+                if (IsScroll(text)) { scrolls.Add(slot); continue; }
                 if (!it.IsTablet) throw new StopRun("The item at " + Where(slot) + " is not a tablet. Check the source tab and the grid. No currency was used.", true);
                 found.Add(new Tab { Slot = slot, Item = it });
             }
-            if (found.Count == 0) throw new StopRun("No tablet in the source tab. Check its position, and use \"Show it in the game\" to check the slots.", true);
+            if (found.Count == 0 && hand.Count == 0) throw new StopRun("No tablet in the source tab. Check its position, and use \"Show it in the game\" to check the slots.", true);
             return found;
         }
 
@@ -586,10 +593,19 @@ namespace AutoCraft
         // Every tablet goes to its group inside the same tab. Tablets swap places, so it also works when the tab is almost full.
         void Arrange()
         {
+            if (scrolls.Count > 0 || cfg.List.Gaps == TabletLayout.Scroll) { FreeSlots(); TakeScrollsAway(); }
+            if (cfg.List.Gaps == TabletLayout.Scroll && ArrangeByInventory()) { PutScrollsBack(); return; }
+            ArrangeByHand();
+            PutScrollsBack();
+        }
+
+        void ArrangeByHand()
+        {
+            string gaps = cfg.List.Gaps == TabletLayout.Scroll ? TabletLayout.One : cfg.List.Gaps;
             for (int round = 0; round < 4; round++)
             {
                 int total = cfg.GridSize * cfg.GridSize;
-                int[] counts = Count(), start = TabletLayout.Starts(counts, total, cfg.GridSize, cfg.List.Gaps);
+                int[] counts = Count(), start = TabletLayout.Starts(counts, total, cfg.GridSize, gaps);
                 for (int i = 0; i < Groups.Count; i++) if (counts[i] > 0) Groups[i].Start = start[i];
                 if (MoveAll(counts, start, round == 0 ? Math.Max(60, cfg.ActionDelayMs) : 250)) { Sorted = all.Count - Left; log("Sorted: " + string.Join(", ", counts.Select(c => c.ToString()).ToArray()) + "."); return; }
                 log("Not every tablet is in its place, reading the tab again.");
@@ -665,6 +681,293 @@ namespace AutoCraft
             game.Click(cfg.GridSlot(slot), ClickKind.Left);
             game.Pause(wait);
         }
+
+        // ---------- sorting through the inventory, with a Scroll of Wisdom between the groups ----------
+
+        int scrollAt = -1, scrollCount;   // the stack in the inventory
+        bool scrollOwn;                   // it was there before the run
+
+        static bool IsScroll(string text) { StackItem s = StackItem.Parse(text); return s != null && s.Name == Orbs.Wisdom; }
+
+        // With Ctrl+Shift the tablets go to the open tab, not to the tab with the tablet affinity.
+        ClickKind Quick { get { return cfg.DepositClick == "Ctrl" ? ClickKind.Ctrl : ClickKind.CtrlShift; } }
+
+        void FreeSlots()
+        {
+            free.Clear();
+            for (int i = 0; i < WaystoneConfig.InvCols * WaystoneConfig.InvRows && free.Count < 40; i++)
+            {
+                Progress("Looking for free inventory slots, " + free.Count + " found");
+                if (Read(cfg.InvSlot(i), ReadMode.Normal) == null) free.Add(i);
+            }
+            log("Inventory: " + free.Count + " free slot(s) to sort with.");
+            if (free.Count < 3) throw new StopRun("Sorting with scrolls needs at least 3 free slots in your inventory.", true);
+        }
+
+        // Where the scrolls are after some came in: in a free slot, or on a stack the player had before.
+        void FindScrolls()
+        {
+            scrollAt = -1; scrollCount = 0;
+            foreach (int i in free.Concat(Enumerable.Range(0, WaystoneConfig.InvCols * WaystoneConfig.InvRows).Except(free)).ToList())
+            {
+                if (hand.ContainsKey(i)) continue;
+                StackItem s = StackItem.Parse(Read(cfg.InvSlot(i), ReadMode.Normal));
+                if (s == null || s.Name != Orbs.Wisdom) continue;
+                scrollAt = i; scrollCount = s.Count; scrollOwn = !free.Contains(i);
+                return;
+            }
+        }
+
+        void TakeScrollsAway()
+        {
+            placed.Clear();
+            if (scrolls.Count == 0) return;
+            for (int attempt = 0; attempt < 3 && scrolls.Count > 0; attempt++)
+            {
+                foreach (int slot in scrolls) { Progress("Taking the old scrolls away"); game.Click(cfg.GridSlot(slot), ClickKind.Ctrl); game.Pause(cfg.ActionDelayMs); }
+                game.Pause(150);
+                foreach (int slot in scrolls.ToList()) if (Read(cfg.GridSlot(slot), ReadMode.Quick) == null) scrolls.Remove(slot);
+            }
+            if (scrolls.Count > 0) throw new StopRun("The Scrolls of Wisdom between the groups could not be taken away. Take them out by hand, then start again.", true);
+            FindScrolls();
+        }
+
+        // Enough scrolls for so many gaps, or as many as there are.
+        int GetScrolls(int want)
+        {
+            if (want > 0 && scrollCount <= want)
+            {
+                if (!scrollOwn) { PutScrollsBack(); scrollCount = 0; }
+                Progress("Getting Scrolls of Wisdom");
+                OpenTab(cfg.Currency);
+                StackItem s = cfg.OrbSlots.ContainsKey(Orbs.Wisdom) ? StackItem.Parse(Read(cfg.OrbSlots[Orbs.Wisdom].P, ReadMode.Normal)) : null;
+                if (s != null && s.Name == Orbs.Wisdom)
+                {
+                    game.Click(cfg.OrbSlots[Orbs.Wisdom].P, ClickKind.Ctrl);
+                    game.Pause(200);
+                    Read(cfg.OrbSlots[Orbs.Wisdom].P, ReadMode.Quick);
+                    FindScrolls();
+                }
+                OpenTab(cfg.Source);
+            }
+            // one stays, so there is always a stack to put back
+            int can = Math.Min(want, Math.Max(0, scrollCount - 1));
+            if (can < want) { Note = "There were scrolls for " + can + " of " + want + " gaps only, so some groups have no gap."; log(Note); }
+            return can;
+        }
+
+        // Takes the stack, leaves one scroll in each slot with Shift+click, and puts the rest back.
+        // The first slot is a trial. Returns false when the game does something else with that click.
+        bool PlaceScrolls(List<int> slots)
+        {
+            if (slots.Count == 0) return true;
+            Point home = cfg.InvSlot(scrollAt);
+            var todo = slots.ToList();
+            for (int attempt = 0; attempt < 5 && todo.Count > 0; attempt++)
+            {
+                Progress("Placing scrolls between the groups");
+                int wait = attempt < 2 ? 80 : 250;
+                Holding = true;
+                game.Click(home, ClickKind.Left); game.Pause(wait);
+                game.HoldShift(true);
+                foreach (int slot in attempt == 0 ? todo.Take(1) : todo) { game.Click(cfg.GridSlot(slot), ClickKind.Left); game.Pause(wait); }
+                game.HoldShift(false);
+                game.Click(home, ClickKind.Left); game.Pause(150);
+                lastText = null;
+                StackItem rest = StackItem.Parse(Read(home, ReadMode.Normal));
+                if (rest == null)
+                {
+                    StackItem there = StackItem.Parse(Read(cfg.GridSlot(todo[0]), ReadMode.Normal));
+                    if (there != null && there.Name == Orbs.Wisdom && there.Count > 1)
+                    {
+                        // the whole stack went down: take it up again
+                        log("Shift+click put the whole stack down instead of one scroll.");
+                        game.Click(cfg.GridSlot(todo[0]), ClickKind.Left); game.Pause(250);
+                        attempt = 5;
+                    }
+                    game.Click(home, ClickKind.Left); game.Pause(250);
+                    lastText = null;
+                    rest = StackItem.Parse(Read(home, ReadMode.Normal));
+                    if (rest == null) throw new StopRun("The Scrolls of Wisdom did not go back into the inventory. Your cursor may hold them.", true);
+                }
+                if (rest.Name != Orbs.Wisdom) throw new StopRun("The Scrolls of Wisdom are not where they were in the inventory. Your cursor may hold them.", true);
+                scrollCount = rest.Count;
+                Holding = false;
+                foreach (int slot in todo.ToList()) if ((attempt > 0 || slot == todo[0]) && IsScroll(Read(cfg.GridSlot(slot), ReadMode.Normal))) { todo.Remove(slot); placed.Add(slot); if (attempt == 0) break; }
+                if (scrollCount <= todo.Count) break;
+            }
+            if (todo.Count > 0) log("The scrolls did not land in their slots.");
+            return todo.Count == 0;
+        }
+
+        // The stack that came from the currency tab goes back there.
+        void PutScrollsBack()
+        {
+            if (scrollAt < 0 || scrollOwn || scrollCount == 0) return;
+            OpenTab(cfg.Currency);
+            for (int attempt = 0; attempt < 2; attempt++)
+            {
+                if (!IsScroll(Read(cfg.InvSlot(scrollAt), ReadMode.Normal))) return;
+                game.Click(cfg.InvSlot(scrollAt), ClickKind.Ctrl); game.Pause(200);
+                lastText = null;
+            }
+            if (IsScroll(Read(cfg.InvSlot(scrollAt), ReadMode.Normal))) log("The rest of the scrolls stays in your inventory.");
+        }
+
+        // Returns false when the scrolls can't be placed. Nothing is on the way then.
+        bool ArrangeByInventory()
+        {
+            long begin = game.NowMs;
+            int most = -1;
+            for (int round = 0; round < 5; round++)
+            {
+                List<Tab> here = all;
+                all = here.Concat(hand.Values).ToList();
+                int total = cfg.GridSize * cfg.GridSize;
+                int[] counts = Count();
+                if (most < 0) most = GetScrolls(TabletLayout.Between(counts, TabletLayout.Starts(counts, total, cfg.GridSize, TabletLayout.Scroll)).Count);
+                int[] start = TabletLayout.Starts(counts, total, cfg.GridSize, TabletLayout.Scroll, most);
+                for (int i = 0; i < Groups.Count; i++) if (counts[i] > 0) Groups[i].Start = start[i];
+                List<int> gaps = TabletLayout.Between(counts, start);
+                List<int> room = free.Where(i => i != scrollAt || scrollCount == 0).ToList();
+                bool fine = MoveByInventory(here, counts, start, gaps, room);
+                if (fine)
+                {
+                    Sorted = all.Count - Left;
+                    log("Sorted with scrolls: " + string.Join(", ", counts.Select(c => c.ToString()).ToArray()) + ", " + ((game.NowMs - begin) / 1000.0).ToString("0.0", CultureInfo.InvariantCulture) + " s.");
+                    return true;
+                }
+                log("Not every tablet is in its place, reading the tab again.");
+                // the tablets that were crafted in this run are found again by their text
+                List<string> made = all.Where(t => t.Made).Select(t => t.Item.Text).ToList();
+                int before = all.Count;
+                hand.Clear();
+                foreach (int i in room)
+                {
+                    string text = Read(cfg.InvSlot(i), ReadMode.Normal);
+                    TabletItem it = text == null ? null : TabletItem.Parse(text, mods);
+                    if (it != null && it.IsTablet) hand[i] = new Tab { Slot = -1, Item = it };
+                }
+                all = ReadAll();
+                foreach (Tab t in all.Concat(hand.Values)) t.Made = made.Remove(t.Item.Text);
+                if (all.Count + hand.Count < before) throw new StopRun("A tablet is missing. Look at your cursor and your inventory, put it back in the tab, then start again.", true);
+                if (scrolls.Count > 0) { TakeScrollsAway(); most = -1; }
+                if (!noScrolls) continue;
+                var at = all.ToDictionary(t => t.Slot);
+                if (!Back(at)) continue;
+                all = at.Values.ToList();
+                Note = "Shift+click did not leave a single scroll in the gap, so the tablets were sorted with the cursor and empty slots.";
+                return false;
+            }
+            throw new StopRun("Some tablets did not move to their place. Nothing is lost, start again to sort the rest. If it happens again, raise \"Wait around clicks\" in Settings.", true);
+        }
+
+        bool noScrolls;
+
+        // Tablets leave with Ctrl+Shift+click and come back into the first empty slot of the tab.
+        // So a batch empties the next slots in order and takes the tablets that belong there, then puts them down one after the other.
+        bool MoveByInventory(List<Tab> here, int[] counts, int[] start, List<int> gaps, List<int> room)
+        {
+            var at = here.ToDictionary(t => t.Slot);
+            var goal = new SortedDictionary<int, int>(); // slot, group
+            for (int g = 0; g < counts.Length; g++) for (int i = 0; i < counts[g]; i++) goal[start[g] + i] = g;
+            Func<Tab, bool> right = t => { int g; return goal.TryGetValue(t.Slot, out g) && g == t.Group; };
+
+            // the scrolls first: they are put into exact slots, everything else falls around them
+            List<Tab> inWay = gaps.Where(s => at.ContainsKey(s)).Select(s => at[s]).ToList();
+            if (inWay.Count > 0 && (inWay.Count > room.Count - hand.Count || !Out(inWay, at, room))) return false;
+            if (!PlaceScrolls(gaps))
+            {
+                noScrolls = true; // back into the tab, then the cursor sorts
+                return false;
+            }
+
+            int todo = here.Count(t => !right(t)) + hand.Count;
+            while (true)
+            {
+                List<int> wrong = goal.Keys.Where(s => !at.ContainsKey(s) || at[s].Group != goal[s]).ToList();
+                if (wrong.Count == 0) return hand.Count == 0;
+                Progress("Moving tablets, " + Math.Max(1, todo - wrong.Count + 1) + " of " + Math.Max(todo, wrong.Count));
+                var outs = new List<Tab>();
+                var puts = new List<Tab>();
+                var pool = hand.Values.ToList();
+                foreach (int slot in wrong)
+                {
+                    int g = goal[slot];
+                    Tab lies;
+                    if (at.TryGetValue(slot, out lies) && outs.Contains(lies)) lies = null;
+                    Tab next = pool.FirstOrDefault(t => t.Group == g), fetch = null;
+                    if (next == null) next = fetch = at.Values.Where(t => t.Group == g && !right(t) && !outs.Contains(t)).OrderBy(t => t.Slot).First();
+                    if (hand.Count + outs.Count + (lies == null ? 0 : 1) + (fetch == null ? 0 : 1) > room.Count) break;
+                    if (lies != null) { outs.Add(lies); pool.Add(lies); }
+                    if (fetch != null) outs.Add(fetch);
+                    pool.Remove(next);
+                    puts.Add(next);
+                }
+                if (puts.Count == 0) { if (!Back(at)) return false; continue; }
+                if (!Out(outs, at, room)) return false;
+                if (!In(puts, wrong.Take(puts.Count).ToList(), at)) return false;
+            }
+        }
+
+        // From the tab into the inventory. Every one is looked for there.
+        bool Out(List<Tab> l, Dictionary<int, Tab> at, List<int> room)
+        {
+            if (l.Count == 0) return true;
+            foreach (Tab t in l) { game.Click(cfg.GridSlot(t.Slot), Quick); game.Pause(cfg.ActionDelayMs); }
+            game.Pause(150);
+            lastText = l[l.Count - 1].Item.Text; lastPoint = cfg.GridSlot(l[l.Count - 1].Slot);
+            List<Tab> missing = l.ToList();
+            for (int attempt = 0; attempt < 3; attempt++)
+            {
+                // the game fills the free slots in order
+                foreach (int i in room)
+                {
+                    if (missing.Count == 0) return true;
+                    if (hand.ContainsKey(i)) continue;
+                    string text = Read(cfg.InvSlot(i), ReadMode.Normal);
+                    if (text == null) continue;
+                    Tab t = missing.FirstOrDefault(x => x.Item.Text == text);
+                    if (t == null) return false;
+                    missing.Remove(t); at.Remove(t.Slot); t.Slot = -1; hand[i] = t;
+                }
+                if (missing.Count == 0) return true;
+                foreach (Tab t in missing) if (Read(cfg.GridSlot(t.Slot), ReadMode.Normal) == t.Item.Text) { game.Click(cfg.GridSlot(t.Slot), Quick); game.Pause(150); }
+            }
+            return false;
+        }
+
+        // From the inventory into the tab. slots: the empty ones in the order the game fills them.
+        // A lost click shifts everything after it, so what really landed is read. The rest stays in the hand and gets another try.
+        bool In(List<Tab> l, List<int> slots, Dictionary<int, Tab> at)
+        {
+            if (l.Count == 0) return true;
+            foreach (Tab t in l) { Point p = cfg.InvSlot(hand.First(h => h.Value == t).Key); game.Click(p, Quick); game.Pause(cfg.ActionDelayMs); lastPoint = p; lastText = t.Item.Text; }
+            game.Pause(150);
+            List<Tab> left = l.ToList();
+            foreach (int slot in slots)
+            {
+                string text = Read(cfg.GridSlot(slot), ReadMode.Normal);
+                if (text == null) break;
+                Tab t = left.FirstOrDefault(x => x.Item.Text == text);
+                if (t == null) return false;
+                left.Remove(t); hand.Remove(hand.First(h => h.Value == t).Key);
+                t.Slot = slot; at[slot] = t;
+            }
+            tries = left.Count == l.Count ? tries + 1 : 0;
+            return tries < 4;
+        }
+
+        int tries; // how often in a row nothing landed
+
+        // Everything out of the inventory, wherever there is room.
+        bool Back(Dictionary<int, Tab> at)
+        {
+            List<Tab> l = hand.Values.ToList();
+            return In(l, Enumerable.Range(0, cfg.GridSize * cfg.GridSize).Where(s => !at.ContainsKey(s) && !placed.Contains(s)).Take(l.Count).ToList(), at);
+        }
+
+        readonly HashSet<int> placed = new HashSet<int>(); // slots with a scroll of this run
 
         public string Totals() { return Crafted + " crafted, " + Sorted + " sorted, " + Left + " not finished, " + Used + " currency used"; }
     }

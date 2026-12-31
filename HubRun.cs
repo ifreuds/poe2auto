@@ -402,7 +402,8 @@ namespace AutoCraft
             }, (end, error, time) =>
             {
                 r.End = end ?? "All done"; r.Finished = end == null; r.Error = error; r.Time = Duration(time);
-                if (tr != null && tr.Holding) r.End += (r.End.EndsWith(".") ? "" : ".") + " Your cursor may hold a tablet: put it in an empty slot of the tab.";
+                if (tr != null && tr.Holding) r.End += (r.End.EndsWith(".") ? "" : ".") + " Your cursor may hold a tablet or scrolls: put what it holds in an empty slot.";
+                if (tr != null && !r.Finished && tr.InInventory > 0) r.End += (r.End.EndsWith(".") ? "" : ".") + " " + Many(tr.InInventory, "tablet") + (tr.InInventory == 1 ? " is" : " are") + " in your inventory: put " + (tr.InInventory == 1 ? "it" : "them") + " back in the tab.";
                 if (tr != null && r.Finished) list.Last = r.Outcome = Outcome((TabletConfig)run, tr, cost, r.Time);
                 last = r;
                 if (r.Count > 0) { app.LastRun = r.Text(); app.LastAt = tablets ? "tab" : "way"; }
