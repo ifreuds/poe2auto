@@ -200,6 +200,7 @@ namespace AutoCraft
     {
         public string Kind = "", Rarity = "", Base = "", Text = "", ItemClass = "", Name = "", Requires = ""; // Name only on a rare or unique item
         public List<string> Stats = new List<string>(), Fixed = new List<string>(); // damage, armour and so on; implicits, runes and enchantments
+        public List<string> Runes = new List<string>(); // the part of Fixed that comes from the sockets
         public int Level;
         public bool Corrupted, Unidentified, Mirrored;
         public List<JewelRoll> Mods = new List<JewelRoll>();
@@ -234,16 +235,20 @@ namespace AutoCraft
         // The other lines the game shows on the item, for the picture of it in the app.
         void ReadSheet(string[] lines)
         {
-            bool head = true, fixedNow = false; // head: before the item level
+            bool head = true, fixedNow = false, runeNow = false; // head: before the item level
             int part = 0;
             foreach (string line in lines)
             {
-                if (line.StartsWith("---")) { part++; fixedNow = false; continue; }
+                if (line.StartsWith("---")) { part++; fixedNow = runeNow = false; continue; }
                 if (line.StartsWith("Item Level: ")) head = false;
                 if (part == 0 || line.Length == 0) continue;
-                if (line.StartsWith("{")) { fixedNow = !Regex.IsMatch(line, "(Prefix|Suffix) Modifier"); continue; }
+                if (line.StartsWith("{")) { fixedNow = !Regex.IsMatch(line, "(Prefix|Suffix) Modifier"); runeNow = fixedNow && Regex.IsMatch(line, "Rune|Socket|Augment"); continue; }
                 Match tag = Regex.Match(line, "\\s*\\((implicit|rune|enchant)\\)$");
-                if (fixedNow || tag.Success) Fixed.Add(JewelMods.Clean(tag.Success ? line.Substring(0, tag.Index) : line));
+                if (fixedNow || tag.Success)
+                {
+                    Fixed.Add(JewelMods.Clean(tag.Success ? line.Substring(0, tag.Index) : line));
+                    if (runeNow || tag.Groups[1].Value == "rune") Runes.Add(Fixed[Fixed.Count - 1]);
+                }
                 else if (line.StartsWith("Requires: ")) Requires = Plain(line.Substring(10));
                 else if (head && line.Contains(": ") && !line.StartsWith("Sockets: ")) Stats.Add(Plain(line));
             }
