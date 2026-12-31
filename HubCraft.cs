@@ -25,7 +25,7 @@ namespace AutoCraft
         bool keepTray, snapping;
         string matGroup = "", matFind = "";                  // "" = used most
 
-        void OpenCraft(CraftRecord r) { craftAt = r; tray.Clear(); ShowNewest(); matFind = ""; jewelView = "craft"; Go("jewel"); }
+        void OpenCraft(CraftRecord r) { CloseStory(); craftAt = r; tray.Clear(); ShowNewest(); matFind = ""; jewelView = "craft"; Go("jewel"); }
 
         void NewCraft() { var r = new CraftRecord { Start = DateTime.Now.ToString("yyyy-MM-ddTHH:mm:ss"), League = app.League }; crafts.Add(r); OpenCraft(r); }
 
@@ -88,9 +88,11 @@ namespace AutoCraft
                 var words = Ui.Col(Ui.Limit(Ui.Text(CraftName(r), 16, null, true), 160), Ui.Hint(r.Status == CraftRecord.ForSale && r.Worth > 0 ? "For sale at " + Money(r.Worth) : StatusName(r.Status) + ", " + StepCount(r)));
                 words.VerticalAlignment = VerticalAlignment.Center;
                 var money = r.Done() ? Ui.Text(Money(r.Profit(), true), 16, Gain(r.Profit()), true) : Ui.Text(prices.Say(r.Spent()), 16, Ui.Dim, true);
-                list.Children.Add(Ui.ListRow(Ui.Split(Ui.Columns(new double[] { 46, 0 }, Icons.Gear(CraftArt(r.Name, r.Kind), TypeOf(r.Kind), 28).At(-8), words), money).At(0, 8, 0, 8), false, () => OpenCraft(r)).At(0, 0, 0, 2));
+                list.Children.Add(Ui.ListRow(Ui.Split(Ui.Columns(new double[] { 46, 0 }, Icons.Gear(CraftArt(r.Name, r.Kind), TypeOf(r.Kind), 28).At(-8), words), money).At(0, 8, 0, 8), false, () => { if (r.Status != CraftRecord.Crafting && Story.Worth(r)) OpenStory(r, true); else OpenCraft(r); }).At(0, 0, 0, 2));
             }
             if (crafts.Count > 200) list.Children.Add(Ui.Hint("Only the newest 200 are listed. The totals count all.").At(14, 8));
+
+            list.Children.Add(Ui.Ghost("Open a shared craft", OpenShared).At(0, 8));
 
             var p = new StackPanel();
             if (crafts.Count == 0)
@@ -166,7 +168,7 @@ namespace AutoCraft
 
         static readonly Brush Lost = Ui.Hex("#f08a80");
 
-        void ToCrafts() { craftAt = null; tray.Clear(); ShowNewest(); Go("jewel"); }
+        void ToCrafts() { CloseStory(); craftAt = null; tray.Clear(); ShowNewest(); Go("jewel"); }
 
         FrameworkElement StepList(CraftRecord r, CraftStep shown)
         {
@@ -348,7 +350,7 @@ namespace AutoCraft
         {
             if (fit == null) return new List<CraftWay>();
             List<string> often = CraftLog.Often(crafts, 40);
-            return fit.Ways.OrderBy(w => often.Contains(w.Uses[0].Id) ? 0 : 1).ToList(); // what this player uses comes first
+            return fit.Ways.OrderBy(w => w.Likely ? 0 : often.Contains(w.Uses[0].Id) ? 1 : 2).ToList(); // what this player uses comes first
         }
 
         Button BinStep(CraftRecord r, CraftStep s)
@@ -581,6 +583,7 @@ namespace AutoCraft
             if (shot == null) { Flash(problem ?? "No item under the mouse", "", Ui.Amber); return; }
             if (shot.Mods.Count == 0 && (shot.Rarity == "Rare" || shot.Rarity == "Magic") && !text.Contains("Unidentified")) { Flash("No modifiers in the copied text", "Settings > Keys", Ui.Amber); return; }
             bool here = page == "jewel" && jewelView == "craft" && craftAt != null;
+            CloseStory();
             if (craftAt == null || !here && craftAt.Now() != null && !craftAt.Now().SameItem(shot))
             {
                 // another page is open: the item may already be in the log

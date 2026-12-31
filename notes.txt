@@ -1,4 +1,3 @@
-Crafting log: Done asks what happens with the item and for how much, and shows the profit. Items for sale get a Sold button.
-Crafting log: the cost shows item + steps = total.
-Market prices: currency, omens, runes and other exchange items are fresh again, straight from the game's trade history.
-Crafting log and market: more exact prices for materials that are traded in several currencies.
+Crafting log: after Done, a summary plays every step of the craft, with the item, the cost and what changed.
+Crafting log: share a craft as a GIF, a picture, or a file that friends open in AutoCraft.
+Crafting log: Void Flux and the other fluxes come first when a resistance turned into another one, also for hybrids.

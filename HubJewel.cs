@@ -80,6 +80,7 @@ namespace AutoCraft
             var tabs = Ui.Seg(jewelView, v => { jewelView = v; jewelPick = null; find = ""; result = null; resultText = ""; Go("jewel"); }, "roll", "Roll", "log", "Past rolls").Center();
             tabs.IsEnabled = !running;
             bool craft = jewelView == "craft";
+            if (craft && story != null && !running) return StoryPage();
             Button rate = Ui.Ghost(RateText(), () => { jewelView = "roll"; result = null; resultText = ""; jewelPick = jewelPick == "rate" ? null : "rate"; find = ""; FetchRates(false); Go("jewel"); });
             rate.HorizontalAlignment = HorizontalAlignment.Right;
             rate.IsEnabled = !running;
@@ -98,7 +99,7 @@ namespace AutoCraft
                 right.HorizontalAlignment = HorizontalAlignment.Right;
                 right.IsEnabled = !running;
             }
-            var links = Ui.Row(craft ? Link("Gear rolling", () => { jewelView = "roll"; Go("jewel"); }) : Link("Crafting log", OpenLog), right);
+            var links = Ui.Row(craft && craftAt != null && Story.Worth(craftAt) ? Link("Summary", () => OpenStory(craftAt, true)) : null, craft ? Link("Gear rolling", () => { jewelView = "roll"; Go("jewel"); }) : Link("Crafting log", OpenLog), right);
             links.HorizontalAlignment = HorizontalAlignment.Right;
             return Page(TopBar(craft ? "Crafting log" : "Gear rolling", craft ? null : tabs, links), running ? Rolling() : jewelView == "log" ? LogPage() : jewelView == "craft" ? CraftPage() : jewelPick == "start" ? StartPage() : jewelPick == "gear" ? GearPage() : result != null || resultText.Length > 0 ? JewelResult() : jewelPick == "mods" ? JewelPicker() : RollPage());
         }

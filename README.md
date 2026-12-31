@@ -150,10 +150,12 @@ Settings are in `jewel.json`, the log in `jewel-log.json`. Both stay on this PC.
 Gear rolling > Crafting log keeps what happens to an item after rolling. Start a new item, or press "Keep crafting, log the steps" on a rolled one, which brings its base cost and orbs along.
 
 - **F7 is the main way.** Use a currency in the game, hover the item and press F7. The app copies the item once per press, compares it with the step before and shows what came, went or changed. Each step keeps its own copy of the item; click a step to see it.
-- The app then lists only what can make that change. A magic item that goes from one to two modifiers gets the augmentation orbs, never a Regal Orb. If only one material fits, it is filled in. You can also choose later.
+- The app then lists only what can make that change. A magic item that goes from one to two modifiers gets the augmentation orbs, never a Regal Orb. What is made for exactly that change comes first: a flux when a resistance turned into another one, one of Aldur's runes when the elements of a weapon turned. After that comes what you use most. If only one material fits, it is filled in. You can also choose later.
 - A step can hold many orbs, for example 150 Chaos Orbs. Omens that fit the change are one click away.
 - Everything also works by hand: the last combinations with one click, or "All materials" with a search. "Other cost" is for everything else.
 - Prices come from the in-game currency exchange when a step is logged, and can be typed over. The bar at the bottom adds up the item, the rolling and all steps. **Done** asks what happens with the item (for sale, sold, kept, failed) and for how much, and shows the profit. An item for sale has a **Sold** button for later.
+- **Summary**: after Done, and when you open a finished item, the item is shown like in the game while a bar plays its steps: what was used, what it cost, what changed. Click a step, pause with space, or use the arrow keys.
+- **Share** saves the summary as a GIF, as a picture, or as a `.craft` file that others open with **Open a shared craft**. Your price stays out unless you turn it on, and your note is never in it. Nothing is sent anywhere.
 
 The rules for what fits are in `Fit.cs`. The ? next to a page's title opens a short guide.
 
@@ -205,7 +207,7 @@ Raise `Version` in `Hub.cs`, write what is new in `notes.txt` (one line each) an
 
 ## Credits
 
-Game data and icons belong to Grinding Gear Games. Modifier lists are made with data from [RePoE](https://github.com/repoe-fork/repoe-fork.github.io) and [poe2db](https://poe2db.tw/) (CC BY-NC-SA 3.0), and the older amulet list partly from poe2db or [Craft of Exile](https://www.craftofexile.com/). The font is Geist (SIL Open Font License, see `fonts/LICENSE.txt`).
+Game data and icons belong to Grinding Gear Games. Modifier lists are made with data from [RePoE](https://github.com/repoe-fork/repoe-fork.github.io) and [poe2db](https://poe2db.tw/) (CC BY-NC-SA 3.0), and the older amulet list partly from poe2db or [Craft of Exile](https://www.craftofexile.com/). The fonts are Geist and Alegreya SC (SIL Open Font License, see `fonts/LICENSE.txt`).
 
 ## Note
 

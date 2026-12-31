@@ -41,6 +41,7 @@ namespace AutoCraft
                 var a = new Application { ShutdownMode = ShutdownMode.OnExplicitShutdown };
                 var h = new Hub(true) { Left = 0, Top = 0, WindowStartupLocation = WindowStartupLocation.Manual };
                 h.Show();
+                Hub.ShotDir = dir;
                 h.Demo((name, w) => Save(w, Path.Combine(dir, name + ".png")));
                 h.Close();
                 return 0;
@@ -78,6 +79,8 @@ namespace AutoCraft
             try { return TabletOdds.Download(TabletMods.Load(File.ReadAllText(Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "tablet-mods.json")))).Weights.Count + " tablet estimates found"; }
             catch (Exception e) { return "tablet estimates not available: " + e.Message; }
         }
+
+        internal static string ShotDir = "";
 
         // Walks through the pages the way a player would.
         internal void Demo(Action<string, Window> shot)
@@ -233,7 +236,7 @@ namespace AutoCraft
         {
             var m = new JewelMods(DemoGear());
             var all = new JavaScriptSerializer { MaxJsonLength = int.MaxValue }.Deserialize<List<Material>>(File.ReadAllText(Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "materials.json")));
-            return all.Where(x => x.Group == "Essences" || x.Group == "Alloys" || x.Name.EndsWith("Rune") || x.Name.StartsWith("Bloodvial") || x.Group == "Orbs" || x.Group == "Omens" || x.Name.Contains("Collarbone") || x.Name.Contains("the Abyss")).Select(x => x.Art).Concat(m.Kinds.Select(k => m.Bases(k.Id)[0]).Concat(m.Kinds.Select(k => Book.Face(m, k.Id))).Concat(m.Bases("Gloves Str Dex")).Concat(m.Bases("Bow")).Concat(new[] { "Greatsword", "Heavy Belt", "Prismatic Ring", "Stellar Amulet", "Solar Amulet" }.Select(n => m.Base(n))).Select(b => b.Art)).ToList();
+            return all.Where(x => x.Group == "Essences" || x.Group == "Alloys" || x.Name.EndsWith("Rune") || x.Name.StartsWith("Bloodvial") || x.Group == "Orbs" || x.Group == "Omens" || x.Name.Contains("Collarbone") || x.Name.EndsWith("Catalyst") || x.Name == "Void Flux" || x.Name.Contains("the Abyss")).Select(x => x.Art).Concat(m.Kinds.Select(k => m.Bases(k.Id)[0]).Concat(m.Kinds.Select(k => Book.Face(m, k.Id))).Concat(m.Bases("Gloves Str Dex")).Concat(m.Bases("Bow")).Concat(new[] { "Greatsword", "Heavy Belt", "Prismatic Ring", "Stellar Amulet", "Solar Amulet", "Amber Amulet" }.Select(n => m.Base(n))).Select(b => b.Art)).ToList();
         }
 
         void DemoJewel(Action<string> take, Action<string> shotAsIs, Action<string, Window> shot)
@@ -437,8 +440,8 @@ namespace AutoCraft
             EditStep(craftAt.Steps[1]); take("78-craft-edit"); press("Cancel"); stepAt = null; adding = true; Render();
             press("Other cost"); tray[0].Name = "Bought the base again"; press("Mirror of Kalandra"); app.InChaos = true; take("79-craft-other-cost"); tray.Clear(); adding = false; take("80-craft-in-chaos"); app.InChaos = false;
             press("Done"); take("80-finish-no-price"); finishWorth = 20; ShowFinish(); take("80-finish"); press("Save");
-            if (craftAt != null || crafts[0].Status != CraftRecord.ForSale || crafts[0].Worth != 20) throw new Exception("Done did not finish the item");
-            take("80-finish-saved"); toast.Child = null; OpenCraft(crafts[0]); take("80-craft-for-sale"); press("Sold"); take("81-finish-sold"); CloseFinish(); OpenFinish(craftAt, CraftRecord.Failed); take("81-finish-failed"); CloseFinish();
+            if (story == null || story.Craft != crafts[0] || crafts[0].Status != CraftRecord.ForSale || crafts[0].Worth != 20) throw new Exception("Done did not finish the item");
+            take("80-finish-saved"); press("All items"); if (story != null || craftAt != null) throw new Exception("All items did not close the summary"); take("80-craft-list-sale"); toast.Child = null; OpenCraft(crafts[0]); take("80-craft-for-sale"); press("Sold"); take("81-finish-sold"); CloseFinish(); OpenFinish(craftAt, CraftRecord.Failed); take("81-finish-failed"); CloseFinish();
             craftAt.Status = CraftRecord.Sold;
             take("81-craft-sold");
             // a magic item from one to two modifiers: a Regal Orb is impossible
@@ -446,6 +449,7 @@ namespace AutoCraft
             NewCraft(); take("82-craft-new"); Snapped(whiteHead + life, null); Snapped(whiteHead + life + crit, null); take("82-craft-magic");
             if (Buttons(this).Any(b => System.Windows.Automation.AutomationProperties.GetName(b).Contains("Regal"))) throw new Exception("a Regal Orb was offered for a magic item");
             crafts.Remove(craftAt); craftAt = crafts[0];
+            { CraftRecord was = craftAt; DemoStory(take, press, (n, b) => File.WriteAllBytes(Path.Combine(ShotDir, n), b)); craftAt = was; }
             crafts.Insert(0, new CraftRecord { Start = "2026-12-30T20:00:00", Name = "Prismatic Ring", Kind = "Ring", Cost = 2.5, Status = CraftRecord.Failed });
             crafts.Insert(0, new CraftRecord { Start = "2026-12-30T19:00:00", Name = "Heavy Belt", Kind = "Belt", Cost = 0.02 });
             jewelView = "log"; take("84-log-moved"); logAt = rolled[5]; take("85-log-moved-item"); logAt = null;
