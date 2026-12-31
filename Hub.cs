@@ -447,7 +447,7 @@ namespace AutoCraft
             };
             bool craft = mode != 2, sort = mode != 1;
             Func<FrameworkElement> next = () => Ui.Line(Ui.Next, 20, Ui.Dim).At(0, 0, 14);
-            var steps = Ui.Box(Ui.Columns(new double[] { 0, 36, 0, 36, 0, 36, 0 }, orb("Orb of Alchemy", "Alchemy", "Makes it rare", craft), next(), orb("Exalted Orb", "Exalt", "Until it is full", craft), next(), orb("Vaal Orb", "Corrupt", "Can change the tier", craft), next(),
+            var steps = Ui.Box(Ui.Columns(new double[] { 0, 36, 0, 36, 0, 36, 0 }, orb("Orb of Alchemy", "Alchemy", "Makes it rare", craft), next(), orb("Exalted Orb", "Exalt", "Until it is full", craft), next(), orb("Vaal Orb", "Corrupt", "May change tier", craft), next(),
                 orb(Icons.Waystone(16), "Sort", "Into your tabs", sort)), 16, null, 18);
 
             var rules = new StackPanel();
