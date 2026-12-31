@@ -1,4 +1,4 @@
-// The quick wheel without its windows: what is in it, which name the mouse points at, how a text gets into the game, and mouse buttons as keys.
+// The quick wheel and its shortcuts, without windows: what is in it, which name the mouse points at, how a text gets into the game, and mouse buttons as keys.
 // The wheel over the game and its page are in HubWheel.cs. TestSearch.cs checks the parts without Windows calls.
 //
 // One choice does one thing: it fills in one search, or it sends one line to the chat. It never does anything by itself.
@@ -26,7 +26,12 @@ namespace AutoCraft
         public string Line { get; set; }  // the text, not for a saved search
         public string Id { get; set; }    // StashSearch.Id, only for a saved search
 
-        public WheelItem() { Name = ""; Icon = ""; Kind = Chat; Line = ""; Id = ""; }
+        public string Key { get; set; }   // a key of its own that does this at once, or ""
+        public bool KeyOnly { get; set; } // not in the wheel
+
+        public WheelItem() { Name = ""; Icon = ""; Kind = Chat; Line = ""; Id = ""; Key = ""; }
+
+        public HotKey Own() { HotKey k = HotKey.Parse(Key); return k != null && k.Problem() == null ? k : null; }
 
         // One line. A chat line without / or @ would be read by everybody, so it becomes a command.
         public static string Clean(string kind, string s)

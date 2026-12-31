@@ -149,8 +149,24 @@ namespace AutoCraft
 
         // ---------- the first ones ----------
 
-        // Examples that can really drop, so the list shows what it is for.
-        public static List<StashSearch> Examples(SearchBook book)
+        // One that can really drop. The player adds the rest.
+        public static List<StashSearch> Examples()
+        {
+            return new List<StashSearch> { new StashSearch { Name = "T15+ with 120% drop chance", Tiers = { 15, 16 }, Props = { { "Waystone Drop Chance", 120 } } } };
+        }
+
+        // Version 1.14 to 1.16 began with five examples. The ones that nobody changed make room for the new one.
+        public static bool DropOld(List<StashSearch> all, SearchBook book)
+        {
+            List<StashSearch> old = Samples(book);
+            if (all.RemoveAll(s => old.Any(o => o.Name == s.Name && o.Kind == s.Kind && o.Build(book) == s.Build(book))) == 0) return false;
+            StashSearch first = Examples()[0];
+            if (!all.Any(s => s.Name == first.Name)) all.Insert(0, first);
+            return true;
+        }
+
+        // The five old examples, also for the pictures of the pages.
+        public static List<StashSearch> Samples(SearchBook book)
         {
             Func<string, string, string> mod = (kind, start) => { SearchMod m = book.For(kind).FirstOrDefault(x => x.Text.StartsWith(start)); return m == null ? null : m.Text; };
             Func<StashSearch, string[], string[], StashSearch> with = (s, want, avoid) =>
