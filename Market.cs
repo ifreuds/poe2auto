@@ -130,7 +130,7 @@ namespace AutoCraft
                 byte[] b = Encoding.UTF8.GetBytes(new JavaScriptSerializer().Serialize(query));
                 zip.Write(b, 0, b.Length);
             }
-            return "https://pathofexile2.com/trade/search/poe2/" + Uri.EscapeDataString(league) + "/" + Convert.ToBase64String(to.ToArray()).TrimEnd('=').Replace('+', '-').Replace('/', '_');
+            return "https://www.pathofexile.com/trade2/search/poe2/" + Uri.EscapeDataString(league) + "/" + Convert.ToBase64String(to.ToArray()).TrimEnd('=').Replace('+', '-').Replace('/', '_');
         }
 
         internal static Dictionary<string, object> Obj(params object[] namesAndValues)
