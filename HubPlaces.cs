@@ -6,9 +6,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
-using System.Windows;
 using System.Windows.Controls;
-using System.Windows.Media;
 
 namespace AutoCraft
 {
@@ -86,13 +84,6 @@ namespace AutoCraft
             p.Open();
         }
 
-        static IEnumerable<double> Offsets(DependencyObject o)
-        {
-            var s = o as ScrollViewer;
-            if (s != null) yield return s.VerticalOffset;
-            for (int i = 0; i < VisualTreeHelper.GetChildrenCount(o); i++) foreach (double d in Offsets(VisualTreeHelper.GetChild(o, i))) yield return d;
-        }
-
         // Part of the check on Windows: leaves every section somewhere, walks through the others and comes back.
         void CheckPlaces()
         {
@@ -116,10 +107,10 @@ namespace AutoCraft
 
             Visit("mods"); must(bookKind == "Ring" && find == "fire" && app.BookLevel == 71 && modsOpen.Count > 0, "the mod book forgot the item type, the search or the open lines");
             // the real list, in a low window: it must stand where it was
-            root.Height = 600; find = ""; scrolled["mods-Prefix"] = scrolled["mods-Suffix"] = 40; draw();
+            root.Height = 600; find = ""; scrolled["mods-Prefix"] = scrolled["mods-Suffix"] = 20; draw();
             Go("home"); draw(); Visit("mods"); UpdateLayout();
             for (int i = 0; i < 4; i++) Dispatcher.Invoke((Action)(() => { }), System.Windows.Threading.DispatcherPriority.ApplicationIdle);
-            must(Offsets(this).Count(o => o == 40) == 2, "the lists of the mod book stand at " + string.Join(", ", Offsets(this).Select(o => o.ToString()).ToArray()));
+            must(Inside<ScrollViewer>(this).Select(v => v.VerticalOffset).Count(o => o == 20) == 2, "the lists of the mod book stand at " + string.Join(", ", Inside<ScrollViewer>(this).Select(v => v.VerticalOffset).Select(o => o.ToString()).ToArray()));
             root.Height = 740;
             OpenBook("Amulet", 0, null, null); Visit("way"); Visit("mods"); must(bookKind == "Amulet", "the mod book shows an older item type");
             Visit("way"); must(kind == "way" && view == "sort" && picked == 1, "waystones forgot the page or the rule");
