@@ -176,10 +176,10 @@ namespace AutoCraft
                 string id = x;
                 MarketItem i = l.Get(id);
                 var q = new Quote(l, i, PinUnit(i));
-                Image pic = Icons.Art(i.Art, 26);
+                Image pic = Icons.Art(i.Art, pinsThin ? 22 : 24);
                 TextBlock price = NoWrap(Ui.Text(pinsThin ? q.Tiny : q.Price, pinsThin ? 12 : 15));
                 UIElement face = pinsThin ? (UIElement)Ui.Col(pic.Center(), price.Center()) : Ui.Split(Ui.Row(pic.At(0, 0, 12), price), ChangeText(q, 14));
-                Button b = Ui.Raw(face, () => { mktAt = id; Go("market"); }, Ui.None, Ui.Raised, Ui.Hover, 10, pinsThin ? 48 : 34, pinsThin ? 0 : 12);
+                Button b = Ui.Raw(face, () => { mktAt = id; Go("market"); }, Ui.None, Ui.Raised, Ui.Hover, 10, pinsThin ? 42 : 28, pinsThin ? 0 : 12);
                 b.HorizontalAlignment = HorizontalAlignment.Stretch;
                 if (!pinsThin) b.HorizontalContentAlignment = HorizontalAlignment.Stretch;
                 b.ToolTip = FullName(i) + "\n" + (q.Unit == MarketList.PerDivine ? MarketList.Number(q.Now) + " for 1 Divine Orb" : q.Price) + (q.Moved.Length > 0 ? ", " + q.Moved + " in 24 hours" : "") + "\nDrag to move it. Right-click to change the currency.";
@@ -192,7 +192,7 @@ namespace AutoCraft
             pinsHere.Margin = pinsThin ? new Thickness(-9, 0, -9, 0) : new Thickness(0);
             if (rows.Count == 0) { pinsHere.Content = null; return; }
             FrameworkElement all = Draggable(p, rows, (a, b) => MovePin(ids[a], ids[b]));
-            pinsHere.Content = pinsThin ? all : Ui.Col(Ui.Hint("Pinned").At(14, 0, 0, 4), all);
+            pinsHere.Content = Ui.Col(new Border { Height = 1, Background = Ui.Hover, Margin = new Thickness(pinsThin ? 17 : 12, 4, pinsThin ? 17 : 12, 5) }, all);
         }
 
         void MovePin(string id, string to)
@@ -503,7 +503,6 @@ namespace AutoCraft
 
             foreach (string u in MarketList.Units.Where(u => u != q.Unit)) p.Children.Add(Ui.Split(Ui.Text("In " + u, 16, Ui.Dim), Ui.Text(new Quote(l, i, u).Price, 16, null, true)).At(0, 2, 0, 2));
             p.Children.Add(Ui.Split(Ui.Text(i.Exchange ? "Traded in 24 hours" : "On sale", 16, Ui.Dim), Ui.Text(i.Exchange ? MarketList.Volume(i) : i.Listed.ToString("#,0", CultureInfo.InvariantCulture), 16, null, true)).At(0, 2, 0, 2));
-            if (pinned) { Button unit = UnitButton(i); p.Children.Add(Ui.Split(Ui.Text("In the menu", 16, Ui.Dim).Middle(), unit).At(0, 3)); }
             if (i.Unsure) p.Children.Add(Ui.Text(i.Exchange ? "Few trades, so the price can be off." : "Few on sale, so the price can be off.", 14, Ui.Amber).At(0, 6));
 
             Button pin = Ui.Raw(Ui.Row(StarIcon(pinned, 20).At(0, 0, 10), NoWrap(Ui.Text(pinned ? "Unpin" : i.Kind == MarketList.Uniques ? "Pin" : "Pin to the menu", 16, Brushes.White, true))), () => Pin(i.Id), pinned ? Ui.Picked : Ui.Main, pinned ? Ui.Track : Ui.MainHover, Ui.MainDown, 12, 46, 16);
@@ -524,7 +523,6 @@ namespace AutoCraft
 
     static class MarketLook
     {
-        public static T Middle<T>(this T e) where T : FrameworkElement { e.VerticalAlignment = VerticalAlignment.Center; return e; }
         public static T TopLeft_<T>(this T e) where T : FrameworkElement { e.VerticalAlignment = VerticalAlignment.Top; e.HorizontalAlignment = HorizontalAlignment.Left; return e; }
     }
 }
