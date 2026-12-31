@@ -163,7 +163,7 @@ namespace AutoCraft
             Func<string, PriceValue> val = id => s.Values.First(v => v.Id == id);
             Check(Math.Abs(val("pdps").At(PriceSearch.ThisRoll) - 482.5 * 1.2) < 1 && Math.Abs(val("edps").At(PriceSearch.ThisRoll) - 53) < 0.1 && Math.Abs(val("dps").At(PriceSearch.ThisRoll) - 632) < 1, "damage per second: " + val("dps").Say() + " = " + val("pdps").Say() + " + " + val("edps").Say());
             Check(Math.Abs(val("pdps").Of(PriceSearch.ThisTier) - (135.5 + 46) * 2.35 * 1.2) < 4 && val("pdps").On && !val("dps").On, "with the lowest rolls of the tiers: " + val("pdps").Of(PriceSearch.ThisTier));
-            Check(s.Rows[0].On && !s.Rows[1].On && s.Inside(s.Rows[2]) == null, "a fractured modifier is still asked for, the increase is part of the damage, fire is not");
+            Check(!s.Rows[0].On && s.Rows[0].CanFracture && !s.Rows[1].On && s.Inside(s.Rows[2]) == null, "what is part of the damage starts off, fractured or not, fire is not part of it");
             s = PriceSearch.Of(blade.Replace("Fire Damage: 39-67 (fire)", "Fire Damage: 39-67 (fire)\r\nCold Damage: 10-20 (cold)").Replace("Item Level: 80\r\n--------\r\n", "Item Level: 80\r\n--------\r\nAdds 10 to 20 Cold Damage (rune)\r\n--------\r\n"), mods, stats, new List<string>()).With(stats);
             Check(Math.Abs(val("edps").At(PriceSearch.ThisRoll) - 53) < 0.1, "damage from a rune does not count");
             Check(Read("Rings", "Sapphire Ring", Block("Suffix", 1, "+45(41-45)% to Fire Resistance")).Values.Count == 0, "a ring has no such number");
@@ -181,6 +181,40 @@ namespace AutoCraft
             s.AsTotal = true; s.Total.WithImplicit = false;
             Check(Json(s).Contains("\"type\":\"weight\",\"value\":{\"min\":82}") && Json(s).Contains("explicit.stat_" + Chaos + "\",\"value\":{\"weight\":1.71}") && !Json(s).Contains("\"count\""), "in the total T1 chaos counts as T1 elemental: 41 + 41");
             Check(PriceSearch.Of("Item Class: Rings\r\nRarity: Rare\r\nTest Name\r\nSapphire Ring\r\n--------\r\nItem Level: 82\r\n--------\r\n" + Block("Suffix", 1, "+26(24-27)% to Chaos Resistance"), mods, stats, new[] { dark.Group }).Rows[0].Similar, "the choice for chaos is remembered");
+
+            // a fractured resistance next to the total
+            s = Read("Rings", "Sapphire Ring", Block("Fractured Suffix", 1, "+45(41-45)% to Fire Resistance"), Block("Suffix", 5, "+22(21-25)% to Lightning Resistance"));
+            s.SetTotal(true); bool off = !s.Rows[0].On && !Json(s).Contains("fractured."); s.SetTotal(false);
+            Check(off && s.Rows[0].On, "a fractured resistance starts off next to the total, and on when they are asked for one by one");
+
+            // tablets, waystones, flasks, charms, relics, gems
+            var tabs = TabletMods.Load(File.ReadAllText("tablet-mods.json", Encoding.UTF8));
+            Func<string, string, string, string, PriceSearch> other = (cls, rarity, name, rest) => PriceSearch.Of("Item Class: " + cls + "\r\nRarity: " + rarity + "\r\n" + name + "\r\n--------\r\n" + rest, mods, stats, new List<string>(), tabs).With(stats);
+            s = other("Tablet", "Magic", "Breeding Abyss Tablet of Hollows", "Item Level: 80\r\n--------\r\n{ Implicit Modifier }\r\nAdds Abysses to a Map\r\n9 uses remaining\r\n--------\r\n" + Block("Prefix", 1, "6(5-7)% increased Pack Size in Map").Replace("\"x\"", "\"Breeding\"") + Block("Suffix", 1, "Map contains an additional Abyss").Replace("\"x\"", "\"of Hollows\""));
+            Check(s.Known && s.Unknown == 0 && s.Rows.Count == 2 && s.Rows[0].Lines[0].Min == 5 && s.Rows[1].Lines[0].Value == 0, "a magic tablet, from 5%");
+            Check(Json(s).Contains("\"type\":\"Abyss Tablet\"") && Json(s).Contains("map.tablet") && Json(s).Contains("\"rarity\":{\"option\":\"magic\"}") && Json(s).Contains("remaining\",\"value\":{\"min\":9}") && Json(s).Contains("explicit.stat_2017682521\",\"value\":{\"min\":5}") && Json(s).Contains("explicit.stat_1070816711") && Json(s).Contains("explicit.stat_3490187949"), "its search: " + Json(s));
+            foreach (string type in TabletMods.Types)
+                foreach (TabletMod m in tabs.For(type))
+                {
+                    PriceSearch one = other("Tablet", "Rare", "Test\r\n" + type + " Tablet", "5 uses remaining\r\n--------\r\n" + Block(m.IsPrefix ? "Prefix" : "Suffix", 1, System.Text.RegularExpressions.Regex.Replace(m.Text, "\\(\\d+-\\d+\\)", m.Highest + "$0")).Replace("\"x\"", "\"" + m.Name + "\""));
+                    if (one.Rows.Count != 1 || !Json(one).Contains("explicit.stat_" + m.Trade[0]) || one.Rows[0].Lines[0].Min != m.Lowest) Check(false, "tablet modifier " + m.Text);
+                }
+            string way = "Pack Size: +16%\r\nItem Rarity: +14%\r\nWaystone Drop Chance: +117%\r\n--------\r\n" + Block("Prefix", 1, "Monsters deal 17(15-19)% of Damage as Extra Fire") + Block("Suffix", 1, "-7(8-6)% maximum Player Resistances");
+            s = other("Waystones", "Rare", "Test\r\nWaystone (Tier 15)", way + "--------\r\nCorrupted\r\n");
+            Check(s.Unknown == 0 && s.Rows.Count == 2 && s.Rows.All(r => !r.On) && Json(s).Contains("map.waystone") && Json(s).Contains("\"map_tier\":{\"min\":15,\"max\":15}") && Json(s).Contains("\"map_bonus\":{\"min\":110}") && Json(s).Contains("\"corrupted\":{\"option\":\"true\"}") && !Json(s).Contains("stat_") && !Json(s).Contains("map_iir") && !Json(s).Contains("\"type\":\"Waystone"), "a waystone: " + Json(s));
+            s.Rows[1].On = true; s.SameCorrupted = false;
+            Check(Json(s).Contains("explicit.stat_3376488707\",\"value\":{\"max\":-") && !Json(s).Contains("misc_filters"), "less maximum resistance is a negative number");
+            string waystones = string.Join("; ", new JavaScriptSerializer().Deserialize<List<WaystoneMod>>(File.ReadAllText("waystone-mods.json", Encoding.UTF8)).Where(m => m.Text.Split(';').All(l => stats.Find(l.Trim(), "Waystones") == null)).Select(m => m.Text).ToArray());
+            Check(waystones == "", "every waystone modifier has a filter, except: " + waystones);
+            s = other("Life Flasks", "Magic", "Doctor's Ultimate Life Flask of the Test", Block("Prefix", 2, "60(56-60)% increased Recovery rate"));
+            Check(Json(s).Contains("\"type\":\"Ultimate Life Flask\"") && !Json(s).Contains("category"), "a flask by its base: " + Json(s));
+            s = other("Charms", "Magic", "Analyst's Ruby Charm", Block("Prefix", 2, "23(21-25)% increased Duration"));
+            Check(Json(s).Contains("\"type\":\"Ruby Charm\"") && Json(s).Contains("flask.charm") && Json(s).Contains("explicit.stat_2541588185\",\"value\":{\"min\":21}"), "a charm, with its own duration");
+            s = other("Relics", "Magic", "Brightening Urn Relic", Block("Prefix", 1, "27(25-29)% increased Honour restored"));
+            Check(Json(s).Contains("\"type\":\"Urn Relic\"") && Json(s).Contains("sanctum.stat_1583320325\",\"value\":{\"min\":25}"), "a relic: " + Json(s));
+            s = other("Skill Gems", "Gem", "Ice Nova", "Spell, Cold\r\nLevel: 19\r\nQuality: +20% (augmented)\r\n");
+            Check(Json(s).Contains("\"type\":\"Ice Nova\"") && Json(s).Contains("\"gem_level\":{\"min\":19}") && Json(s).Contains("\"quality\":{\"min\":20}") && !Json(s).Contains("rarity"), "a gem: " + Json(s));
+            Check(!other("Stackable Currency", "Currency", "Chaos Orb", "Stack Size: 5/20\r\n").Known, "currency has no search here");
 
             // every modifier of every type can be read and asked for
             int bad = 0;

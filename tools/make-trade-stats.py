@@ -3,7 +3,8 @@
 # One line per text, as CraftParser.Normalize writes it: "+#% to fire resistance": "3372524247 efdc"
 # A line that means something else on some items has a second entry with the Item Class in front, "boots: #% increased armour":
 # armour, shields and weapons have "local" modifiers, which count for the item itself and have ids of their own on the site.
-#   numbers = the ids, then the kinds the site knows (e explicit, f fractured, d desecrated, c crafted), then "-" if a lower number is asked for with a minus.
+# Flasks, charms, waystones and relics have such entries too, for the lines that only they have.
+#   numbers = the ids, then the kinds the site knows (e explicit, f fractured, d desecrated, c crafted, s sanctum), then "-" if a lower number is asked for with a minus.
 import json, os, re, struct, urllib.request
 
 SITE = 'https://repoe-fork.github.io/poe2/'
@@ -62,16 +63,18 @@ assert same > 2000, 'the site makes its ids in another way now'
 # What the modifiers of each item class really are.
 bases, mods, classes = get('base_items'), get('mods'), get('item_classes')
 gear = json.load(open(os.path.join(here, '..', 'gear-data.json'), encoding='utf-8'))
-wanted = {k['Class'] for k in gear['Kinds']}
-affixes = [m for m in mods.values() if m['domain'] == 'item' and m['generation_type'] in ('prefix', 'suffix') and m.get('text')]
+flasks = {'Life Flasks', 'Mana Flasks', 'Charms'}
+wanted = {k['Class'] for k in gear['Kinds']} | flasks
+affixes = [m for m in mods.values() if m['domain'] in ('item', 'flask') and m['generation_type'] in ('prefix', 'suffix') and m.get('text')]
 real, seen = {}, set()
 for b in bases.values():
     name = classes.get(b['item_class'], {}).get('name')
-    if name not in wanted or b['domain'] != 'item' or b['release_state'] != 'released': continue
+    if name not in wanted or b['domain'] != ('flask' if name in flasks else 'item') or b['release_state'] != 'released': continue
     tags = set(b['tags']) | {t for i in b['implicits'] for t in mods.get(i, {}).get('adds_tags', [])}
     if (name, tuple(sorted(tags))) in seen: continue
     seen.add((name, tuple(sorted(tags))))
     for m in affixes:
+        if m['domain'] != b['domain']: continue
         if next((w['weight'] for w in m['spawn_weights'] if w['tag'] in tags), 0) <= 0: continue
         has = {s['id'] for s in m['stats']}
         for line in re.sub(r'\(-?[\d.]+-+-?[\d.]+\)', '#', plain(m['text']).replace('\u2014', '-').replace('\u2013', '-')).split('\n'):
@@ -79,12 +82,32 @@ for b in bases.values():
                 if ids[0] in has: real.setdefault((norm(line), name), set()).add(site_id(ids))
 known = {t['id'].split('stat_')[-1] for e in data for t in e.get('trade_stats') or []}
 for (line, name), ids in real.items():
+    if line not in out: out[name.lower() + ': ' + line] = {'ids': sorted(ids), 'kinds': {'e'}, 'minus': False}; continue
     if ids == set(out[line]['ids']): continue
     # an id the list does not know is only right for a local stat
     if any(i not in known and not any('local' in s[0] for s in stats_of[line] if site_id(s) == i) for i in ids): continue
     out[name.lower() + ': ' + line] = dict(out[line], ids=sorted(ids))
 
-rows = ['%s: "%s %s%s"' % (json.dumps(k, ensure_ascii=False), ' '.join(v['ids']), ''.join(c for c in 'efdc' if c in v['kinds']), '-' if v['minus'] else '') for k, v in sorted(out.items())]
+# Waystones print a loss as "-8%", the site counts it as a negative number.
+for m in mods.values():
+    if m['domain'] != 'area' or not m.get('text') or not any(w['weight'] > 0 and w['tag'].startswith(('map_key', 'default')) for w in m['spawn_weights']): continue
+    for line in re.sub(r'\(-?[\d.]+-+-?[\d.]+\)', '#', plain(m['text'])).split('\n'):
+        t = norm(line)
+        if t.startswith('-#') and t not in out and t[1:] in out: out['waystones: ' + t] = dict(out[t[1:]], minus=True)
+
+# The translation has no id for this one, but its name gives it.
+out['charms: #% increased duration'] = {'ids': [site_id(['local_charm_duration_+%'])], 'kinds': {'e'}, 'minus': False}
+
+# Relics of the Trial of the Sekhemas have a list of their own.
+for entry in get('stat_translations/sanctum_relic_stat_descriptions'):
+    ids = sorted({t['id'].split('stat_')[-1] for t in entry.get('trade_stats') or [] if t['type'] == 'sanctum'})
+    if not ids: continue
+    for e in entry['English']:
+        text = plain(e['string'])
+        for i, f in enumerate(e['format']): text = text.replace('{%d}' % i, f if f != 'ignore' else '')
+        if '\n' not in text: out.setdefault('relics: ' + norm(text), {'ids': ids, 'kinds': {'s'}, 'minus': any('negate' in h for h in e['index_handlers'])})
+
+rows = ['%s: "%s %s%s"' % (json.dumps(k, ensure_ascii=False), ' '.join(v['ids']), ''.join(c for c in 'efdcs' if c in v['kinds']), '-' if v['minus'] else '') for k, v in sorted(out.items())]
 with open(os.path.join(here, '..', 'trade-stats.json'), 'w', encoding='utf-8', newline='\n') as f:
     f.write('{\n' + ',\n'.join(rows) + '\n}\n')
 
