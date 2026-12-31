@@ -292,6 +292,8 @@ namespace AutoCraft
             bookLevelBox.RaiseEvent(new System.Windows.Input.MouseButtonEventArgs(System.Windows.Input.Mouse.PrimaryDevice, 0, System.Windows.Input.MouseButton.Left) { RoutedEvent = PreviewMouseDownEvent });
             if (bookLevelBox.IsKeyboardFocused && bookLevelBox.SelectedText != bookLevelBox.Text) throw new Exception("a click does not select the whole item level");
             if (!bookLevelBox.IsKeyboardFocused) throw new Exception("a click does not reach the item level");
+            string levelBefore = bookLevelBox.Text; bookLevelBox.Text = "881";
+            if (bookLevelBox.Text != levelBefore) throw new Exception("the item level takes 881");
             OpenBook("Two-hand sword", 70, jewelMods.Base("Greatsword"), Seen()); modsOpen.Add("prefix: Adds # to # Fire Damage"); take("65-book-item"); modsOpen.Clear();
             foreach (int at in library.For(bookKind).Select(e => BookSectionOf(e)).Distinct().ToList()) { bookSection = at; take("66-book-other-" + at); }
             bookSection = -1; app.BookLevel = 82; page = "jewel";
