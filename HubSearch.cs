@@ -365,7 +365,7 @@ namespace AutoCraft
             StashSearch s = SearchNow().Copy();
             s.Name = name.Length > 0 ? name : (s.Kind == StashSearch.Way ? "Waystones" : s.Kind == StashSearch.Tab ? "Tablets" : s.Type.Length > 0 ? s.Type : "Gear");
             int at = searchOpen != null && searchOpen.Name == s.Name ? searches.IndexOf(searchOpen) : -1;
-            if (at >= 0) searches[at] = s; else { s.Id = NewId(); searches.Add(s); }
+            if (at >= 0) { s.Id = searchOpen.Id; searches[at] = s; } else { s.Id = NewId(); searches.Add(s); }
             if (searchInWheel != InWheel(s)) { PutInWheel(s, searchInWheel); SaveApp(); }
             searchOpen = s; searchNaming = false;
             SaveSearches(); Render();
