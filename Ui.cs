@@ -412,19 +412,39 @@ namespace AutoCraft
 
         public static BitmapSource Picture(string name) { return Load(name); }
 
+        // Every new pixel is the average of all the old ones it covers. WPF's own scaling leaves most of them out.
+        static BitmapSource Smaller(BitmapSource big, int size)
+        {
+            var from = new FormatConvertedBitmap(big, PixelFormats.Pbgra32, null, 0);
+            int w = from.PixelWidth, h = from.PixelHeight;
+            byte[] old = new byte[w * h * 4], now = new byte[size * size * 4];
+            from.CopyPixels(old, w * 4, 0);
+            double sx = (double)w / size, sy = (double)h / size;
+            for (int y = 0; y < size; y++)
+                for (int x = 0; x < size; x++)
+                {
+                    var sum = new double[4];
+                    double all = 0;
+                    for (int v = (int)(y * sy); v < Math.Min(h, (y + 1) * sy); v++)
+                        for (int u = (int)(x * sx); u < Math.Min(w, (x + 1) * sx); u++)
+                        {
+                            double part = (Math.Min(v + 1, (y + 1) * sy) - Math.Max(v, y * sy)) * (Math.Min(u + 1, (x + 1) * sx) - Math.Max(u, x * sx));
+                            all += part;
+                            for (int c = 0; c < 4; c++) sum[c] += part * old[(v * w + u) * 4 + c];
+                        }
+                    for (int c = 0; c < 4; c++) now[(y * size + x) * 4 + c] = (byte)Math.Round(sum[c] / all);
+                }
+            return BitmapSource.Create(size, size, 96, 96, PixelFormats.Pbgra32, null, now, size * 4);
+        }
+
         // An icon in every size that Windows asks for. Windows would make the small ones itself, but rough ones.
         public static BitmapFrame InSizes(BitmapSource big)
         {
             var all = new List<KeyValuePair<int, byte[]>>();
             foreach (int s in new[] { 16, 20, 24, 32, 40, 48, 64 })
             {
-                var v = new DrawingVisual();
-                RenderOptions.SetBitmapScalingMode(v, BitmapScalingMode.HighQuality);
-                using (DrawingContext d = v.RenderOpen()) d.DrawImage(big, new Rect(0, 0, s, s));
-                var small = new RenderTargetBitmap(s, s, 96, 96, PixelFormats.Pbgra32);
-                small.Render(v);
                 var png = new PngBitmapEncoder();
-                png.Frames.Add(BitmapFrame.Create(small));
+                png.Frames.Add(BitmapFrame.Create(Smaller(big, s)));
                 using (var m = new MemoryStream()) { png.Save(m); all.Add(new KeyValuePair<int, byte[]>(s, m.ToArray())); }
             }
             var file = new MemoryStream();
