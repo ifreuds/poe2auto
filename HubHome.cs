@@ -21,7 +21,8 @@ namespace AutoCraft
     // A page as the menu and the home page show it.
     class Place
     {
-        public string Id = "", Group = "", Name = "", Icon = "";
+        public string Id = "", Group = "", Name = "", Icon = "", Also = ""; // Also = another word for it that players know
+        public string Full { get { return Also.Length > 0 ? Name + " (" + Also + ")" : Name; } }
         public Action Open;
         public Func<string> Line;               // one short line on the card
         public Func<FrameworkElement> Picture;  // the item on the card
@@ -36,7 +37,7 @@ namespace AutoCraft
         internal const double MenuWidth = 232, FoldedWidth = 72, PageWidth = 1180, SmallPage = 1120;
 
         // The shelves of the home page: name, what it is for, colour.
-        static readonly string[][] Shelves = { new[] { "Craft", "Change items with orbs.", "#ff7a61" }, new[] { "Track", "What you spent and got.", "#efb955" }, new[] { "Market", "What things are worth.", "#6fd0c0" } };
+        static readonly string[][] Shelves = { new[] { "Craft", "Change items with orbs.", "#ff7a61" }, new[] { "Track", "What you spent and got.", "#efb955" }, new[] { "Tools", "Prices, searches, shortcuts.", "#6fd0c0" } };
 
         List<Place> Places()
         {
@@ -48,9 +49,10 @@ namespace AutoCraft
                 new Place { Id = "mods", Group = "Craft", Name = "Mod book", Icon = BookIcon, Open = OpenBook, Line = () => "Every modifier for " + jewelMods.Kinds.Count + " item types", Picture = () => ArtOfBase("Wyrmscale Coat", 150) },
                 new Place { Id = "log", Group = "Track", Name = "Crafting log", Icon = LogIcon, Open = () => OpenLog(), Line = LogLine, Picture = () => ArtOfBase("Gold Amulet", 108) },
                 new Place { Id = "odds", Group = "Track", Name = "Tablet chances", Icon = OddsIcon, Open = () => OpenCrafter("tab", "odds"), Line = () => { int n = tabRolls.Used.Sum(o => o.Count); return n == 0 ? "What tablets really roll" : n.ToString("N0", CultureInfo.InvariantCulture) + " rolls counted"; }, Picture = () => Icons.Get("Breach Tablet", 104, true) },
-                new Place { Id = "price", Group = "Market", Name = "Price check", Icon = PriceIcon, Open = () => Go("price"), Line = () => priceNotes.Count == 0 ? "Hover an item, press " + K("price") : priceNotes.Count + (priceNotes.Count == 1 ? " price" : " prices") + " saved", Picture = () => ArtOfBase("Gold Ring", 92) },
-                new Place { Id = "market", Group = "Market", Name = "Market prices", Icon = MarketIcon, Open = () => Go("market"), Line = () => "Currency, uniques and more", Picture = () => Icons.Get("Divine Orb", 96, true) },
-                new Place { Id = "search", Group = "Market", Name = "Stash search", Icon = SearchIcon, Open = () => Go("search"), Line = () => searches.Count == 0 ? "Find items in your stash" : searches.Count + (searches.Count == 1 ? " search" : " searches") + " saved", Picture = () => new Border() }
+                new Place { Id = "price", Group = "Tools", Name = "Price check", Icon = PriceIcon, Open = () => Go("price"), Line = () => priceNotes.Count == 0 ? "Hover an item, press " + K("price") : priceNotes.Count + (priceNotes.Count == 1 ? " price" : " prices") + " saved", Picture = () => ArtOfBase("Gold Ring", 92) },
+                new Place { Id = "market", Group = "Tools", Name = "Market prices", Icon = MarketIcon, Open = () => Go("market"), Line = () => "Currency, uniques and more", Picture = () => Icons.Get("Divine Orb", 96, true) },
+                new Place { Id = "search", Group = "Tools", Name = "Stash search", Also = "Regex", Icon = SearchIcon, Open = () => Go("search"), Line = () => searches.Count == 0 ? "Find items in your stash" : searches.Count + (searches.Count == 1 ? " search" : " searches") + " saved", Picture = () => new Border() },
+                new Place { Id = "wheel", Group = "Tools", Name = "Quick wheel", Icon = WheelIcon_, Open = () => Go("wheel"), Line = () => "Press " + K("wheel") + " in the game", Picture = () => new Border() }
             };
         }
 
@@ -59,7 +61,6 @@ namespace AutoCraft
         {
             if (page == "craft") return !Tablets ? "way" : view == "odds" ? "odds" : "tab";
             if (page == "jewel") return jewelView == "craft" ? "log" : "roll";
-            if (page == "wheel") return "search";
             return page;
         }
 
@@ -120,7 +121,7 @@ namespace AutoCraft
             {
                 if (p.Group != group) top.Children.Add(folded ? (UIElement)new Border { Height = 1, Background = Ui.Hover, Margin = new Thickness(8, 7, 8, 7) } : Ui.Hint(p.Group).At(14, 10, 0, 3));
                 group = p.Group;
-                top.Children.Add(MenuRow(p.Icon, p.Name, at == p.Id, folded, p.Open));
+                top.Children.Add(MenuRow(p.Icon, p.Name, at == p.Id, folded, p.Open, null, p.Also));
             }
             var low = new StackPanel();
             FrameworkElement pins = MarketPins(folded);
@@ -141,17 +142,17 @@ namespace AutoCraft
             return bar;
         }
 
-        Button MenuRow(string icon, string name, bool on, bool folded, Action open, Brush color = null)
+        Button MenuRow(string icon, string name, bool on, bool folded, Action open, Brush color = null, string also = "")
         {
             Brush c = color ?? (on ? Ui.Ink : Ui.Dim);
             FrameworkElement line = Ui.Line(icon, 22, c);
             TextBlock text = folded ? null : Ui.Text(name, 16, c);
             if (text != null) text.TextWrapping = TextWrapping.NoWrap;
-            Button b = Ui.Raw(folded ? line : (UIElement)Ui.Row(line.At(0, 0, 14), text), open, on ? Ui.Hover : Ui.None, on ? Ui.Hover : Ui.Raised, Ui.Hover, 12, folded ? 42 : 34, folded ? 0 : 12);
+            Button b = Ui.Raw(folded ? line : (UIElement)Ui.Row(line.At(0, 0, 14), text, also.Length > 0 ? Ui.Hint(also).At(7, 1) : null), open, on ? Ui.Hover : Ui.None, on ? Ui.Hover : Ui.Raised, Ui.Hover, 12, folded ? 42 : 34, folded ? 0 : 12);
             b.HorizontalAlignment = HorizontalAlignment.Stretch;
             b.HorizontalContentAlignment = folded ? HorizontalAlignment.Center : HorizontalAlignment.Left;
             b.IsEnabled = !running; // a run needs its own page
-            if (folded) { b.ToolTip = name; ToolTipService.SetPlacement(b, System.Windows.Controls.Primitives.PlacementMode.Right); }
+            if (folded) { b.ToolTip = also.Length > 0 ? name + " (" + also + ")" : name; ToolTipService.SetPlacement(b, System.Windows.Controls.Primitives.PlacementMode.Right); }
             AutomationProperties.SetName(b, name + (on ? ", open" : ""));
             return b.At(0, 0, 0, 2);
         }
@@ -272,7 +273,7 @@ namespace AutoCraft
             var size = new ScaleTransform(); // the item gets smaller with the card
             FrameworkElement item = p.Picture();
             var place = new Border { Child = item, RenderTransform = lift, HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Top, Margin = new Thickness(0, p.Id == "mods" ? 8 : p.Id == "roll" ? 14 : 20, p.Id == "roll" ? 0 : 14, 0), LayoutTransform = size };
-            TextBlock name = Ui.Text(p.Name, 20, null, true), line = Ui.Text(p.Line(), 14, Ui.Hex("#d3cbcc"));
+            TextBlock name = Ui.Text(p.Full, 20, null, true), line = Ui.Text(p.Line(), 14, Ui.Hex("#d3cbcc"));
             line.HorizontalAlignment = HorizontalAlignment.Left;
             var words = Ui.Col(name, line);
             words.VerticalAlignment = VerticalAlignment.Bottom; words.HorizontalAlignment = HorizontalAlignment.Left;

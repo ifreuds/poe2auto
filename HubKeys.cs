@@ -10,7 +10,8 @@ namespace AutoCraft
 {
     public partial class Hub
     {
-        string keyAsk; // the action that waits for its new key
+        string keyAsk; // the action that waits for its new key, or "own" for the shortcut keyFor
+        WheelItem keyFor;
         string K(string id) { return KeyAction.KeyOf(app.Keys, id).ToString(); }
 
         FrameworkElement KeyRows()
@@ -27,16 +28,17 @@ namespace AutoCraft
             int half = (KeyAction.All.Length + 1) / 2;
             var left = Ui.Col(KeyAction.All.Take(half).Select(a => (UIElement)row(a)).ToArray());
             var right = Ui.Col(KeyAction.All.Skip(half).Select(a => (UIElement)row(a)).ToArray());
-            Button reset = app.Keys.Count == 0 ? null : Ui.Second("Use the pre-set keys", () => { EndKeyAsk(null); app.Keys = new Dictionary<string, string>(); Hotkeys(true); Changed(); });
+            Button reset = app.Keys.Count == 0 ? null : Ui.Second("Use the pre-set keys", () => { EndKeyAsk(null); app.Keys = new Dictionary<string, string>(); foreach (WheelItem x in Wheel_()) if (x.Own() != null && KeyAction.Taken(app.Keys, x.Own()) != null) x.Key = ""; Hotkeys(true); Changed(); });
             if (reset != null) right.Children.Add(reset);
-            return Ui.Col(Ui.Hint(keyAsk != null ? "Press the new key or mouse button now, alone or with Ctrl, Alt or Shift. Esc cancels." : "Click a key to change it.").At(0, 0, 0, 10), Ui.Columns(new double[] { 0, 0 }, left, right)).At(0, 0, 0, 18);
+            return Ui.Col(Ui.Hint(keyAsk != null ? "Press the new key or mouse button now, alone or with Ctrl, Alt or Shift. Esc cancels." : "Click a key to change it.").At(0, 0, 0, 10), Ui.Columns(new double[] { 0, 0 }, left, right), Ui.Row(Link("A key for one shortcut, like /hideout", () => Go("wheel"))).At(-12)).At(0, 0, 0, 18);
         }
 
         // The keys must reach this window while it waits, so they do nothing else until then.
-        void AskKey(string id)
+        void AskKey(string id, WheelItem x = null)
         {
             if (running || demo) return;
-            keyAsk = keyAsk == id ? null : id;
+            keyAsk = keyAsk == id && keyFor == x ? null : id;
+            keyFor = x;
             Hotkeys(keyAsk == null);
             Render();
             Focus();
@@ -45,7 +47,7 @@ namespace AutoCraft
         // The keys work again once the new one is let go, or else it would act at once.
         void EndKeyAsk(HotKey pressed)
         {
-            keyAsk = null;
+            keyAsk = null; keyFor = null;
             if (pressed != null && pressed.Down()) After(50, () => { if (keyAsk == null) EndKeyAsk(pressed); });
             else Hotkeys(true);
         }
@@ -75,6 +77,17 @@ namespace AutoCraft
             ModifierKeys m = Keyboard.Modifiers;
             var k = new HotKey(vk, (m & ModifierKeys.Control) != 0, (m & ModifierKeys.Alt) != 0, (m & ModifierKeys.Shift) != 0);
             string id = keyAsk;
+            WheelItem mine = keyFor, other = Wheel_().FirstOrDefault(x => x != keyFor && x.Own() != null && (x.Own().Same(k) || id == "stop" && x.Own().Vk == k.Vk));
+            if (other != null) { Toast(other.Own() + " is the key for: " + other.Name + ".", null, null); return; }
+            if (id == "own")
+            {
+                string no = k.Problem() ?? KeyAction.Taken(app.Keys, k) ?? (mine.Key == k.ToString() || Free(k) ? null : "Another program already uses " + k + ". Press another key.");
+                if (no != null) { Toast(no, null, null); return; }
+                mine.Key = k.ToString();
+                EndKeyAsk(k);
+                Changed();
+                return;
+            }
             bool same = k.Same(KeyAction.KeyOf(app.Keys, id));
             if (!same && k.Problem() == null && !Free(k)) { Toast("Another program already uses " + k + ". Press another key.", null, null); return; }
             var before = new Dictionary<string, string>(app.Keys);

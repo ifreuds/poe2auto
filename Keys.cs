@@ -97,6 +97,15 @@ namespace AutoCraft
             return k != null && k.Problem() == null ? k : HotKey.Parse(All.First(a => a.Id == id).Default);
         }
 
+        // Why a shortcut of the player can't have this key, or null.
+        public static string Taken(IDictionary<string, string> chosen, HotKey key)
+        {
+            KeyAction a = All.FirstOrDefault(x => KeyOf(chosen, x.Id).Same(key));
+            if (a != null) return key + " is the key for: " + a.Name + ".";
+            HotKey stop = KeyOf(chosen, "stop");
+            return key.Vk == stop.Vk ? key + " is too close to " + stop + ", which stops a run." : null;
+        }
+
         // A new action must not take a key that the player gave to another one.
         public static void MakeRoom(IDictionary<string, string> chosen, string id)
         {

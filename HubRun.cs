@@ -231,6 +231,7 @@ namespace AutoCraft
             {
                 KeyAction.MakeRoom(app.Keys, "wheel");
                 FirstWheel();
+                TidyWheel();
                 if (app.League.Length == 0) app.League = tab.League.Length > 0 ? tab.League : jewel.League; // from version 1.0 or 1.1
                 return problem;
             }
@@ -238,17 +239,22 @@ namespace AutoCraft
             foreach (string n in new[] { "waystone.json", "tablet.json" })
                 try { if (File.Exists(FilePath(n)) && !File.Exists(FilePath(n) + ".old")) File.Copy(FilePath(n), FilePath(n) + ".old"); } catch { }
             app = AppSettings.TakeOver(old, GameScreen(old.SelectMany(o => new[] { o.Currency.Tab, o.Source.Tab })));
-            app.League = tab.League;
+            app.League = tab.League; app.Examples = 1;
             FirstWheel();
             return problem;
         }
 
+        readonly Dictionary<string, string> written = new Dictionary<string, string>();
+
         void Write(string name, object what)
         {
             // through a second file, so a crash cannot leave half a settings file
-            string f = FilePath(name);
-            File.WriteAllText(f + ".new", ser.Serialize(what), Encoding.UTF8);
+            string f = FilePath(name), text = ser.Serialize(what), before;
+            // every page change saves, so a file that would stay the same is left alone
+            if (written.TryGetValue(name, out before) && before == text && File.Exists(f)) return;
+            File.WriteAllText(f + ".new", text, Encoding.UTF8);
             if (File.Exists(f)) File.Replace(f + ".new", f, null); else File.Move(f + ".new", f);
+            written[name] = text;
         }
 
         void Save()
@@ -286,8 +292,10 @@ namespace AutoCraft
             RealGame.StopKey = KeyAction.KeyOf(app.Keys, "stop");
             if (handle == IntPtr.Zero) return;
             for (int i = 0; i < HotkeyIds.Length; i++) Native.UnregisterHotKey(handle, i + 1);
+            for (int i = 0; i < ownKeys.Count; i++) Native.UnregisterHotKey(handle, OwnId + i);
+            ownKeys = on ? Wheel_().Where(x => x.Own() != null && KeyAction.Taken(app.Keys, x.Own()) == null).ToList() : new List<WheelItem>();
             if (!on) { MouseKeys.Set(new KeyValuePair<int, HotKey>[0], null); return; }
-            string taken = "";
+            string taken = "", own = "";
             var mouse = new List<KeyValuePair<int, HotKey>>();
             for (int i = 0; i < HotkeyIds.Length; i++)
             {
@@ -296,10 +304,19 @@ namespace AutoCraft
                 uint once = HotkeyIds[i] == "wheel" ? 0x4000u : 0; // it is held, so the key must not repeat
                 if (!Native.RegisterHotKey(handle, i + 1, k.Mods | once, (uint)k.Vk)) taken += (taken.Length > 0 ? ", " : "") + k;
             }
+            for (int i = 0; i < ownKeys.Count; i++)
+            {
+                HotKey k = ownKeys[i].Own();
+                if (k.Mouse) mouse.Add(new KeyValuePair<int, HotKey>(OwnId + i, k));
+                else if (!Native.RegisterHotKey(handle, OwnId + i, k.Mods | 0x4000u, (uint)k.Vk)) own += (own.Length > 0 ? ", " : "") + k;
+            }
             if (!demo) MouseKeys.Set(mouse, id => Dispatcher.BeginInvoke((Action)(() => Pressed(id)), DispatcherPriority.Input));
             if (taken.Length > 0) Toast("Another program already uses " + taken + ".", "Choose another key", () => { settingsAt = "keys"; Go("settings"); });
+            else if (own.Length > 0) Toast("Another program already uses " + own + ".", "Choose another key", () => Go("wheel"));
         }
 
+        const int OwnId = 100;                              // the first id for the keys of single shortcuts, up to here they are actions
+        List<WheelItem> ownKeys = new List<WheelItem>();    // the shortcuts whose keys are on, in the order of their ids
         static readonly string[] HotkeyIds = { "save", "start", "stop", "item", "price", "wheel" }; // the place + 1 is the id in Pressed
 
         // No other program has this key. Only while the own keys are off.
@@ -321,7 +338,8 @@ namespace AutoCraft
 
         void Pressed(int id)
         {
-            if (id == 1) CaptureNow();
+            if (id >= OwnId) { if (id - OwnId < ownKeys.Count) UseOwn(ownKeys[id - OwnId]); }
+            else if (id == 1) CaptureNow();
             else if (id == 3) stopFlag = true;
             else if (id == 4) Snapshot();
             else if (id == 5) PriceCheck();

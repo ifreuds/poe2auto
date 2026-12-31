@@ -143,7 +143,7 @@ namespace AutoCraft
             CommitName();
             commitName = null;
             if (keyAsk != null && (page != "settings" || settingsAt != "keys") && page != "wheel") EndKeyAsk(null);
-            body.Child = WithMenu(page == "home" ? Home() : page == "settings" ? Settings() : page == "jewel" ? Gear() : page == "mods" ? Page(TopBar("Mod book", null, null), ModBook()) : page == "price" ? Page(TopBar("Price check", null, null), PricePage()) : page == "market" ? Page(TopBar("Market prices", null, null), MarketPage()) : page == "search" ? Page(TopBar("Stash search", SearchTop(), Link("Quick wheel", () => Go("wheel"))), SearchPage()) : page == "wheel" ? Page(TopBar("Quick wheel", null, Link("Stash search", () => Go("search"))), WheelPage()) : Crafter());
+            body.Child = WithMenu(page == "home" ? Home() : page == "settings" ? Settings() : page == "jewel" ? Gear() : page == "mods" ? Page(TopBar("Mod book", null, null), ModBook()) : page == "price" ? Page(TopBar("Price check", null, null), PricePage()) : page == "market" ? Page(TopBar("Market prices", null, null), MarketPage()) : page == "search" ? Page(TopBar("Stash search (Regex)", SearchTop(), ToWheel()), SearchPage()) : page == "wheel" ? Page(TopBar("Quick wheel and keys", null, Link("Stash search", () => Go("search"))), WheelPage()) : Crafter());
             if (loaded && !demo) Dispatcher.BeginInvoke((Action)GuideFirstTime, DispatcherPriority.Background);
         }
 

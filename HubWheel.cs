@@ -248,6 +248,37 @@ namespace AutoCraft
             foreach (StashSearch s in searches.Take(5)) app.Wheel.Add(OfSearch(s));
         }
 
+        // Once: the old examples go. Always: shortcuts of searches that were deleted go too.
+        void TidyWheel()
+        {
+            if (!searchesRead) return; // no file, or it could not be read
+            if (app.Examples < 1)
+            {
+                app.Examples = 1;
+                if (StashSearch.DropOld(searches, searchBook))
+                {
+                    StashSearch first = searches[0];
+                    if (string.IsNullOrEmpty(first.Id)) { first.Id = NewId(); app.Wheel.Insert(Math.Min(1, app.Wheel.Count), OfSearch(first)); }
+                    SaveSearches();
+                }
+            }
+            app.Wheel.RemoveAll(x => x.Kind == WheelItem.Search && SearchOf(x) == null);
+        }
+
+        void SaveApp()
+        {
+            if (demo) return;
+            try { Write("settings.json", app); } catch (Exception ex) { Toast("Could not save your settings: " + ex.Message, null, null); }
+        }
+
+        // Shortcuts came or went, and so did their keys.
+        void WheelChanged()
+        {
+            if (keyAsk == null) Hotkeys(true); else EndKeyAsk(null);
+            SaveApp();
+            if (page == "search" && !searchNaming) searchMark(); else Render();
+        }
+
         WheelItem OfSearch(StashSearch s) { return new WheelItem { Name = s.Name, Kind = WheelItem.Search, Id = s.Id, Icon = IconOf(s) }; }
 
         string IconOf(StashSearch s)
@@ -287,7 +318,7 @@ namespace AutoCraft
             IntPtr game = Native.GetForegroundWindow();
             POINT c;
             if (!GameText.IsGame(game)) { Flash("Click the game first, then press " + K("wheel"), "", Ui.Amber); return; }
-            List<WheelItem> items = Wheel_().ToList();
+            List<WheelItem> items = Wheel_().Where(x => !x.KeyOnly).ToList();
             if (items.Count == 0) { Flash("Your quick wheel is empty", "", Ui.Amber); return; }
             if (!Native.GetCursorPos(out c)) return;
             HotKey key = KeyAction.KeyOf(app.Keys, "wheel");
@@ -296,6 +327,14 @@ namespace AutoCraft
             w.Closed += delegate { if (wheel == w) wheel = null; };
             wheel = w;
             w.Show();
+        }
+
+        // The key of one shortcut.
+        void UseOwn(WheelItem x)
+        {
+            if (running || demo || snapping || wheel != null) return;
+            IntPtr game = Native.GetForegroundWindow();
+            if (GameText.IsGame(game)) UseWheel(x, game, x.Own()); else Flash("Click the game first, then press " + x.Key, "", Ui.Amber);
         }
 
         void UseWheel(WheelItem i, IntPtr game, HotKey key)
@@ -332,31 +371,33 @@ namespace AutoCraft
                     WheelItem x = items[i];
                     StashSearch s = SearchOf(x);
                     bool lost = TextOf(x).Length == 0;
-                    TextBlock what = Ui.Hint(lost ? x.Kind == WheelItem.Search ? "This search is gone" : "Nothing to send yet" : x.Kind == WheelItem.Chat ? "Chat: " + TextOf(x) : s != null && s.Name != x.Name ? "Search: " + s.Name : "Search");
+                    TextBlock what = Ui.Hint(lost ? x.Kind == WheelItem.Search ? "This search is gone" : "Nothing to send yet" : (x.Kind == WheelItem.Chat ? "Chat: " + TextOf(x) : s != null && s.Name != x.Name ? "Search: " + s.Name : "Search") + (x.KeyOnly ? ", not in the wheel" : ""));
                     if (lost) what.Foreground = Ui.Amber;
-                    var words = Ui.Col(Ui.Limit(Ui.Text(x.Name.Length > 0 ? x.Name : "No name", 16, null, true), 220), Ui.Limit(what, 220));
+                    var words = Ui.Col(Ui.Limit(Ui.Text(x.Name.Length > 0 ? x.Name : "No name", 16, x.KeyOnly ? Ui.Dim : null, true), 220), Ui.Limit(what, 220));
+                    if (x.Own() != null) foreach (TextBlock t in words.Children) t.MaxWidth = Math.Max(90, 196 - 9 * x.Key.Length);
                     words.VerticalAlignment = VerticalAlignment.Center;
-                    Button b = Ui.ListRow(Ui.Columns(new double[] { 16, 46, 0 }, Ui.Line(Ui.Grip, 22, Ui.Dim).At(-8), IconFor(x, 32).At(-6), words).At(0, 6, 0, 6), i == wheelAt, () => { wheelAt = at; Render(); }, 52);
+                    Button b = Ui.ListRow(Ui.Columns(new double[] { 16, 46, 0 }, Ui.Line(Ui.Grip, 22, Ui.Dim).At(-8), IconFor(x, 32).At(-6), Ui.Split(words, x.Own() == null ? null : new Border { Background = Ui.Hover, CornerRadius = new CornerRadius(7), Padding = new Thickness(8, 3, 8, 3), VerticalAlignment = VerticalAlignment.Center, Child = Ui.Text(x.Key, 14) })).At(0, 6, 0, 6), i == wheelAt, () => { if (keyAsk != null) EndKeyAsk(null); wheelAt = at; Render(); }, 52);
                     AutomationProperties.SetName(b, x.Name + (i == wheelAt ? ", selected" : ""));
                     rows.Add(b);
                     list.Children.Add(b.At(0, 0, 0, 2));
                 }
-                if (items.Count == 0) list.Children.Add(Ui.Text("The wheel is empty. Add something below.", 16, Ui.Dim).At(14, 8));
-                var f = new WheelFace(items, IconFor, "Empty", at => { wheelAt = at; Render(); });
-                if (items.Count > 0) f.Light(wheelAt, null);
+                if (items.Count == 0) list.Children.Add(Ui.Text("Nothing here yet. Add something below.", 16, Ui.Dim).At(14, 8));
+                List<WheelItem> shown = items.Where(x => !x.KeyOnly).ToList();
+                var f = new WheelFace(shown, IconFor, shown.Count == 0 ? "Empty" : "Move to a name", at => { if (keyAsk != null) EndKeyAsk(null); wheelAt = items.IndexOf(shown[at]); Render(); });
+                if (items.Count > 0) f.Light(shown.IndexOf(items[wheelAt]), null);
                 face.Child = f;
             };
             draw();
             Action<WheelItem> add = x => { items.Add(x); wheelAt = items.Count - 1; scrolled["wheel"] = 1e6; Changed(); };
             Button saved = null;
             saved = Ui.Add("Saved search", () => SearchMenu(saved, add));
-            saved.IsEnabled = searches.Any(s => !InWheel(s));
+            saved.IsEnabled = searches.Any(s => ShortcutOf(s) == null);
             var left = Page(Ui.Hint("The first one is at the top. Drag to move.").At(14, 6, 0, 10), Keep("wheel", Draggable(list, rows, (from, to) =>
             {
                 WheelItem x = items[from]; items.RemoveAt(from); items.Insert(to, x); wheelAt = to; Changed();
             })));
             left.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
-            var adds = Ui.Col(saved, Ui.Add("Chat command", () => add(new WheelItem { Name = "New command", Icon = "line:chat", Kind = WheelItem.Chat, Line = "" })), Ui.Add("Search text from somewhere else", () => add(new WheelItem { Name = "New search", Icon = "line:search", Kind = WheelItem.Text, Line = "" }))).At(4, 8, 0, 0);
+            var adds = Ui.Col(saved, Ui.Add("Chat command", () => add(new WheelItem { Name = "New command", Icon = "line:chat", Kind = WheelItem.Chat, Line = "" })), Ui.Add("Regex from somewhere else", () => add(new WheelItem { Name = "New search", Icon = "line:search", Kind = WheelItem.Text, Line = "" }))).At(4, 8, 0, 0);
             Grid.SetRow(adds, 2); left.Children.Add(adds);
 
             bool ask = keyAsk == "wheel";
@@ -411,8 +452,14 @@ namespace AutoCraft
                 AutomationProperties.SetName(b, "Icon " + say + (on ? ", picked" : ""));
                 icons.Children.Add(b.At(0, 0, 3, 3));
             }
-            var remove = Ui.Second("Take it out of the wheel", () => TakeOut(x));
-            var all = Page(Ui.Col(field("Nickname", name_), does, Ui.Hint("Icon").At(4, 0, 0, 5)), Keep("wheel-icons", icons));
+            bool ask = keyAsk == "own" && keyFor == x;
+            Button key = ask ? Ui.Primary("Press a key", () => AskKey("own", x)) : Ui.Second(x.Own() != null ? x.Key : "Choose a key", () => AskKey("own", x));
+            key.MinHeight = 44; key.ToolTip = "One press does this at once, without the wheel";
+            AutomationProperties.SetName(key, "Own key: " + (x.Own() != null ? x.Key : "none"));
+            var own = Ui.Split(Ui.Col(Ui.Hint("Own key, without the wheel").At(4, 0, 0, 5), Ui.Row(key, x.Own() == null || ask ? null : Ui.Icon(Ui.Cross, "Remove the key", () => { x.Key = ""; WheelChanged(); }).At(4))),
+                Ui.Col(Ui.Hint("In the wheel").At(0, 0, 0, 9), Ui.Switch("In the wheel", !x.KeyOnly, v => { x.KeyOnly = !v; Changed(); }))).At(0, 0, 0, 14);
+            var remove = Ui.Second("Delete this shortcut", () => TakeOut(x));
+            var all = Page(Ui.Col(field("Nickname", name_), does, own, Ui.Hint("Icon").At(4, 0, 0, 5)), Keep("wheel-icons", icons));
             all.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
             Grid.SetRow(remove, 2); all.Children.Add(remove.At(0, 12));
             return Ui.Box(all, 18);
@@ -423,8 +470,8 @@ namespace AutoCraft
             List<WheelItem> items = Wheel_();
             int at = items.IndexOf(x);
             if (at < 0) return;
-            items.RemoveAt(at); Changed();
-            Toast(x.Name + " is not in the wheel any more.", "Undo", () => { items.Insert(Math.Min(at, items.Count), x); wheelAt = at; Changed(); });
+            items.RemoveAt(at); WheelChanged();
+            Toast((page == "wheel" ? "Deleted: " : "Not in the quick wheel any more: ") + x.Name, "Undo", () => { Wheel_().Insert(Math.Min(at, Wheel_().Count), x); wheelAt = at; WheelChanged(); });
         }
 
         // Drawings, waystones, tablets, orbs, and one item of every type.
@@ -437,27 +484,40 @@ namespace AutoCraft
 
         void SearchMenu(Button at, Action<WheelItem> add)
         {
-            List<StashSearch> left = searches.Where(s => !InWheel(s)).ToList();
+            List<StashSearch> left = searches.Where(s => ShortcutOf(s) == null).ToList();
             PopupList(at, left.Select(s => s.Name).ToList(), -1, i => add(OfSearch(left[i])));
         }
 
-        bool InWheel(StashSearch s) { return Wheel_().Any(x => x.Kind == WheelItem.Search && x.Id == s.Id); }
+        WheelItem ShortcutOf(StashSearch s) { return Wheel_().FirstOrDefault(x => x.Kind == WheelItem.Search && x.Id == s.Id); }
+        bool InWheel(StashSearch s) { WheelItem x = ShortcutOf(s); return x != null && !x.KeyOnly; }
+
+        // A shortcut with a key of its own keeps it when it leaves the wheel.
+        void PutInWheel(StashSearch s, bool on)
+        {
+            WheelItem x = ShortcutOf(s);
+            if (x == null) { if (on) Wheel_().Add(OfSearch(s)); }
+            else if (on || x.Own() != null) x.KeyOnly = !on;
+            else Wheel_().Remove(x);
+        }
 
         // One click on the Stash search page puts a search in the wheel, or takes it out again.
         void WheelToggle(StashSearch s)
         {
-            WheelItem x = Wheel_().FirstOrDefault(i => i.Kind == WheelItem.Search && i.Id == s.Id);
-            if (x != null) { TakeOut(x); return; }
-            Wheel_().Add(OfSearch(s)); Changed();
-            Toast(s.Name + " is in the quick wheel.", "Open the wheel", () => { wheelAt = Wheel_().Count - 1; Go("wheel"); });
+            bool on = !InWheel(s);
+            if (!on && ShortcutOf(s).Own() == null) { TakeOut(ShortcutOf(s)); return; }
+            PutInWheel(s, on); WheelChanged();
+            Toast(on ? s.Name + " is in the quick wheel." : s.Name + " is not in the wheel any more. Its key still works.", "Open the wheel", () => { wheelAt = Wheel_().IndexOf(ShortcutOf(s)); Go("wheel"); });
         }
 
         // For the pictures and as a check. The mouse is only moved on the build machine.
         void DemoWheel(Action<string> take, Action<string, Window> shot)
         {
             Action settle = () => { for (int i = 0; i < 6; i++) { Thread.Sleep(25); Dispatcher.Invoke((Action)(() => { }), DispatcherPriority.ApplicationIdle); } };
-            app.Wheel.RemoveAll(x => TextOf(x).Length == 0); // the check before deleted one
             page = "wheel"; wheelAt = 0; take("69-wheel");
+            app.Wheel[0].Key = "F5"; app.Wheel[2].Key = "Ctrl+Mouse 4"; app.Wheel[2].KeyOnly = true; take("69-wheel-own-key");
+            keyAsk = "own"; keyFor = app.Wheel[0]; take("69-wheel-own-key-asking"); keyAsk = null; keyFor = null;
+            if (InWheel(searches[1]) || ShortcutOf(searches[1]) != app.Wheel[2]) throw new Exception("a shortcut with only a key counts as in the wheel");
+            app.Wheel[0].Key = ""; app.Wheel[2].Key = ""; app.Wheel[2].KeyOnly = false;
             keyAsk = "wheel"; take("69-wheel-key"); keyAsk = null;
             root.Width = 1920; root.Height = 1009; wheelAt = 1; take("69-wheel-big"); root.Width = MenuWidth + PageWidth; root.Height = 740;
             app.Keys["wheel"] = "Middle mouse";

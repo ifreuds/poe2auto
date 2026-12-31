@@ -225,6 +225,17 @@ namespace AutoCraft
             return new Border { Background = Raised, CornerRadius = new CornerRadius(12), Padding = new Thickness(3), Child = p, HorizontalAlignment = HorizontalAlignment.Left };
         }
 
+        // The same choices, all as wide as the longest one.
+        public static FrameworkElement Even(FrameworkElement seg)
+        {
+            var box = (Border)seg;
+            var old = (WrapPanel)box.Child;
+            var g = new UniformGrid { Rows = 1 };
+            foreach (Button b in old.Children.Cast<Button>().ToList()) { old.Children.Remove(b); b.HorizontalAlignment = HorizontalAlignment.Stretch; g.Children.Add(b); }
+            box.Child = g;
+            return seg;
+        }
+
         public static Button Switch(string name, bool on, Action<bool> set)
         {
             var knob = new Ellipse { Width = 20, Height = 20, Fill = on ? Brushes.White : Dim, HorizontalAlignment = on ? HorizontalAlignment.Right : HorizontalAlignment.Left, Margin = new Thickness(3) };
