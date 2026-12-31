@@ -164,6 +164,7 @@ namespace AutoCraft
             Action<string, bool, double, string> price = (mods, magic, amount, coin) =>
             {
                 foreach (string m in mods.Split('|')) { Press(this, tabMods.Get(m).Short); draft.Mods.Last().Min = m == omens ? 60 : m == again ? 2 : 0; }
+                if (mods == again + "|" + omens) { draft.Magic = magic; Render(); UpdateLayout(); take("22-tab-prices-look"); }
                 draft.Magic = magic; draft.Price = amount; draft.Coin = coin;
                 if (mods == again + "|" + omens) { take("22-tab-prices-ticked"); }
                 Render(); UpdateLayout();
@@ -176,7 +177,7 @@ namespace AutoCraft
             Press(this, "Confirm the list");
             if (view != "plan") throw new Exception("confirming opens " + view);
             take("23-tab-plan");
-            planOpen = MakePlan(tab).Rows[0].Key; take("23-tab-plan-why"); planAll = true; planOpen = null; take("23-tab-plan-all"); planAll = false;
+            planOpen = MakePlan(tab).Rows[0].Key; take("23-tab-plan-why"); planAll = true; planOpen = null; take("23-tab-plan-all"); root.Width = 1920; root.Height = 1010; take("23-tab-plan-big"); view = "prices"; take("22-tab-prices-big"); view = "plan"; root.Width = MenuWidth + PageWidth; root.Height = 740; planAll = false; Render(); UpdateLayout();
             tab.List.StopMagic = true; take("23-tab-plan-magic"); tab.List.StopMagic = false;
             TabletOdds keepOdds = tabOdds; tabOdds = null; take("23-tab-plan-guess"); tabOdds = keepOdds; Render(); UpdateLayout();
             Press(this, "Looks good, craft");

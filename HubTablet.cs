@@ -265,10 +265,12 @@ namespace AutoCraft
                 TabletMod m = x;
                 bool on = draft.Mods.Any(w => w.Mod == m.Text);
                 FrameworkElement tick = new Border { Width = 16, Height = 16, CornerRadius = new CornerRadius(5), Background = on ? Ui.Main : Ui.None, BorderBrush = on ? Ui.Main : Ui.Quiet, BorderThickness = new Thickness(1.5), Child = on ? Ui.Line(Ui.Check, 11, Brushes.White) : null, HorizontalAlignment = HorizontalAlignment.Left };
-                TextBlock name = Ui.Text("", 14);
-                name.Inlines.Add(new Run(m.Short));
-                if (m.HasRange) name.Inlines.Add(new Run("  " + m.Lowest + "-" + m.Highest + (m.Text.Contains(")%") ? "%" : "")) { Foreground = Ui.Dim, FontSize = 12 });
-                name.TextWrapping = TextWrapping.NoWrap; name.TextTrimming = TextTrimming.CharacterEllipsis; name.VerticalAlignment = VerticalAlignment.Center;
+                TextBlock word = Ui.Text(m.Short, 14);
+                word.TextWrapping = TextWrapping.NoWrap; word.TextTrimming = TextTrimming.CharacterEllipsis;
+                // a range that does not fit goes to a second line, which is cut off
+                var name = new WrapPanel { Height = 20, ClipToBounds = true, VerticalAlignment = VerticalAlignment.Center };
+                name.Children.Add(word);
+                if (m.HasRange) { TextBlock range = Ui.Text(m.Lowest + "-" + m.Highest + (m.Text.Contains(")%") ? "%" : ""), 12, Ui.Dim).At(7, 2); range.TextWrapping = TextWrapping.NoWrap; name.Children.Add(range); }
                 Button b = Ui.Raw(Ui.Columns(new double[] { 23, 0, 34 }, tick, name, total > 0 ? Right(Ui.Text(Percent(tabOdds.Weight(m) / total), 12, Ui.Quiet)) : null), () => { Toggle(m); looked = false; all(); }, on ? Ui.Hover : Ui.None, Ui.Raised, Ui.Hover, 8, 28, 8);
                 b.HorizontalAlignment = HorizontalAlignment.Stretch; b.HorizontalContentAlignment = HorizontalAlignment.Stretch;
                 b.ToolTip = m.Text;
@@ -563,7 +565,7 @@ namespace AutoCraft
                 foreach (KeyValuePair<int, double> e in ends.Where(e => e.Value > 0).OrderByDescending(e => plan.PriceAt(e.Key)))
                 {
                     double of = e.Value * 100;
-                    TextBlock n = Ui.Text(of >= 99.95 ? "100" : of >= 10 ? of.ToString("0", CultureInfo.InvariantCulture) : of >= 0.1 ? of.ToString("0.#", CultureInfo.InvariantCulture) : "< 0.1", 14, Ui.Dim);
+                    TextBlock n = Ui.Text(of >= 99.95 ? "100" : of >= 10 && of <= 90 ? of.ToString("0", CultureInfo.InvariantCulture) : of >= 0.1 ? of.ToString("0.#", CultureInfo.InvariantCulture) : "< 0.1", 14, Ui.Dim);
                     n.VerticalAlignment = VerticalAlignment.Center;
                     string each = e.Key < 0 ? (tab.List.Nothing.Price > 0 ? SayPrice(tab.List.Nothing) : "0") : SayPrice(plan.Prices[e.Key]);
                     p.Children.Add(Ui.Columns(new double[] { 44, 0, 92 }, n, e.Key < 0 ? Chips(new WantedMod[0]) : Chips(plan.Prices[e.Key].Mods), Right(Ui.Text(each, 14))));
