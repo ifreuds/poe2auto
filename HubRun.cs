@@ -208,7 +208,7 @@ namespace AutoCraft
             if (ts != null) tradeStats = new TradeStats(ts);
             else if (problem == null) problem = "trade-stats.json is missing. Keep the .json files next to AutoCraft.exe.";
             LoadSearches(ref problem);
-            if (demo) return problem;
+            if (demo) { FirstWheel(); return problem; }
             priceNotes = Read<List<PriceNote>>("price-notes.json", ref problem) ?? priceNotes;
             JewelConfig jc = Read<JewelConfig>("jewel.json", ref problem);
             if (jc != null) jewel = jc;
@@ -229,6 +229,8 @@ namespace AutoCraft
             app = Read<AppSettings>("settings.json", ref problem);
             if (app != null)
             {
+                KeyAction.MakeRoom(app.Keys, "wheel");
+                FirstWheel();
                 if (app.League.Length == 0) app.League = tab.League.Length > 0 ? tab.League : jewel.League; // from version 1.0 or 1.1
                 return problem;
             }
@@ -237,6 +239,7 @@ namespace AutoCraft
                 try { if (File.Exists(FilePath(n)) && !File.Exists(FilePath(n) + ".old")) File.Copy(FilePath(n), FilePath(n) + ".old"); } catch { }
             app = AppSettings.TakeOver(old, GameScreen(old.SelectMany(o => new[] { o.Currency.Tab, o.Source.Tab })));
             app.League = tab.League;
+            FirstWheel();
             return problem;
         }
 
@@ -283,21 +286,26 @@ namespace AutoCraft
             RealGame.StopKey = KeyAction.KeyOf(app.Keys, "stop");
             if (handle == IntPtr.Zero) return;
             for (int i = 0; i < HotkeyIds.Length; i++) Native.UnregisterHotKey(handle, i + 1);
-            if (!on) return;
+            if (!on) { MouseKeys.Set(new KeyValuePair<int, HotKey>[0], null); return; }
             string taken = "";
+            var mouse = new List<KeyValuePair<int, HotKey>>();
             for (int i = 0; i < HotkeyIds.Length; i++)
             {
                 HotKey k = KeyAction.KeyOf(app.Keys, HotkeyIds[i]);
-                if (!Native.RegisterHotKey(handle, i + 1, k.Mods, (uint)k.Vk)) taken += (taken.Length > 0 ? ", " : "") + k;
+                if (k.Mouse) { mouse.Add(new KeyValuePair<int, HotKey>(i + 1, k)); continue; }
+                uint once = HotkeyIds[i] == "wheel" ? 0x4000u : 0; // it is held, so the key must not repeat
+                if (!Native.RegisterHotKey(handle, i + 1, k.Mods | once, (uint)k.Vk)) taken += (taken.Length > 0 ? ", " : "") + k;
             }
+            if (!demo) MouseKeys.Set(mouse, id => Dispatcher.BeginInvoke((Action)(() => Pressed(id)), DispatcherPriority.Input));
             if (taken.Length > 0) Toast("Another program already uses " + taken + ".", "Choose another key", () => { settingsAt = "keys"; Go("settings"); });
         }
 
-        static readonly string[] HotkeyIds = { "save", "start", "stop", "item", "price" }; // the place + 1 is the id in Hook
+        static readonly string[] HotkeyIds = { "save", "start", "stop", "item", "price", "wheel" }; // the place + 1 is the id in Pressed
 
         // No other program has this key. Only while the own keys are off.
         bool Free(HotKey k)
         {
+            if (k.Mouse) return true;
             if (handle == IntPtr.Zero || !Native.RegisterHotKey(handle, 99, k.Mods, (uint)k.Vk)) return false;
             Native.UnregisterHotKey(handle, 99);
             return true;
@@ -307,16 +315,21 @@ namespace AutoCraft
         {
             if (msg != WM_HOTKEY) return IntPtr.Zero;
             handled = true;
-            int id = w.ToInt32();
+            Pressed(w.ToInt32());
+            return IntPtr.Zero;
+        }
+
+        void Pressed(int id)
+        {
             if (id == 1) CaptureNow();
             else if (id == 3) stopFlag = true;
             else if (id == 4) Snapshot();
             else if (id == 5) PriceCheck();
+            else if (id == 6) OpenWheel();
             else if (id == 2 && !running)
             {
                 if (page == "craft" && view != "odds" && !(Tablets && (tab.List == null || view == "lists"))) Start(mode != 2, mode != 1); else if (page == "jewel") StartJewel(); else if (page == "mods") ReadItem(); else Flash("Open a crafter first", "", Ui.Amber);
             }
-            return IntPtr.Zero;
         }
 
         // ---------- over the game ----------

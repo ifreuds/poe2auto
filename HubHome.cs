@@ -59,6 +59,7 @@ namespace AutoCraft
         {
             if (page == "craft") return !Tablets ? "way" : view == "odds" ? "odds" : "tab";
             if (page == "jewel") return jewelView == "craft" ? "log" : "roll";
+            if (page == "wheel") return "search";
             return page;
         }
 

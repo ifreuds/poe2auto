@@ -55,6 +55,7 @@ namespace AutoCraft
         public const string Way = "way", Tab = "tab", Gear = "gear";
         public const int Most = 250;
 
+        public string Id { get; set; }                     // stays the same when the search changes, for the quick wheel
         public string Name { get; set; }
         public string Kind { get; set; }
         public List<string> Want { get; set; }
@@ -69,7 +70,7 @@ namespace AutoCraft
 
         public StashSearch()
         {
-            Name = ""; Kind = Way; Rarity = ""; Corrupted = ""; Type = "";
+            Id = ""; Name = ""; Kind = Way; Rarity = ""; Corrupted = ""; Type = "";
             Want = new List<string>(); Avoid = new List<string>(); Min = new Dictionary<string, int>(); Props = new Dictionary<string, int>(); Tiers = new List<int>();
         }
 
@@ -77,7 +78,7 @@ namespace AutoCraft
         {
             return new StashSearch
             {
-                Name = Name, Kind = Kind, All = All, Rarity = Rarity, Corrupted = Corrupted, Type = Type, Want = Want.ToList(), Avoid = Avoid.ToList(), Tiers = Tiers.ToList(),
+                Id = Id, Name = Name, Kind = Kind, All = All, Rarity = Rarity, Corrupted = Corrupted, Type = Type, Want = Want.ToList(), Avoid = Avoid.ToList(), Tiers = Tiers.ToList(),
                 Min = new Dictionary<string, int>(Min), Props = new Dictionary<string, int>(Props)
             };
         }

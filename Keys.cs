@@ -18,7 +18,7 @@ namespace AutoCraft
         {
             var n = new Dictionary<int, string>
             {
-                { 0x2D, "Insert" }, { 0x24, "Home" }, { 0x23, "End" }, { 0x21, "Page Up" }, { 0x22, "Page Down" }, { 0x13, "Pause" }, { 0x91, "Scroll Lock" }
+                { 0x2D, "Insert" }, { 0x24, "Home" }, { 0x23, "End" }, { 0x21, "Page Up" }, { 0x22, "Page Down" }, { 0x13, "Pause" }, { 0x91, "Scroll Lock" }, { 4, "Middle mouse" }, { 5, "Mouse 4" }, { 6, "Mouse 5" }
             };
             for (int i = 1; i <= 24; i++) n[0x6F + i] = "F" + i;
             for (int i = 0; i <= 9; i++) { n[0x30 + i] = i.ToString(); n[0x60 + i] = "Num " + i; }
@@ -69,7 +69,10 @@ namespace AutoCraft
             return Held(Vk) && (!Ctrl || Held(Inp.VK_CONTROL)) && (!Alt || Held(Inp.VK_MENU)) && (!Shift || Held(Inp.VK_SHIFT));
         }
 
-        public static bool Held(int vk) { return (Native.GetAsyncKeyState(vk) & 0x8000) != 0; }
+        // A mouse button that is kept from the game looks free to Windows.
+        public static bool Held(int vk) { return MouseKeys.Held(vk) || (Native.GetAsyncKeyState(vk) & 0x8000) != 0; }
+
+        public bool Mouse { get { return Vk >= 4 && Vk <= 6; } }
     }
 
     // What the keys do.
@@ -83,7 +86,8 @@ namespace AutoCraft
             new KeyAction { Id = "start", Default = "F8", Name = "Start" },
             new KeyAction { Id = "stop", Default = "F9", Name = "Stop at once" },
             new KeyAction { Id = "item", Default = "F7", Name = "Save to the crafting log" },
-            new KeyAction { Id = "save", Default = "F6", Name = "Save a position" }
+            new KeyAction { Id = "save", Default = "F6", Name = "Save a position" },
+            new KeyAction { Id = "wheel", Default = "F4", Name = "Open the quick wheel" }
         };
 
         public static HotKey KeyOf(IDictionary<string, string> chosen, string id)
@@ -91,6 +95,15 @@ namespace AutoCraft
             string s;
             HotKey k = chosen != null && chosen.TryGetValue(id, out s) ? HotKey.Parse(s) : null;
             return k != null && k.Problem() == null ? k : HotKey.Parse(All.First(a => a.Id == id).Default);
+        }
+
+        // A new action must not take a key that the player gave to another one.
+        public static void MakeRoom(IDictionary<string, string> chosen, string id)
+        {
+            if (chosen.ContainsKey(id)) return;
+            var used = new HashSet<string>(All.Where(a => a.Id != id).Select(a => KeyOf(chosen, a.Id).ToString()));
+            string own = All.First(a => a.Id == id).Default;
+            if (used.Contains(own)) chosen[id] = new[] { "F3", "F2", "F5", "F11", "Ctrl+Q", "Ctrl+W", "Ctrl+E" }.First(k => !used.Contains(k));
         }
 
         // Gives an action a key. An action that had this key gets the old one in return, so no key ever does two things.

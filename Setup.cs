@@ -141,6 +141,7 @@ namespace AutoCraft
         public bool PriceTotal { get; set; }               // price check: elemental resistance as one total
         public bool PriceImplicit { get; set; }            // and the implicit is part of it
         public List<string> PriceExact { get; set; }       // price check: groups of modifiers where the player changed the normal choice: not "any element", or chaos with the elements
+        public List<WheelItem> Wheel { get; set; }         // the quick wheel, clockwise from the top; null = never made
         public List<string> Seen { get; set; }             // guides that were shown, see HubGuide.cs
 
         public AppSettings()
