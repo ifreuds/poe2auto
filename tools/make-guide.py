@@ -34,7 +34,7 @@ CUTS = {
     "craft-list": ("70-craft-list-empty", 0, 62, 1140),
     "craft-guess": ("72-craft-guess", 300, 72, 880),
     "craft-many": ("75-craft-many", 300, 72, 880),
-    "craft-money": ("80-craft-for-sale", 0, 150, 1180),
+    "craft-money": ("80-finish", 0, 126, 964),
     "set-currency": ("08-settings-currency", 290, 66, 880),
     "set-keys": ("12-settings-keys", 310, 60, 860),
 }

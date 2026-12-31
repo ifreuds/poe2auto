@@ -279,7 +279,7 @@ namespace AutoCraft
         static FrameworkElement Marked(FrameworkElement row, string word, Brush color)
         {
             if (word.Length == 0) return row.At(12, 5, 0, 7);
-            return new Border { BorderBrush = color, BorderThickness = new Thickness(3, 0, 0, 0), Child = Ui.Col(row.At(0, 0), Ui.Text(word, 14, color, true).At(46)).At(9) }.At(0, 5, 0, 7);
+            return new Border { BorderBrush = color, BorderThickness = new Thickness(3, 0, 0, 0), Child = Ui.Col(row.At(0, 0), Ui.Text(word, 14, color, true)).At(9) }.At(0, 5, 0, 7);
         }
 
         // ---------- what a step used ----------

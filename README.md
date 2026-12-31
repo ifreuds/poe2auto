@@ -153,7 +153,7 @@ Gear rolling > Crafting log keeps what happens to an item after rolling. Start a
 - The app then lists only what can make that change. A magic item that goes from one to two modifiers gets the augmentation orbs, never a Regal Orb. If only one material fits, it is filled in. You can also choose later.
 - A step can hold many orbs, for example 150 Chaos Orbs. Omens that fit the change are one click away.
 - Everything also works by hand: the last combinations with one click, or "All materials" with a search. "Other cost" is for everything else.
-- Prices come from the in-game currency exchange when a step is logged, and can be typed over. The bar at the bottom adds up the item, the rolling and all steps. Set the price and the status (for sale, sold, kept, failed) to see the profit.
+- Prices come from the in-game currency exchange when a step is logged, and can be typed over. The bar at the bottom adds up the item, the rolling and all steps. **Done** asks what happens with the item (for sale, sold, kept, failed) and for how much, and shows the profit. An item for sale has a **Sold** button for later.
 
 The rules for what fits are in `Fit.cs`. The ? next to a page's title opens a short guide.
 

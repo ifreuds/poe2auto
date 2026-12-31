@@ -86,7 +86,7 @@ namespace AutoCraft
             FrameworkElement price = null;
             if (priced)
             {
-                var field = (StackPanel)MoneyField(finishStatus == CraftRecord.Sold ? "Sold for" : "Asking price", finishWorth, v => { finishWorth = v; see(); });
+                var field = (StackPanel)MoneyField(finishStatus == CraftRecord.Sold ? "Sold for" : "Asking price", finishWorth, v => { finishWorth = v; see(); }, Ui.Bg);
                 var box = (TextBox)field.Children[0];
                 box.KeyDown += (o, e) => { if (e.Key == System.Windows.Input.Key.Enter) { SaveFinish(); e.Handled = true; } };
                 if (!demo) box.Loaded += delegate { box.Focus(); box.SelectAll(); };
