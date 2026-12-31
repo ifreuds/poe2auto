@@ -150,7 +150,7 @@ namespace AutoCraft
             string greaves = "Item Class: Boots\r\nRarity: Rare\r\nTest Name\r\nVaal Greaves\r\n--------\r\n{Q}Armour: {A} (augmented)\r\n--------\r\nItem Level: 80\r\n--------\r\n20% increased Armour, Evasion and Energy Shield (rune)\r\n--------\r\n" + Block("Prefix", 1, "98(92-100)% increased Armour") + Block("Suffix", 1, "+26(24-27)% to Chaos Resistance");
             s = PriceSearch.Of(greaves.Replace("{Q}", "").Replace("{A}", "584"), mods, stats, new List<string>()).With(stats);
             Check(s.Values.Count == 1 && s.Values[0].On && Math.Abs(s.Values[0].At(PriceSearch.ThisRoll) - 268 * 1.98 * 1.2) < 1.5 && Math.Abs(s.Values[0].Min - 268 * 1.92 * 1.2) < 5, "armour at 20% quality without the rune: " + s.Values[0].Say() + ", at least " + s.Values[0].Min);
-            Check(!s.Rows[0].On && s.Inside(s.Rows[0]) == s.Values[0] && s.Rows[1].On && Json(s).Contains("\"equipment_filters\":{\"filters\":{\"ar\":{\"min\":" + s.Values[0].Min + "}}}") && !Json(s).Contains("1062208444"), "the armour stands for its modifier");
+            Check(!s.Rows[0].On && s.Inside(s.Rows[0]) == s.Values[0] && s.Rows[1].On && Json(s).Contains("\"equipment_filters\":{\"filters\":{\"ar\":{\"min\":" + s.Values[0].Min + "}},\"disabled\":false}") && !Json(s).Contains("1062208444"), "the armour stands for its modifier");
             double bare = s.Values[0].At(PriceSearch.ThisRoll);
             s = PriceSearch.Of(greaves.Replace("{Q}", "Quality: +10% (augmented)\r\n").Replace("{A}", "643"), mods, stats, new List<string>()).With(stats);
             Check(Math.Abs(s.Values[0].At(PriceSearch.ThisRoll) - bare) < 1.5, "the same item with 10% quality gives the same");

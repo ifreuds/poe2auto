@@ -450,7 +450,7 @@ namespace AutoCraft
             if (type.Count > 0) filters["type_filters"] = TradeSite.Obj("filters", type);
             var gear = TradeSite.Obj();
             foreach (PriceValue v in Values.Where(v => v.On && v.Min > 0)) gear[v.Id] = TradeSite.Obj("min", v.Min);
-            if (gear.Count > 0) filters["equipment_filters"] = TradeSite.Obj("filters", gear);
+            if (gear.Count > 0) filters["equipment_filters"] = TradeSite.Obj("filters", gear, "disabled", false); // the site leaves this group off unless it is told
             if (filters.Count > 0) q["filters"] = filters;
             if (Unique) q["name"] = Item.Name.Length > 0 ? Item.Name : Item.Base;
             if (SameBase && (Base != null || Item.Rarity != "Magic")) q["type"] = Base != null ? Base.Name : Item.Base;
