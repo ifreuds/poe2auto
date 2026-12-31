@@ -31,7 +31,7 @@ CUTS = {
     "mods-levels": ("63-book-levels", 20, 165, 1140),
     "mods-ways": ("66-book-other-0", 20, 165, 1140),
     "log": ("40-jewel-log", 0, 62, 1000),
-    "craft-list": ("70-craft-list-empty", 0, 62, 1140),
+    "craft-list": ("90-folders", 0, 62, 1160),
     "craft-guess": ("72-craft-guess", 300, 72, 880),
     "craft-many": ("75-craft-many", 300, 72, 880),
     "craft-money": ("80-finish", 0, 126, 964),
