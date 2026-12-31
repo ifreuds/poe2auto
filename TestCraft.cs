@@ -285,6 +285,37 @@ Desecrated Prefix
             CraftTotals t = CraftTotals.Of(log);
             Check(Near(t.Profit, 5) && t.Sold == 2 && t.Failed == 1 && t.NoWorth == 1 && Near(t.SpentOpen, 9) && Near(t.Asking, 20), "profit = 10 - 2 sold, - 3 failed; the rest is not counted");
             Check(Near(t.Hope, 16) && Near(new CraftRecord { Cost = 10, RollCost = 3, Steps = { new CraftStep { Uses = { at(annul, 0.5, 2) } } } }.StepCost(), 4), "for sale: 20 - 4 if it sells; the steps cost 4 without the item");
+
+            // folders
+            var folders = new List<CraftFolder>();
+            var mineNow = new CraftRecord { League = "New" }; var past = new CraftRecord { League = "Old" };
+            CraftFolder home = CraftFolder.Of(mineNow, folders);
+            Check(home.Name == "New" && home.IsHome() && CraftFolder.Of(past, folders).Name == "Old" && CraftFolder.Of(mineNow, folders) == home && folders.Count == 2, "items without a folder are in the one of their league");
+            CraftFolder session = CraftFolder.Make("Session", "New", folders);
+            mineNow.Folder = past.Folder = session.Id;
+            Check(CraftFolder.Of(mineNow, folders) == session && CraftFolder.Of(past, folders) == session && string.Join(",", CraftFolder.Sorted(folders, "New").Select(x => x.Name).ToArray()) == "New,Session,Old", "moved, and this league stands first");
+            var saved = ser.Deserialize<List<CraftFolder>>(ser.Serialize(folders)); var again = ser.Deserialize<CraftRecord>(ser.Serialize(mineNow));
+            Check(saved.Count == 3 && CraftFolder.Of(again, saved).Name == "Session", "folders survive saving");
+            folders.Remove(session);
+            Check(CraftFolder.Of(mineNow, folders) == home && CraftFolder.Of(past, folders).Name == "Old", "a deleted folder gives its items back to their leagues");
+            string before = "[{\"Start\":\"2026-12-30T10:00:00\",\"Name\":\"Heavy Belt\",\"League\":\"New\",\"Cost\":2}]";
+            Check(CraftFolder.Of(ser.Deserialize<List<CraftRecord>>(before)[0], folders) == home, "a log from an older version");
+            Check(Near(t.Spent, 27), "everything spent");
+
+            // modifier levels
+            Func<string, int> level = m => lib.LevelOf("Amulet", mods.Rolls("Amulet", m)[0], mods);
+            Check(level("{ Prefix Modifier \"Virile\" (Tier: 2) }\n+124(120-139) to maximum Life") == 54, "the level of a tier");
+            Check(level("{ Crafted Prefix Modifier \"x\" (Tier: 1) }\n+20% to Maximum Quality") == 72 && level("{ Desecrated Suffix Modifier \"of Ulaman\" (Tier: 1) }\n+15(13-17)% to Lightning and Chaos Resistances") == 65, "levels of essences and desecrated modifiers");
+            Check(lib.LevelOf("Amulet", new JewelRoll { IsPrefix = true, Tier = 2, Text = "+124 to maximum Life" }, mods) == 54 && level("{ Suffix Modifier \"x\" (Tier: 1) }\n+5 to Nothing Known") == 0, "a rolled item without its text, and an unknown modifier");
+
+            Func<string[], string> whittled = l => { List<JewelRoll> w = lib.Whittled("Amulet", l.SelectMany(m => mods.Rolls("Amulet", m)), mods); return w == null ? "?" : string.Join(", ", w.Select(m => m.Text).ToArray()); };
+            string life54 = "{ Prefix Modifier \"Virile\" (Tier: 2) }\n+124(120-139) to maximum Life", fire12 = "{ Suffix Modifier \"x\" (Tier: 7) }\n+12(11-15)% to Fire Resistance", quality72 = "{ Crafted Prefix Modifier \"x\" (Tier: 1) }\n+20% to Maximum Quality";
+            Check(whittled(new[] { life54, quality72 }) == "+124 to maximum Life" && whittled(new[] { life54, fire12, quality72 }).StartsWith("+12%"), "Whittling takes the lowest level: " + whittled(new[] { life54, fire12, quality72 }));
+            Check(whittled(new[] { life54, "{ Prefix Modifier \"x\" (Tier: 1) }\n+50(47-50) to Spirit", quality72 }) == "+124 to maximum Life, +50 to Spirit", "the same level: one of them by chance");
+            Check(whittled(new[] { life54, fire12.Replace("{ ", "{ Fractured ") }) == "+124 to maximum Life", "a fractured modifier stays");
+            Check(whittled(new[] { life54, "{ Suffix Modifier \"x\" (Tier: 1) }\n+5 to Nothing Known" }) == "?", "an unknown level: no mark");
+            Check(whittled(new[] { life54, fire12, "{ Suffix Modifier \"x\" (Tier: 1) }\n+31(31-33) to Strength" }).StartsWith("+12%"), "tier and level are not the same");
+
             var both = new List<CraftRecord> { r, c };
             c.Log(new List<CraftUse> { at(dextral, 0.5, 1), at(exalt, 2, 1) }, day.AddMinutes(5));
             List<List<CraftUse>> recent = CraftLog.Recent(both, 4);

@@ -228,10 +228,11 @@ namespace AutoCraft
 
         static TabletConfig Config(TabletList l, TabletOdds odds = null)
         {
-            var c = new TabletConfig { GridSize = 12, Version = 3 };
+            var c = new TabletConfig { GridSize = 12, Version = 4 };
             c.Source.Tab = new Pt(73, 145); c.Currency.Tab = new Pt(750, 104);
             int y = 0;
             foreach (string o in TabletOrbs.Passes) c.OrbSlots[o] = new Pt(700, 500 + 40 * y++);
+            if (l.Marks.Count == 0) l.MarkFromPrices(mods);
             c.Lists.Add(l);
             Plan(c, odds);
             return c;
@@ -297,12 +298,13 @@ namespace AutoCraft
             {
                 // the best price first, each group in one piece
                 int last = -1; long was = 0;
+                List<TabletKind> order = TabletPlan.InOrder(all.Select(x => Parsed(x)).Where(i => c.Finished(i, mods)).Select(i => c.Plan.Kind(i)));
                 foreach (FakeTabletGame.Item x in all)
                 {
                     TabletItem it = Parsed(x);
-                    int at = !c.Finished(it, mods) ? 99 : c.Plan.PriceOf(it) < 0 ? 98 : c.Plan.PriceOf(it);
+                    int at = !c.Finished(it, mods) ? 9999 : !c.Plan.Kind(it).Good ? 9998 : order.IndexOf(c.Plan.Kind(it));
                     if (at < last) return "not in order: " + it.Summary();
-                    long good = at == 99 ? 0 : c.Plan.Quality(it);
+                    long good = at == 9999 ? 0 : c.Plan.Quality(it);
                     if (at == last && good > was) return "a better roll lies behind: " + it.Summary();
                     last = at; was = good;
                 }
@@ -332,23 +334,22 @@ namespace AutoCraft
             {
                 TabletConfig c = Config(l, odds);
                 TabletPlan p = c.Plan;
-                Func<FakeTabletGame.Item, double> sold = x => { int i = p.PriceOf(Parsed(x)); return i < 0 ? 2 : c.InChaos(p.Prices[i]); };
                 Func<int, FakeTabletGame.Item> make = way =>
                 {
                     var x = new FakeTabletGame.Item { Type = l.Type, Rarity = "Rare" };
                     if (way == 0) { for (int i = 0; i < 4; i++) Add(x, odds, dice, i % 2 == 0); return x; }
                     return x;
                 };
-                double sum = 0; const int n = 40000;
-                for (int i = 0; i < n; i++) sum += Math.Min(sold(make(0)), 60); // cut, so few very good ones don't make the test jump
                 var cut = Config(ser.Deserialize<TabletList>(ser.Serialize(l)), odds);
                 foreach (TabletPrice t in cut.List.Prices) { t.Price = Math.Min(60, c.InChaos(t)); t.Coin = TabletConfig.Chaos; }
                 double said = Plan(cut, odds).AlchemyWorth + 0.044;
+                double sum = 0; const int n = 40000;
+                for (int i = 0; i < n; i++) sum += cut.Plan.Kind(Parsed(make(0))).Worth; // cut, so few very good ones don't make the test jump
                 Check(Math.Abs(sum / n - said) < 0.35, l.Type + ": alchemy is worth " + said.ToString("0.00") + ", made tablets " + (sum / n).ToString("0.00"));
                 Check(Math.Abs(p.Rows.Sum(r => r.Share) - 1) < 0.02, l.Type + ": the magic results add up to " + p.Rows.Sum(r => r.Share).ToString("0.000"));
                 foreach (TabletPlan.Row row in p.Rows.Where(r => r.Share > 0.04).Take(4))
                 {
-                    Check(Math.Abs(row.Ends.Values.Sum() - 1) < 0.0001 && Math.Abs(row.Ends.Sum(e => e.Value * p.PriceAt(e.Key)) - p.Cost(TabletOrbs.Regal) - p.Cost(Orbs.Exalted) - row.Worth[TabletPlan.Regal]) < 0.0001, l.Type + ": the shown results add up to the average");
+                    Check(Math.Abs(row.Ends.Values.Sum() - 1) < 0.0001 && Math.Abs(row.Ends.Sum(e => e.Value * e.Key.Worth) - p.Cost(TabletOrbs.Regal) - p.Cost(Orbs.Exalted) - row.Worth[TabletPlan.Regal]) < 0.0001, l.Type + ": the shown results add up to the average");
                     double got = 0; int m = 0;
                     TabletPlan q = cut.Plan;
                     TabletPlan.Row same = q.Rows.First(r => r.Key == row.Key);
@@ -358,7 +359,7 @@ namespace AutoCraft
                         Add(x, odds, dice, true); Add(x, odds, dice, false);
                         if (Key(x, q) != row.Key) continue;
                         Add(x, odds, dice, true); Add(x, odds, dice, false); x.Rarity = "Rare"; m++;
-                        int i = q.PriceOf(Parsed(x)); got += i < 0 ? 2 : q.Prices[i].Price;
+                        got += q.Kind(Parsed(x)).Worth;
                     }
                     Check(Math.Abs(got / m - same.Worth[TabletPlan.Regal] - 0.08) < 1.2, l.Type + ", " + row.Mods.Count + " good: regal is worth " + same.Worth[TabletPlan.Regal].ToString("0.00") + ", made " + (got / m).ToString("0.00"));
                 }
@@ -367,12 +368,55 @@ namespace AutoCraft
             Check(Config(Ritual()).Plan.Guess && !Config(Ritual(), odds).Plan.Guess, "plan: says when it has no estimates");
         }
 
+        // Marks and prices: which group a tablet is in, and what the app says about it.
+        static void KindTests()
+        {
+            var l = new TabletList { Type = "Ritual" };
+            l.Mark(Again, TabletMark.Top); l.Mark(Omens, TabletMark.Good); l.Mark(Brimming, TabletMark.With); l.Mark(Gold, TabletMark.Good); l.Mark(Gold, TabletMark.Good); l.Mark(Exp, TabletMark.Top); l.Mark(Exp, TabletMark.With);
+            Check(l.Marks.Count == 4 && l.LevelOf(Exp) == TabletMark.With && l.LevelOf(Gold) == 0, "marks: the same one again takes it away, another one replaces it");
+            TabletConfig c = Config(l);
+            Func<int, string[], TabletItem> rare = (roll, texts) =>
+            {
+                var x = new FakeTabletGame.Item { Rarity = "Rare", Type = "Ritual" };
+                foreach (string t in texts.Concat(new[] { Shrine, "(25-35)% increased Gold found in Map" })) { x.Mods.Add(mods.Get(t)); x.Rolls.Add(t == Omens ? roll : mods.Get(t).Highest); }
+                return Parsed(x);
+            };
+            Func<int, string[], TabletKind> kind = (roll, texts) => c.Plan.Kind(rare(roll, texts));
+            var o = new[] { Omens }; var ob = new[] { Omens, Brimming }; var ab = new[] { Again, Brimming }; var ao = new[] { Again, Omens }; var aob = new[] { Again, Omens, Brimming };
+            Check(!kind(0, new[] { Brimming, Exp }).Good && kind(40, ob).Mods.Count == 2 && kind(40, o).Mods.Count == 1, "kinds: a companion alone is nothing good, next to a good one it counts");
+            List<TabletKind> order = TabletPlan.InOrder(new[] { kind(40, o), kind(0, new[] { Brimming }), kind(40, aob), kind(40, ob), kind(0, ab), kind(40, ao) });
+            Check(order.Select(k => k.Mods.Count).SequenceEqual(new[] { 3, 2, 2, 2, 1, 0 }) && order[1] == kind(40, ao), "kinds: without a price the marks decide the order");
+            Check(c.Next(rare(40, o), mods) == Orbs.Exalted && c.Plan.Rows.Any(r => r.Choice == TabletPlan.Regal) && c.Plan.Rows.Any(r => r.Choice == TabletPlan.Alchemy) && c.MissingSetup(false, false, mods).All(m => m != "a good modifier"), "marks are enough to craft, no price is needed");
+            Check(order.All(k => k.Sure == 0 && k.Own == null), "kinds: a guess is never called a price");
+
+            l.Put(new TabletPrice { Price = 5, Coin = TabletConfig.Divine, Mods = { W(Again, 0) } }); l.Put(P(500, false, W(Again, 0), W(Omens, 0), W(Brimming, 0))); Plan(c);
+            Check(kind(0, ab).Low.Price == 5 && kind(0, ab).Sure == c.InChaos(l.Prices[0]) && kind(0, ab).High.Price == 500 && kind(0, ab).Worth <= 500 && kind(0, ab).Worth > kind(0, ab).Sure, "kinds: at least the best price inside, below the one that needs more");
+            Check(kind(40, aob).Own.Price == 500 && kind(40, ob).High.Price == 500 && kind(40, ob).Low == null, "kinds: its own price counts");
+            l.Mark(Brimming, TabletMark.With); Plan(c);
+            Check(c.Plan.Prices.Count == 1 && l.Prices.Count == 2 && kind(40, aob) == kind(40, ao), "a price rests while one of its modifiers is not marked");
+            l.Mark(Brimming, TabletMark.With); l.Marks.First(m => m.Mod == Omens).High = 60; Plan(c);
+            Check(kind(59, o) != kind(60, o) && kind(60, o).Mods[0].Min == 60 && kind(60, o).Worth > kind(59, o).Worth && kind(59, o).Mods[0].Min == 0, "high rolls are a group of their own");
+            Check(kind(60, aob).Own == null && kind(60, aob).Low.Price == 500, "and worth at least the others");
+            l.Put(P(900, false, kind(60, aob).Mods.ToArray())); Plan(c);
+            Check(kind(60, aob).Own.Price == 900 && kind(59, aob).Own.Price == 500 && l.Prices.Count == 3, "both have a price");
+
+            // what is written down after a run
+            var was = new TabletOutcome { Crafted = 2, Orbs = 7, Time = "1 min" };
+            was.Add(rare(40, o), 3, true, true); was.Add(rare(61, ao), 0, true, true); was.Add(rare(61, ao), 1, false, false);
+            was = ser.Deserialize<TabletOutcome>(ser.Serialize(was));
+            List<TabletSeen> seen = was.Read("Ritual", mods);
+            Check(seen.Count == 3 && seen[0].Slot == 3 && c.Plan.Kind(seen[0].Item) == kind(40, o) && seen[1].Item.Has(mods.Get(Omens)).Roll == 61 && !seen[2].Finished && !seen[2].Made, "the tablets of the last run are kept with their rolls");
+            var sorted = new TabletOutcome(); sorted.Add(rare(61, ao), 5, false, true); sorted.Add(rare(40, o), 6, false, true); sorted.Add(rare(39, o), 7, false, true);
+            sorted.SortedOnly(was);
+            Check(sorted.Crafted == 2 && sorted.Orbs == 7 && sorted.Read("Ritual", mods).Select(t => t.Made).SequenceEqual(new[] { true, true, false }), "sorting again keeps what the run before made");
+        }
+
         static readonly System.Web.Script.Serialization.JavaScriptSerializer ser = new System.Web.Script.Serialization.JavaScriptSerializer();
 
         static string Key(FakeTabletGame.Item x, TabletPlan p)
         {
             var l = new List<WantedMod>();
-            foreach (var g in p.Prices.SelectMany(t => t.Mods).GroupBy(m => m.Mod))
+            foreach (var g in p.Prices.SelectMany(t => t.Mods).SelectMany(m => new[] { W(m.Mod, 0), m }).GroupBy(m => m.Mod))
             {
                 RolledMod r = Parsed(x).Has(mods.Get(g.Key));
                 if (r != null && g.Any(m => r.Roll >= m.Min)) l.Add(g.Where(m => r.Roll >= m.Min).OrderByDescending(m => m.Min).First());
@@ -476,7 +520,7 @@ namespace AutoCraft
                 e = Try(r, true, true);
                 most = Enumerable.Range(0, 576).Where(i => g.Tabs["source"][i] != was[i]).DefaultIfEmpty(0).Max();
                 List<TabletItem> mine = Enumerable.Range(0, 576).Where(i => was[i] != null && was[i].Type == "Abyss" && was[i].Uses == 10).Take(limit).Select(i => Parsed(g.Tabs["source"][i])).ToList();
-                bool order = Enumerable.Range(1, limit - 1).All(i => { int a = c.Plan.PriceOf(mine[i - 1]), b = c.Plan.PriceOf(mine[i]); return b < 0 || a >= 0 && a <= b; });
+                bool order = Enumerable.Range(1, limit - 1).All(i => { TabletKind a = c.Plan.Kind(mine[i - 1]), b = c.Plan.Kind(mine[i]); return !b.Good || a.Good && a.Worth >= b.Worth; });
                 Check(e == "" && r.Crafted == limit && order && most < limit * 2 && g.OnCursor == null && c.Filled.Count == 0 && g.Tabs["source"].Count(x => x != null) == 200 && g.Reads < limit * 40 + 40, "first " + limit + ": " + g.Reads + " reads, by price in their own slots " + e);
             }
             // some of the sorted ones are taken out here and there, and new ones go into the first empty slots
@@ -525,7 +569,7 @@ namespace AutoCraft
             Check(c.Next(u, mods) == Orbs.Wisdom && c.Next(n, mods) == TabletOrbs.Transmute, "unidentified: wisdom, normal: transmute");
             Check(c.Next(mg, mods) == TabletOrbs.Augment, "one modifier: augment, a good one can still come");
             Check(c.Next(ra, mods) == null && !c.Finished(ra, mods), "a partly used tablet is left alone");
-            c.MinUses = 1; Check(c.Finished(ra, mods) && c.Plan.Prices[c.Plan.PriceOf(ra)].Price == 320, "with 1 use allowed it is sold for the highest price that fits");
+            c.MinUses = 1; Check(c.Finished(ra, mods) && c.Plan.Kind(ra).Sure == 320, "with 1 use allowed it is sold for the highest price that fits");
             c = Config(Abyss());
             Func<string, string[], int, FakeTabletGame.Item> item = (rarity, texts, low) =>
             {
@@ -537,16 +581,16 @@ namespace AutoCraft
             Check(next("Magic", new[] { Exp, Champions }) == TabletOrbs.Regal && next("Magic", new[] { Exp, Shrine }) == Orbs.Alchemy, "a valuable modifier: regal, nothing: alchemy");
             Check(next("Rare", new[] { Exp, Champions, Shrine }) == Orbs.Exalted && next("Rare", new[] { Exp, Shrine, Gold }) == Orbs.Exalted, "after the regal: always an exalt");
             Check(c.Next(Parsed(item("Rare", new[] { Exp, Gold }, 1)), mods) == Orbs.Exalted && c.Next(Parsed(item("Rare", new[] { Exp, Shrine, Depths }, 1)), mods) == Orbs.Exalted, "also when nothing on it has a price");
-            Check(c.Plan.PriceOf(Parsed(item("Rare", new[] { Exp, Champions, Shrine, Gold }, 0))) == 1, "the magic price counts for the rare one too");
-            Check(c.Plan.PriceOf(Parsed(item("Rare", new[] { Exp, Depths, Shrine, Gold }, 1))) == -1, "a roll below the minimum does not count");
+            Check(c.Plan.Kind(Parsed(item("Rare", new[] { Exp, Champions, Shrine, Gold }, 0))).Sure == 100, "the magic price counts for the rare one too");
+            Check(c.Plan.Kind(Parsed(item("Rare", new[] { Exp, Depths, Shrine, Gold }, 1))).Sure == 0, "a roll below the minimum does not count");
             c.List.Prices.Add(P(40, false, W(Champions, 0))); Plan(c);
-            Check(c.InChaos(c.Plan.Prices[c.Plan.PriceOf(Parsed(item("Rare", new[] { Exp, Champions, Shrine, Gold }, 0)))]) == 40 && next("Magic", new[] { Exp, Champions }) == TabletOrbs.Regal, "a rare price of its own wins, and without stopping it still gets a regal");
+            Check(c.Plan.Kind(Parsed(item("Rare", new[] { Exp, Champions, Shrine, Gold }, 1))).Sure == 40 && next("Magic", new[] { Exp, Champions }) == TabletOrbs.Regal, "a rare price of its own wins, and without stopping it still gets a regal");
             c.List.StopMagic = true; Plan(c);
             Check(next("Magic", new[] { Exp, Champions }) == null && next("Magic", new[] { Champions }) == TabletOrbs.Augment, "stopping allowed: it stays magic");
             c.List.Own[Champions + ">3"] = TabletPlan.Regal; Plan(c);
             Check(next("Magic", new[] { Exp, Champions }) == TabletOrbs.Regal && c.Plan.Rows.Any(r => r.Best == TabletPlan.Keep && r.Choice == TabletPlan.Regal), "but the player decides");
             c = Config(new TabletList { Type = "Abyss" });
-            Check(next("Normal", new string[0]) == null && c.MissingSetup(true, true, mods).Contains("a price"), "no prices: nothing is crafted");
+            Check(next("Normal", new string[0]) == null && c.MissingSetup(true, true, mods).Contains("a good modifier"), "no prices: nothing is crafted");
 
             c = Config(Ritual());
             TabletPlan.Row again = c.Plan.Rows.First(r => r.Mods.Count == 1 && r.Mods[0].Mod == Again);
@@ -554,7 +598,7 @@ namespace AutoCraft
             Check(P(1, true, W(Omens, 0), W(Again, 0)).Problem(mods).Length > 0 && P(1, false, W(Omens, 0), W(Again, 0)).Problem(mods) == "" && P(1, false, W(Omens, 0), W(Again, 0), W(Tribute, 0)).Problem(mods).Length > 0 && P(1, false, W(Shrine, 0), W(ShrineChance, 0)).Problem(mods).Length > 0, "a price for a tablet that can't exist is refused");
             c.ChaosPerDivine = 16; c.ExaltedPerDivine = 320;
             Check(c.InChaos(new TabletPrice { Price = 3, Coin = TabletConfig.Divine }) == 48 && c.InChaos(new TabletPrice { Price = 50, Coin = TabletConfig.Exalted }) == 2.5, "prices in different currencies can be compared");
-            string stamp = c.List.Stamp(); c.List.Prices[1].Price++; Check(stamp != c.List.Stamp(), "a new price changes the stamp of the plan");
+            KindTests();
             // the order inside a group
             c = Config(new TabletList { Name = "Ritual", Type = "Ritual", Normal = P(3, false), Nothing = P(2, false), Prices = { P(50, false, W(Omens, 0)), P(20, false, W(Tribute, 25)) } });
             Func<string[], int[], long> good = (texts, at) =>
@@ -591,6 +635,10 @@ namespace AutoCraft
             Check(old.Lists.First(l => l.Type == "Ritual").Prices[0].Magic && old.Lists.First(l => l.Type == "Ritual").Prices[0].Coin == TabletConfig.Divine && old.Filters.Count == 3, "with their currency, and the old lists stay in the file");
             string text = ser.Serialize(old); TabletConfig back = ser.Deserialize<TabletConfig>(text); back.Upgrade(mods);
             Check(ser.Serialize(back) == text, "saving and loading changes nothing");
+            back.Version = 3; foreach (TabletList x in back.Lists) x.Marks.Clear();
+            back.Upgrade(mods);
+            TabletList ab2 = back.Lists.First(x => x.Type == "Abyss");
+            Check(ser.Serialize(back) == text && ab2.LevelOf(Champions) == TabletMark.Top && ab2.LevelOf(Depths) == TabletMark.Top && ab2.Marks.First(m => m.Mod == Depths).High == 15 && back.Lists.First(x => x.Type == "Ritual").LevelOf(Again) == TabletMark.Top, "a list of version 1.24 gets its marks from its prices");
 
             // the link to the trade site
             Check(mods.All.All(m => m.Trade != null && m.Trade.Count > 0 && !string.IsNullOrEmpty(m.Short)), "every modifier has its number on the trade site and a short name");

@@ -57,7 +57,7 @@ namespace AutoCraft
 
     public partial class Hub : Window
     {
-        public const string Version = "1.24"; // raise with every build that is handed out
+        public const string Version = "1.25"; // raise with every build that is handed out
 
         string page = "home", kind = "way", view = "craft"; // page: home / craft / jewel / mods / price / market / search / wheel / settings, see PlaceNow()
         int mode;          // 0 craft and sort, 1 craft only, 2 sort only
@@ -178,7 +178,7 @@ namespace AutoCraft
         // What makes it a different page, and not the same one after a click.
         string PageKey()
         {
-            return string.Join("/", new[] { page, page == "craft" ? kind + view + (picking ?? "") + (last != null) : page == "jewel" ? jewelView + (jewelPick ?? "") + (craftAt != null ? craftAt.Start : "") + (story != null) + (result != null) : page == "mods" ? bookKind + bookSection + app.BookView :
+            return string.Join("/", new[] { page, page == "craft" ? kind + view + (picking ?? "") + (last != null) : page == "jewel" ? jewelView + (jewelPick ?? "") + (jewelView == "craft" ? app.CraftFolder : "") + (craftAt != null ? craftAt.Start : "") + (story != null) + (result != null) : page == "mods" ? bookKind + bookSection + app.BookView :
                 page == "settings" ? settingsAt : "", running ? "run" : "" });
         }
 
@@ -365,7 +365,7 @@ namespace AutoCraft
             if (missing == "currency tab") return Tuple.Create<string, Action>("The currency tab is not set", () => { settingsAt = "currency"; slotAt = null; Go("settings"); });
             if (missing.StartsWith("tab \"")) { string n = missing.Substring(5, missing.Length - 6); return at("The tab " + n + " is not set", "t:" + n); }
             if (missing == "a list") return Tuple.Create<string, Action>("Make a list first", () => Go("craft", "lists"));
-            if (missing == "a price") return Tuple.Create<string, Action>("Add a price first", () => Go("craft", "prices"));
+            if (missing == "a good modifier") return Tuple.Create<string, Action>("Mark a good modifier first", () => Go("craft", "prices"));
             if (missing.Contains("rule")) return Tuple.Create<string, Action>("Add a sorting rule first", () => Go("craft", "sort"));
             return at("Not set yet: " + missing, "slots");
         }

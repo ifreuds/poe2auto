@@ -25,15 +25,15 @@ namespace AutoCraft
         bool keepTray, snapping;
         string matGroup = "", matFind = "";                  // "" = used most
 
-        void OpenCraft(CraftRecord r) { Leave(); CloseStory(); craftAt = r; tray.Clear(); ShowNewest(); matFind = ""; jewelView = "craft"; Go("jewel"); }
+        void OpenCraft(CraftRecord r) { Leave(); CloseStory(); FolderFollows(r); craftAt = r; tray.Clear(); ShowNewest(); matFind = ""; jewelView = "craft"; Go("jewel"); }
 
-        void NewCraft() { var r = new CraftRecord { Start = DateTime.Now.ToString("yyyy-MM-ddTHH:mm:ss"), League = app.League }; crafts.Add(r); OpenCraft(r); }
+        void NewCraft() { var r = new CraftRecord { Start = DateTime.Now.ToString("yyyy-MM-ddTHH:mm:ss"), League = app.League }; crafts.Add(r); PutAway(r); OpenCraft(r); }
 
         // Goes on with an item from the rolling log. The same item is never added twice.
         void CraftFrom(JewelRecord r)
         {
             CraftRecord c = CraftOf(r);
-            if (c == null) crafts.Add(c = CraftRecord.From(r, DateTime.Now));
+            if (c == null) { crafts.Add(c = CraftRecord.From(r, DateTime.Now)); PutAway(c); }
             result = null; resultText = "";
             OpenCraft(c);
         }
@@ -73,61 +73,7 @@ namespace AutoCraft
 
         string CraftArt(string name, string kind) { GearBase b = jewelMods.Base(name) ?? (jewelMods.Kind(kind) != null ? BaseNow(kind) : null); return b == null ? "" : b.Art; }
         static string CraftName(CraftRecord r) { return r.Name.Length > 0 ? r.Name : "New item"; }
-        static string StatusName(string s) { return s == CraftRecord.ForSale ? "For sale" : s == CraftRecord.Sold ? "Sold" : s == CraftRecord.Kept ? "Kept" : s == CraftRecord.Failed ? "Failed" : "Open"; }
-
-        // ---------- all items ----------
-
-        FrameworkElement CraftList()
-        {
-            Button add = Ui.Primary("New item", NewCraft);
-            add.HorizontalAlignment = HorizontalAlignment.Stretch;
-            var list = Ui.Col(add.At(0, 4, 0, 14));
-            Func<CraftRecord, UIElement> line = r =>
-            {
-                var words = Ui.Col(Ui.Limit(Ui.Text(CraftName(r), 16, null, true), 160), Ui.Hint(r.Status == CraftRecord.ForSale && r.Worth > 0 ? "For sale at " + Money(r.Worth) : StatusName(r.Status) + ", " + StepCount(r)));
-                words.VerticalAlignment = VerticalAlignment.Center;
-                var money = r.Done() ? Ui.Text(Money(r.Profit(), true), 16, Gain(r.Profit()), true) : Ui.Text(prices.Say(r.Spent()), 16, Ui.Dim, true);
-                return Ui.ListRow(Ui.Split(Ui.Columns(new double[] { 46, 0 }, Icons.Gear(CraftArt(r.Name, r.Kind), TypeOf(r.Kind), 28).At(-8), words), money).At(0, 8, 0, 8), false, () => { if (r.Status != CraftRecord.Crafting && Story.Worth(r)) OpenStory(r, true); else OpenCraft(r); }).At(0, 0, 0, 2);
-            };
-            FillRows(list, "crafts", 58, Enumerable.Reverse(crafts).Take(200).Select(r => (Func<UIElement>)(() => line(r))));
-            if (crafts.Count > 200) list.Children.Add(Ui.Hint("Only the newest 200 are listed. The totals count all.").At(14, 8));
-
-            list.Children.Add(Ui.Ghost("Open a shared craft", OpenShared).At(0, 8));
-
-            var p = new StackPanel();
-            if (crafts.Count == 0)
-            {
-                p.Children.Add(Ui.Text("What does your craft really cost?", 24, null, true));
-                p.Children.Add(Ui.Text("Start with a new item, or go on with one you rolled. Press " + K("item") + " on it in the game after every step: the app sees what changed, asks what you used and adds up the cost.", 16, Ui.Dim).At(0, 8, 0, 24));
-            }
-            else
-            {
-                CraftTotals t = CraftTotals.Of(crafts);
-                p.Children.Add(Ui.Text(t.Items + (t.Items == 1 ? " item" : " items"), 24, null, true).At(0, 0, 0, 18));
-                p.Children.Add(Tiles(
-                    Tile(t.Profit < -0.005 ? "Loss" : "Profit", Money(t.Profit, true), "sold and failed", Gain(t.Profit)),
-                    Tile("Sold", t.Sold.ToString(), "for " + Money(t.Earned)),
-                    Tile("Failed", t.Failed.ToString(), "their cost counts"),
-                    Tile("For sale", t.ForSale.ToString(), t.Asking > 0 ? "for " + Money(t.Asking) + ", " + Money(t.Hope, true) + " if sold" : ""),
-                    Tile("Being crafted", t.Open.ToString(), "not in the profit"),
-                    Tile("Not earned back", Money(t.SpentOpen), "open and for sale")));
-                if (t.NoWorth > 0) p.Children.Add(Ui.Row(Ui.Dot(Ui.Amber).At(4, 0, 12), Ui.Text(t.NoWorth + (t.NoWorth == 1 ? " sold item has" : " sold items have") + " no price yet, so " + (t.NoWorth == 1 ? "it is" : "they are") + " left out of the profit.", 14)).At(0, 6, 0, 6));
-            }
-            List<JewelRecord> from = rolled.Where(r => !r.Done() && CraftOf(r) == null).Reverse().Take(8).ToList();
-            if (from.Count > 0)
-            {
-                p.Children.Add(Ui.Text("Go on with a rolled item", 18, null, true).At(0, 18, 0, 8));
-                foreach (JewelRecord x in from)
-                {
-                    JewelRecord r = x;
-                    var words = Ui.Col(Ui.Text(r.Base, 16, null, true), Ui.Limit(Ui.Hint(Ended(r) + ", " + r.Time().ToString("d MMM HH:mm", CultureInfo.InvariantCulture)), 420));
-                    words.VerticalAlignment = VerticalAlignment.Center;
-                    p.Children.Add(Ui.ListRow(Ui.Split(Ui.Columns(new double[] { 46, 0 }, Icons.Gear(ArtOf(r), TypeOf(r.Kind), 28).At(-8), words), Ui.Text(prices.Say(r.Cost + r.SpentDivine), 16, Ui.Dim, true)).At(0, 8, 0, 8), false, () => CraftFrom(r)).At(-12, 0, 0, 2));
-                }
-            }
-            p.Children.Add(Ui.Hint("The log is only on this PC, in craft-log.json next to AutoCraft.exe.").At(2, 18));
-            return TwoParts(Keep("crafts", list), Ui.Box(Keep("crafts-total", p.At(0, 0, 8)), 28));
-        }
+        static string StatusName(string s) { return s == CraftRecord.ForSale ? "For sale" : s == CraftRecord.Sold ? "Sold" : s == CraftRecord.Kept ? "Kept" : s == CraftRecord.Failed ? "Failed" : "Being crafted"; }
 
         // Small on purpose: what it cost, what it sells for, and what is left.
         FrameworkElement MoneyBar(CraftRecord r)
@@ -158,7 +104,7 @@ namespace AutoCraft
                 var worth = Ui.Text(r.Worth > 0 && r.Status != CraftRecord.Kept && r.Status != CraftRecord.Failed ? Money(r.Worth) : r.Status == CraftRecord.ForSale || r.Status == CraftRecord.Sold ? "no price" : "", 20, r.Worth > 0 ? Ui.Ink : Ui.Amber, true);
                 left.Children.Add(Ui.Col(Ui.Hint(StatusName(r.Status) + (r.Status == CraftRecord.ForSale ? " at" : r.Status == CraftRecord.Sold ? " for" : "")), worth.At(0, 7)).At(34, 0, 24));
                 left.Children.Add(last);
-                right = Ui.Row(Ui.Second("Change", () => OpenFinish(r)).At(0, 0, 8).Middle(), r.Status == CraftRecord.ForSale ? Ui.Primary("Sold", () => OpenFinish(r, CraftRecord.Sold)) : Ui.Primary("All items", ToCrafts));
+                right = Ui.Row(Ui.Second("Change", () => OpenFinish(r)).At(0, 0, 8).Middle(), r.Status == CraftRecord.ForSale ? Ui.Primary("Sold", () => OpenFinish(r, CraftRecord.Sold)) : Ui.Primary("Back to the list", ToCrafts));
             }
             right.VerticalAlignment = VerticalAlignment.Center;
             var box = Ui.Box(Ui.Split(left, right), 0, null, 16);
@@ -172,7 +118,7 @@ namespace AutoCraft
 
         FrameworkElement StepList(CraftRecord r, CraftStep shown)
         {
-            var top = Ui.Split(Ui.Second("\u2039  All items", ToCrafts), Ui.Icon(Ui.Bin, "Delete this item", () =>
+            var top = Ui.Split(BackToList(), Ui.Icon(Ui.Bin, "Delete this item", () =>
             {
                 int at = crafts.IndexOf(r);
                 crafts.Remove(r); craftAt = null; tray.Clear(); ShowNewest();
@@ -253,27 +199,31 @@ namespace AutoCraft
             }
             foreach (string x in it.FixedShown) head.Children.Add(Ui.Text(x, 14, Blue).At(0, 3));
             if (shot.Corrupted) head.Children.Add(Ui.Text("Corrupted", 14, Lost, true).At(0, 4));
+            head.Children.Insert(0, StatusTag(r.Status).At(0, 0, 0, 6));
             string when = s == null ? "At the start" : s.After == null ? "Step " + r.Number(s) + " has no snapshot. This is the item before it." : "After step " + r.Number(s) + (newest ? ", now" : "");
             var p = Ui.Col(Ui.Text(when, 14, s != null && s.After == null ? Ui.Amber : Ui.Ember, true).At(0, 0, 0, 12), Ui.Columns(new double[] { 108, 0 }, Icons.Art(CraftArt(shot.Base, shot.Kind), 96, true).At(-6), head), new Border { Height = 1, Background = Ui.Track }.At(0, 14, 0, 12));
             List<JewelRoll> now = RollsOf(shot), old = fit == null || fit.Before == null ? new List<JewelRoll>() : RollsOf(fit.Before);
             var came = fit == null || fit.Before == null ? new List<string>() : fit.Came.Select(l => l.Source).ToList();
             var gone = fit == null ? new List<string>() : fit.Gone.Select(l => l.Source).ToList();
             GearBase b = jewelMods.Base(shot.Base);
+            List<JewelRoll> low = shot.Rarity != "Rare" || shot.Corrupted ? new List<JewelRoll>() : library.Whittled(shot.Kind, now, jewelMods); // Chaos Orbs need a rare item
             foreach (bool prefix in new[] { true, false })
             {
                 List<JewelRoll> l = now.Where(x => x.IsPrefix == prefix).ToList();
                 int room = shot.Rarity == "Magic" ? 1 : shot.Rarity == "Rare" && b != null ? GearOdds.Room(b, prefix) : 0;
-                p.Children.Add(Ui.Text((prefix ? "Prefix" : "Suffix") + (room > 0 ? "  " + l.Count + " of " + room : ""), 14, SideColor(prefix), true).At(0, prefix ? 0 : 8, 0, 4));
+                var side = Ui.Text((prefix ? "Prefix" : "Suffix") + (room > 0 ? "  " + l.Count + " of " + room : ""), 14, SideColor(prefix), true);
+                p.Children.Add(Ui.Columns(new double[] { 0, LevelWidth, 44 }, side, l.Count > 0 ? Ui.Hint("Level").Center() : null, l.Count > 0 ? Ui.Hint("Tier").Center().At(8) : null).At(0, prefix ? 0 : 8, 0, 4));
                 foreach (JewelRoll x in l)
                 {
                     string id = Source(x);
                     CraftFit.Line was = null;
                     if (fit != null) fit.Was.TryGetValue(id, out was);
-                    p.Children.Add(Marked(SheetRow(x), came.Remove(id) ? "New" : was != null ? "Was " + (old.Where(o => Source(o) == was.Source).Select(o => o.Seen).FirstOrDefault() ?? was.Text) : "", came.Count >= 0 && was != null ? Ui.Amber : Green));
+                    p.Children.Add(Marked(SheetRow(x, library.LevelOf(shot.Kind, x, jewelMods), low == null || !low.Contains(x) ? "" : low.Count == 1 ? "Whittling removes this" : "Whittling removes one of " + low.Count), came.Remove(id) ? "New" : was != null ? "Was " + (old.Where(o => Source(o) == was.Source).Select(o => o.Seen).FirstOrDefault() ?? was.Text) : "", came.Count >= 0 && was != null ? Ui.Amber : Green));
                 }
-                foreach (JewelRoll x in old.Where(x => x.IsPrefix == prefix)) if (gone.Remove(Source(x))) { FrameworkElement e = Marked(SheetRow(x), "Gone", Lost); e.Opacity = 0.65; p.Children.Add(e); }
+                foreach (JewelRoll x in old.Where(x => x.IsPrefix == prefix)) if (gone.Remove(Source(x))) { FrameworkElement e = Marked(SheetRow(x, library.LevelOf(shot.Kind, x, jewelMods)), "Gone", Lost); e.Opacity = 0.65; p.Children.Add(e); }
                 if (l.Count == 0) p.Children.Add(Ui.Text("None", 16, Ui.Quiet).At(0, 2, 0, 4));
             }
+            if (low == null && now.Count > 0) p.Children.Add(Ui.Hint("A level is unknown here, so the modifier that Whittling removes is not marked.").At(0, 10));
             return p;
         }
 
@@ -588,8 +538,8 @@ namespace AutoCraft
             {
                 // another page is open: the item may already be in the log
                 CraftRecord known = crafts.LastOrDefault(x => x.Status != CraftRecord.Sold && x.Status != CraftRecord.Failed && x.Now() != null && x.Now().SameItem(shot) && x.Now().SameState(shot));
-                if (known == null) crafts.Add(known = new CraftRecord { Start = DateTime.Now.ToString("yyyy-MM-ddTHH:mm:ss"), League = app.League });
-                craftAt = known; tray.Clear();
+                if (known == null) { crafts.Add(known = new CraftRecord { Start = DateTime.Now.ToString("yyyy-MM-ddTHH:mm:ss"), League = app.League }); PutAway(known); }
+                FolderFollows(known); craftAt = known; tray.Clear();
             }
             CraftRecord r = craftAt;
             bool wasEditing = editing != null;

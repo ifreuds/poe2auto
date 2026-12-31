@@ -96,11 +96,13 @@ Good to know:
 
 One list for each kind of tablet. A run uses only the list you open.
 
-1. **Prices**: tick 1 to 4 modifiers, set the lowest roll, and click **Trade search**. It opens the trade site in your browser, filled in. Type the price you see, in chaos, exalted or divine, and add it. The highest price is always first. A magic price also counts for a rare tablet, unless you add a rare price for the same modifiers. Add what a normal tablet and a rare one without anything good cost, to compare.
-2. **Plan**: the app works out what each magic tablet is worth on average with regal and exalt, and with alchemy, orbs already paid. The highest number wins, and you can click another one. **Allow stopping at magic** adds the choice to leave a good magic tablet as it is. The plan is shown again only when a price has changed.
-3. **Craft and sort** (F8): the app reads the tab until a few empty slots in a row (it knows the gaps of its last sort and reads past them), crafts the tablets of this type, and puts them in groups inside the same tab, the best price first, column by column. Inside a group, the tablets with the highest rolls of your priced modifiers come first; when those are about equal, your other listed modifiers decide, then the rest, and rarer ones count more. **Automatic** starts a new column for each group when there is room, or leaves one empty slot between groups when the tab is full. **Scroll of Wisdom** puts one scroll between two groups instead: the tablets then go through your inventory with Ctrl+Shift+click, and the scrolls come from your currency tab. Keep at least 3 inventory slots free. The next sort takes the old scrolls away first.
+1. **Good modifiers**: mark what sells with one click. **Top** sells well alone, **Good** is worth more together, **With others** counts only when a Top or Good one is on the same tablet. Everything without a mark is ignored. Click the roll range of a marked modifier to put high rolls in a group of their own, for example 60% and more.
+2. **Craft and sort** (F8): the app reads the tab until a few empty slots in a row (it knows the gaps of its last sort and reads past them), crafts the tablets of this type, and puts them in groups inside the same tab, column by column. A group is every tablet with the same marked modifiers. Groups with your price are ordered by it. For the others the app uses the prices of the combinations inside them and your marks, so the best ones still lie in front. Inside a group the highest rolls come first, and rarer modifiers count more. **Automatic** starts a new column for each group when there is room, or leaves one empty slot between groups when the tab is full. **Scroll of Wisdom** puts one scroll between two groups instead: the tablets then go through your inventory with Ctrl+Shift+click, and the scrolls come from your currency tab. Keep at least 3 inventory slots free. The next sort takes the old scrolls away first.
+3. **Price what came out**: only the combinations you really have, the most promising first. **Trade search** opens the trade site in your browser, filled in with the modifiers and the lowest roll of the group. Type the price you see, in chaos, exalted or divine. The app remembers it for the next run. Under each combination it says what your other prices already tell: "At least" the price of a smaller combination, or "Below" the price of a bigger one. **Sort the tab again** uses the new prices and no orbs.
 
-After the run the app shows what the tablets are worth with your prices, minus the orbs, next to selling them as normal.
+**See the numbers** on the second page shows which orb a magic tablet gets: regal and exalt, or alchemy. The app takes the better average, orbs already paid, and you can click the other one. Where a price is missing it guesses from your marks. All saved prices are here too. **Allow stopping at magic** adds the choice to leave a good magic tablet as it is, when you typed a price for it.
+
+**Was it worth it?** compares the tablets of the last run with selling them as normal, orbs paid.
 
 The order of the orbs: Scroll of Wisdom, Orb of Transmutation, Orb of Augmentation (or straight to alchemy when nothing good can come any more), Regal Orb, Exalted Orb, Orb of Alchemy. Each tablet is read right before and right after every click. Rare tablets need the atlas passives Environment of the Exceptional and Divine Power for 4 modifiers.
 
@@ -149,7 +151,9 @@ Settings are in `jewel.json`, the log in `jewel-log.json`. Both stay on this PC.
 
 Chaos rolling > Crafting log keeps what happens to an item after rolling. Start a new item, or press "Keep crafting, log the steps" on a rolled one, which brings its base cost and orbs along.
 
-- **F7 is the main way.** Use a currency in the game, hover the item and press F7. The app copies the item once per press, compares it with the step before and shows what came, went or changed. Each step keeps its own copy of the item; click a step to see it.
+- **Folders** sort the items: every league has one, and you can add your own, for example for a session. Drag an item onto a folder, or use the folder button at its right. New items go into the open folder. Totals are shown for each league on its own, because a divine is not worth the same in every league. Deleting a folder never deletes items.
+- The list shows the name, state, modifiers, cost and price of every item. Click a state above the list to see only those.
+- **F7 is the main way.** Use a currency in the game, hover the item and press F7. The app copies the item once per press, compares it with the step before and shows what came, went or changed. Each step keeps its own copy of the item; click a step to see it. In front of the tier stands the level of each modifier, and the modifier that an Omen of Whittling takes away, the one with the lowest level, is marked. If two have the same level, both are marked, because the game picks one by chance.
 - The app then lists only what can make that change. A magic item that goes from one to two modifiers gets the augmentation orbs, never a Regal Orb. What is made for exactly that change comes first: a flux when a resistance turned into another one, one of Aldur's runes when the elements of a weapon turned. After that comes what you use most. If only one material fits, it is filled in. You can also choose later.
 - A step can hold many orbs, for example 150 Chaos Orbs. Omens that fit the change are one click away.
 - Everything also works by hand: the last combinations with one click, or "All materials" with a search. "Other cost" is for everything else.
@@ -159,7 +163,7 @@ Chaos rolling > Crafting log keeps what happens to an item after rolling. Start 
 
 The rules for what fits are in `Fit.cs`. The ? next to a page's title opens a short guide.
 
-The log is in `craft-log.json`, the last known prices in `prices.json`, both only on this PC. The list of materials, `materials.json`, comes from the game data; make it again with `tools/make-materials.py`.
+The log is in `craft-log.json`, its folders in `craft-folders.json`, the last known prices in `prices.json`, all only on this PC. The list of materials, `materials.json`, comes from the game data; make it again with `tools/make-materials.py`.
 
 The older window for amulets still opens with `AutoCraft.exe /gear`.
 
