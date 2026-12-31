@@ -5,7 +5,7 @@ A crafting helper for Path of Exile 2. Double-click `AutoCraft.exe` and pick wha
 - **Waystones**: crafts a whole stash tab, then sorts it into your tabs.
 - **Tablets**: finds out what crafting is worth with your prices, then crafts and sorts one tab.
 - **Gear rolling**: rolls one piece of jewellery, armour or a weapon with Chaos Orbs until a modifier you picked lands, and keeps a profit log.
-- **Mod book**, **Crafting log**, **Tablet chances**, **Price check** (F10 by default) and **Market prices**.
+- **Mod book**, **Crafting log**, **Tablet chances**, **Price check** (F10 by default), **Market prices** and **Stash search** (builds, saves and copies texts for the search box of the game's stash).
 
 The menu on the left is on every page. **Hide menu** folds it to small pictures.
 
