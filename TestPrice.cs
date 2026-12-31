@@ -141,7 +141,7 @@ namespace AutoCraft
             Check(s.Total.Min == 62 && Json(s).Contains("\"type\":\"weight\",\"value\":{\"min\":62}") && Json(s).Contains("explicit.stat_2901986750\",\"value\":{\"weight\":3}") && !Json(s).Contains("pseudo") && !Json(s).Contains("implicit.") && !Json(s).Contains("desecrated.") && !Json(s).Contains("fractured.") && !Json(s).Contains("crafted."), "without the implicit: a sum of the modifiers, 41 + 21 = " + s.Total.Min);
             s = Read("Rings", "Sapphire Ring", Block("Fractured Suffix", 1, "+45(41-45)% to Fire Resistance"), Block("Suffix", 5, "+22(21-25)% to Lightning Resistance"));
             s.AsTotal = true;
-            Check(Json(s).Contains("pseudo_total") && Json(s).Contains("fractured.stat_" + Fire) && Json(s).Contains("\"type\":\"and\""), "a fractured resistance can be asked for next to the total");
+            Check(Json(s).Contains("pseudo_total") && Json(s).Contains("fractured.stat_" + Fire) && !Json(s).Contains("explicit.stat_"), "a fractured resistance can be asked for next to the total");
             Check(Read("Rings", "Sapphire Ring", Block("Prefix", 1, "+100 to maximum Life")).Total == null, "no resistance, no total");
 
             // two lines, a negative one, a crafted one, the type
@@ -208,7 +208,7 @@ namespace AutoCraft
             Check(s.Total.Way == PriceSearch.Typed && Json(s).Contains("\"min\":50}"), "a typed total is asked for as it is");
 
             // Freud's boots: 83% total, and a listing with one desecrated resistance of 39%, which the site had counted twice
-            s = Read("Boots", "Vaal Greaves", Block("Suffix", 2, "+43(41-45)% to Cold Resistance"), Block("Suffix", 3, "+40(36-40)% to Lightning Resistance"));
+            s = Read("Boots", "Vaal Greaves", Block("Suffix", 1, "+43(41-45)% to Cold Resistance"), Block("Suffix", 2, "+40(36-40)% to Lightning Resistance"));
             s.AsTotal = true; s.Total.WithImplicit = false; s.Total.Set(PriceSearch.ThisTier);
             string Hybrid = stats.Find("+#% to Fire and Chaos Resistances").Ids.Single();
             Check(s.Total.Min == 77 && !Fits(s, Has("D" + Cold, 39)) && !Fits(s, Has("F" + Cold, 45)) && Fits(s, Has("D" + Cold, 39, "F" + Fire, 38)), "a desecrated or fractured resistance counts once: " + s.Total.Min);
