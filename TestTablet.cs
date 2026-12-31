@@ -16,7 +16,7 @@ namespace AutoCraft
         public class Item
         {
             public string Orb; public int Count;
-            public string Type = "Abyss", Rarity = "Normal"; public bool Unid; public int Uses = 10, Id;
+            public string Type = "Abyss", Rarity = "Normal"; public bool Unid; public int Uses = 10, Id; public bool Silent; // unidentified, but the text does not say so
             public List<TabletMod> Mods = new List<TabletMod>(); public List<int> Rolls = new List<int>();
             public int Alched; // how often it was rerolled, and what was lost
             public List<TabletMod> Lost = new List<TabletMod>(); public List<int> LostRolls = new List<int>();
@@ -25,7 +25,7 @@ namespace AutoCraft
             {
                 if (Orb != null) return "Item Class: Stackable Currency\r\nRarity: Currency\r\n" + Orb + "\r\n--------\r\nStack Size: " + Count + "/5,000\r\n";
                 string t = "Item Class: Tablet\r\nRarity: " + Rarity + "\r\n" + (Rarity == "Rare" && !Unid ? "Voidtouched Mandate " + Id + "\r\n" : "") + Type + " Tablet\r\n--------\r\nItem Level: 80\r\n--------\r\n{ Implicit Modifier }\r\nAdds Abysses to a Map\r\n" + Uses + (Uses == 1 ? " use" : " uses") + " remaining\r\n--------\r\n";
-                if (Unid) t += "Unidentified\r\n--------\r\n";
+                if (Unid) t += Silent ? "" : "Unidentified\r\n--------\r\n";
                 else if (Mods.Count > 0)
                 {
                     for (int i = 0; i < Mods.Count; i++)
@@ -44,6 +44,7 @@ namespace AutoCraft
         public readonly Dictionary<string, Item> Bank = new Dictionary<string, Item>();
         public string Open = "source", HeldOrb; public bool Shift, StaleHover;
         public int Reads; // of the source tab
+        public int JamAt; int jams; public Item Jammed; // Jammed: no currency ever changes this one
         public int LoseEvery, LoseMovesEvery, Clicks, StopAtClick = int.MaxValue, MaxPerAffix = 2, FullAfter = int.MaxValue;
         public bool WholeStack; // Shift+click puts the whole stack down
         public readonly List<string> Order = new List<string>();
@@ -122,7 +123,7 @@ namespace AutoCraft
             if (k == ClickKind.Right)
             {
                 if (it == null || it.Orb == null || box == Inv || HeldOrb != null) throw new Exception("bad right click");
-                HeldOrb = it.Orb; return;
+                HeldOrb = it.Orb; if (JamAt > 0 && jams >= JamAt) JamAt = 0; return;
             }
             if (k == ClickKind.Left)
             {
@@ -146,6 +147,7 @@ namespace AutoCraft
                     return;
                 }
                 if (HeldOrb == null || it == null || Open != "source") throw new Exception("left click without currency or on an empty slot");
+                if (JamAt > 0 && ++jams >= JamAt || Jammed == it) return; // nothing works until the currency is picked up again
                 if (LoseEvery > 0 && ++uses % LoseEvery == 0) return;
                 if (!Accepts(HeldOrb, it)) return;
                 if (it.Uses < 10) throw new Exception("used " + HeldOrb + " on a used tablet");
@@ -312,7 +314,7 @@ namespace AutoCraft
         static TabletRunner Runner(TabletConfig c, FakeTabletGame g, Action<string> log = null)
         {
             var r = new TabletRunner(c, mods, g, log ?? delegate { });
-            r.OnSortUntil = i => c.SortUntil = i;
+            r.OnFilled = l => { c.Filled = l; c.SortUntil = 0; };
             r.OnProgress = p => g.Closing = p.StartsWith("Moving") || p.StartsWith("Placing");
             return r;
         }
@@ -431,15 +433,15 @@ namespace AutoCraft
             Func<TabletConfig> quad = () => { TabletConfig q = Config(Abyss()); q.GridSize = 24; return q; };
             TabletConfig c = quad(); FakeTabletGame g = Game(c, 40, 2);
             string e = Try(Runner(c, g), false, true);
-            int reads = g.Reads; g.Reads = 0; c.SortUntil = 0;
-            Check(e == "" && reads < 40 + 24 + 100, "40 tablets in a quad tab: " + reads + " reads with sorting " + e);
+            int reads = g.Reads; g.Reads = 0;
+            Check(e == "" && reads < 40 + 100, "40 tablets in a quad tab: " + reads + " reads with sorting " + e);
             e = Try(new TabletRunner(c, mods, g, delegate { }), true, false);
             int end = Array.FindLastIndex(g.Tabs["source"], x => x != null);
-            Check(e == "" && Wrong(c, g, 40, false) == "", "a sorted tab without a known end is read to its last tablet " + e + Wrong(c, g, 40, false));
+            Check(e == "" && Wrong(c, g, 40, false) == "", "a sorted tab is read to its last tablet, " + g.Reads + " reads for the second run " + e + Wrong(c, g, 40, false));
 
             c = quad(); g = Game(c, 40, 2); var lines = new List<string>();
             e = Try(Runner(c, g, lines.Add), true, true);
-            Check(e == "" && Wrong(c, g, 40) == "" && lines.Any(l => l.StartsWith("Reading ends here: 24 empty slots before column 3, row 17")), "a new tab is read to one empty column after the last tablet " + e + Wrong(c, g, 40));
+            Check(e == "" && Wrong(c, g, 40) == "" && lines.Any(l => l.StartsWith("Reading ends here: nothing after column 2, row 16")), "a new tab is read to a few slots after the last tablet " + e + Wrong(c, g, 40));
 
             // the best groups are sold: a hole wider than a column
             for (int i = 0; i < 48; i++) g.Tabs["source"][i] = null;
@@ -472,11 +474,28 @@ namespace AutoCraft
                 most = Enumerable.Range(0, 576).Where(i => g.Tabs["source"][i] != was[i]).DefaultIfEmpty(0).Max();
                 List<TabletItem> mine = Enumerable.Range(0, 576).Where(i => was[i] != null && was[i].Type == "Abyss" && was[i].Uses == 10).Take(limit).Select(i => Parsed(g.Tabs["source"][i])).ToList();
                 bool order = Enumerable.Range(1, limit - 1).All(i => { int a = c.Plan.PriceOf(mine[i - 1]), b = c.Plan.PriceOf(mine[i]); return b < 0 || a >= 0 && a <= b; });
-                Check(e == "" && r.Crafted == limit && order && most < limit * 2 && g.OnCursor == null && c.SortUntil == 0 && g.Tabs["source"].Count(x => x != null) == 200 && g.Reads < limit * 40 + 40, "first " + limit + ": " + g.Reads + " reads, by price in their own slots " + e);
+                Check(e == "" && r.Crafted == limit && order && most < limit * 2 && g.OnCursor == null && c.Filled.Count == 0 && g.Tabs["source"].Count(x => x != null) == 200 && g.Reads < limit * 40 + 40, "first " + limit + ": " + g.Reads + " reads, by price in their own slots " + e);
             }
+            // some of the sorted ones are taken out here and there, and new ones go into the first empty slots
+            for (int seed = 0; seed < 30; seed++)
+            {
+                c = quad(); g = Game(c, 60, 2 + 2 * seed); c.List.Gaps = seed % 3 == 0 ? TabletLayout.One : seed % 3 == 1 ? TabletLayout.Auto : TabletLayout.Scroll;
+                e = Try(Runner(c, g), true, true);
+                var dice = new Random(seed); FakeTabletGame.Item[] tab = g.Tabs["source"];
+                for (int i = 0; i < 576; i++) if (tab[i] != null && tab[i].Orb == null && dice.Next(10) < 6) tab[i] = null;
+                int fresh = dice.Next(30);
+                for (int i = 0; i < fresh; i++) tab[Array.IndexOf(tab, null)] = new FakeTabletGame.Item { Id = 800 + i, Rarity = "Normal" };
+                int there = tab.Count(x => x != null && x.Orb == null);
+                if (there == 0) continue;
+                g.Reads = 0; c.StoneLimit = 0;
+                TabletRunner r = Runner(c, g); string e2 = Try(r, true, true);
+                if (e + e2 != "" || r.Groups.Sum(x => x.Count) != there || tab.Count(x => x != null && x.Orb == null) != there) Check(false, "sold and refilled, seed " + seed + ": " + e + e2 + " " + r.Groups.Sum(x => x.Count) + " of " + there);
+            }
+            Check(true, "tabs that were partly sold and refilled are read completely");
+
             c = quad(); c.StoneLimit = 5; g = Game(c, 0, 2);
             e = Try(Runner(c, g), true, true);
-            Check(e.StartsWith("No tablet at the start") && g.Reads <= 25, "an empty tab stops after one column: " + g.Reads + " " + e);
+            Check(e.StartsWith("No tablet at the start") && g.Reads <= 4, "an empty tab stops at once: " + g.Reads + " " + e);
         }
 
         public static int Main()
@@ -717,7 +736,20 @@ namespace AutoCraft
             c = Config(Abyss()); h = Game(c, 60, 4); h.MaxPerAffix = 1;
             msg = Try(Runner(c, h), true, true);
             Check(msg.Contains("atlas passives"), "explains missing atlas passives: " + msg);
-            c = Config(Abyss()); h = Game(c, 60, 4); h.Tabs["source"][70] = new FakeTabletGame.Item { Orb = "Exalted Orb", Count = 1 };
+            foreach (int jam in new[] { 1, 2, 5, 13, 14, 40, 90 })
+            {
+                c = Config(Abyss()); h = Game(c, 60, 4); h.JamAt = jam;
+                msg = Try(Runner(c, h), true, true);
+                Check(msg == "" && Wrong(c, h, 60) == "", "currency that does nothing is picked up again, click " + jam + ": " + msg + Wrong(c, h, 60));
+            }
+            // an unidentified tablet whose text does not say so
+            c = Config(Abyss()); h = Game(c, 60, 4); foreach (FakeTabletGame.Item x in h.Tabs["source"].Where(x => x != null && x.Unid)) x.Silent = true;
+            msg = Try(Runner(c, h), true, true);
+            Check(msg == "" && Wrong(c, h, 60) == "" && h.Tabs["source"].Count(x => x != null && x.Unid && x.Type == "Abyss" && x.Uses == 10) == 0, "no modifiers in the text: identified first " + msg + Wrong(c, h, 60));
+            c = Config(Abyss()); h = Game(c, 60, 4); h.Jammed = h.Tabs["source"].First(x => x != null && x.Unid && x.Type == "Abyss" && x.Uses == 10);
+            msg = Try(Runner(c, h), true, true);
+            Check(msg == "" && h.Jammed.Unid && h.OnCursor == null && h.Tabs["source"].Count(x => x != null) == 60 && h.Tabs["source"].Count(x => x != null && x.Uses == 10 && x.Type == "Abyss" && c.Next(Parsed(x), mods) != null) == 1, "one that can't be identified doesn't hold up the others " + msg);
+            c = Config(Abyss()); h = Game(c, 60, 4); h.Tabs["source"][61] = new FakeTabletGame.Item { Orb = "Exalted Orb", Count = 1 };
             msg = Try(Runner(c, h), true, true);
             Check(msg.Contains("not a tablet") && h.Order.Count == 0, "stops before any craft when something else is in the tab: " + msg);
 

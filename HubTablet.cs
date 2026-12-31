@@ -634,7 +634,7 @@ namespace AutoCraft
                 where.Children.Add(Ui.Columns(new double[] { 28, 0, 110 }, new Border { Width = 14, Height = 14, CornerRadius = new CornerRadius(4), Background = ColorOf(x, i), HorizontalAlignment = HorizontalAlignment.Left }, name, x.Chaos > 0 ? Right(Ui.Text(Cash(x.Chaos), 16, null, true)) : null).At(0, 5, 0, 5));
             }
             var draw = Ui.Col(Ui.Split(Ui.Text(real ? l.Last.Few ? "The tablets of your last run" : "Your tab after the last run" : "Your tab after the run", 18, null, true), Ui.Hint(real ? RunNote.Ago(When(l.Last), DateTime.Now) : "An example")).At(0, 0, 0, 12), TabPicture(groups, rows, l.Gaps == TabletLayout.Scroll),
-                Ui.Hint("Everything stays in this one tab. Tablets swap places, so it also works when the tab is almost full. Put new ones in a gap or right after the last one: a whole empty column is the end for the app.").At(0, 14));
+                Ui.Hint("Everything stays in this one tab. Tablets swap places, so it also works when the tab is almost full. Put new ones in a gap or right after the last one. The app stops reading a few empty slots after the last one.").At(0, 14));
             var left = Keep("tabcraft", Ui.Col(top, how.At(0, 18), Ui.Box(where, 22).At(0, 18)).At(0, 0, 8));
             return Ui.Columns(new double[] { 0, 12, 420 }, left, null, Ui.Box(draw, 22).Top()).At(28, 4, 24, 24);
         }

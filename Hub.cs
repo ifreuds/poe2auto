@@ -57,7 +57,7 @@ namespace AutoCraft
 
     public partial class Hub : Window
     {
-        public const string Version = "1.18"; // raise with every build that is handed out
+        public const string Version = "1.19"; // raise with every build that is handed out
 
         string page = "home", kind = "way", view = "craft"; // page: home / craft / jewel / mods / price / market / search / wheel / settings, see PlaceNow()
         int mode;          // 0 craft and sort, 1 craft only, 2 sort only
@@ -966,7 +966,7 @@ namespace AutoCraft
                 p.Children.Add(SwitchRow("Corrupt every stone", "Off: stones that are already good stay uncorrupted.", way.SkipVaalAtEffectiveness == 0, v => way.SkipVaalAtEffectiveness = v ? 0 : 40));
                 if (way.SkipVaalAtEffectiveness > 0) p.Children.Add(Number("Good means effectiveness from", "", way.SkipVaalAtEffectiveness, 5, 100, 5, v => v + "%", v => way.SkipVaalAtEffectiveness = v));
             }
-            if (Tablets) return Keep("options", p.At(0, 0, 10)); // a whole empty column ends the tab, and sorting leaves the gaps the list asks for
+            if (Tablets) return Keep("options", p.At(0, 0, 10)); // a few empty slots end the tab, and sorting leaves the gaps the list asks for
             p.Children.Add(SwitchRow("Look for gaps", "Off: the first empty slot ends the tab, which is faster.", c.SkipGaps, v => c.SkipGaps = v));
             p.Children.Add(SwitchRow("Close gaps after sorting", "The last " + Things + " move into the empty slots.", c.CloseGaps, v => c.CloseGaps = v));
             return Keep("options", p.At(0, 0, 10));

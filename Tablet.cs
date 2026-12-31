@@ -92,6 +92,7 @@ namespace AutoCraft
     public class TabletItem
     {
         public bool IsTablet, Unidentified, Corrupted;
+        public bool Blank; // no modifiers in the text, and no word about it either
         public string Rarity = "", Type = "", Text = "";
         public int UsesLeft;
         public List<RolledMod> Mods = new List<RolledMod>();
@@ -108,7 +109,7 @@ namespace AutoCraft
                 string line = raw.Trim();
                 if (line == "Item Class: Tablet" || line == "Item Class: Tablets") it.IsTablet = true;
                 else if (line.StartsWith("Rarity: ")) it.Rarity = line.Substring(8).Trim();
-                else if (line == "Unidentified") it.Unidentified = true;
+                else if (line.StartsWith("Unidentified")) it.Unidentified = true;
                 else if (line == "Corrupted" || line == "Twice Corrupted") it.Corrupted = true;
                 Match m = UsesRe.Match(line);
                 if (m.Success) it.UsesLeft = int.Parse(m.Groups[1].Value);
@@ -124,6 +125,8 @@ namespace AutoCraft
                 else if (r.Mod != null) r.Roll = r.Mod.Lowest;
                 it.Mods.Add(r);
             }
+            // a magic or rare tablet always has modifiers: without them in the text it is not identified, or the game has not sent them yet
+            if (it.IsTablet && it.Mods.Count == 0 && (it.Rarity == "Magic" || it.Rarity == "Rare") && !it.Unidentified) it.Unidentified = it.Blank = true;
             return it;
         }
 
@@ -132,7 +135,7 @@ namespace AutoCraft
         public string Summary()
         {
             if (!IsTablet) return "not a tablet";
-            return Rarity + " " + Type + (Unidentified ? ", unidentified" : "") + (Corrupted ? ", corrupted" : "") + ", " + UsesLeft + " use(s)" +
+            return Rarity + " " + Type + (Blank ? ", no modifiers shown" : Unidentified ? ", unidentified" : "") + (Corrupted ? ", corrupted" : "") + ", " + UsesLeft + " use(s)" +
                 (Mods.Count > 0 ? ": " + string.Join("; ", Mods.Select(m => m.Line).ToArray()) : "");
         }
     }
@@ -234,6 +237,7 @@ namespace AutoCraft
         public List<TabletGoal> Goals { get; set; }     // these three are from before version 1.11
         public List<TabletFilter> Filters { get; set; }
         public List<TabletStart> Starts { get; set; }
+        public List<int> Filled { get; set; } // slots with a tablet after the last run
         public int MinUses { get; set; }     // tablets with fewer uses left are never crafted or sold
         public string League { get; set; }   // saved with new prices
         public string PriceIn { get; set; }  // the currency of new prices
@@ -249,6 +253,7 @@ namespace AutoCraft
             Filters = new List<TabletFilter>();
             Starts = new List<TabletStart>();
             MinUses = 10;
+            Filled = new List<int>();
             League = "";
             PriceIn = Chaos;
             ChaosPerDivine = 16; ExaltedPerDivine = 380; // the feed of 2026-12-29, until the app has read a newer one
@@ -341,12 +346,14 @@ namespace AutoCraft
         public List<TabletGroup> Groups = new List<TabletGroup>(); // how the tab looks after sorting
         public Action<string> OnProgress;
         public Action<TabletRoll> OnRoll; // what each orb added
-        public Action<int> OnSortUntil; // keep this in SortUntil for the next run: tablets can lie up to this slot, with wide gaps
+        public Action<List<int>> OnFilled; // keep this in Filled for the next run
 
         public bool Few { get { return few; } }
         bool few;       // only some are crafted: the rest of the tab is not read and not moved
-        int until;      // read at least up to this slot
-        int readTo = -1; // the last slot that was read
+        bool everything; // read every slot: a tablet turned up where none was expected
+        HashSet<int> filled = new HashSet<int>(); // where tablets were after the last run, or where this one puts them
+        readonly HashSet<int> read = new HashSet<int>(); // slots that were read
+        readonly HashSet<Tab> skipped = new HashSet<Tab>(); // could not be identified
 
         public TabletRunner(TabletConfig cfg, TabletMods mods, IGame game, Action<string> log)
         {
@@ -363,9 +370,9 @@ namespace AutoCraft
                 if (craft) CheckCurrencyTab();
                 OpenTab(cfg.Source);
                 few = craft && cfg.StoneLimit > 0;
-                until = cfg.SortUntil;
+                filled = new HashSet<int>(cfg.Filled.Count > 0 || cfg.SortUntil == 0 ? cfg.Filled : Enumerable.Range(0, cfg.SortUntil + 1)); // version 1.18 only kept the last slot
                 all = ReadAll();
-                if (!few) KeepUntil(all.Max(t => t.Slot));
+                if (!few) Keep(all.Select(t => t.Slot));
                 Choose(craft);
                 if (craft) Craft();
                 if (few) { Count(tablets); if (sort) ArrangeFew(); }
@@ -424,20 +431,29 @@ namespace AutoCraft
             }
         }
 
-        // Reads from the top left until a whole column's worth of slots in a row is empty. The gaps of a sorted tab are smaller,
-        // unless a group was sold: so it never ends before the last tablet of the run before. A run for a few ends when it has them.
+        const int Enough = 3; // so many empty slots in a row are a gap or the end
+
+        // Reads from the top left. After three empty slots in a row it goes on with the next slot that had a tablet after the last run,
+        // because sorting leaves gaps between the groups. Behind the last of those it looks at the top of the next column, then it ends.
+        // A run for a few ends when it has them.
         List<Tab> ReadAll()
         {
-            int total = cfg.GridSize * cfg.GridSize, empty = 0, work = 0;
+            int total = cfg.GridSize * cfg.GridSize, empty = 0, work = 0, tops = 0, end = filled.Count > 0 ? filled.Max() : -1;
             var found = new List<Tab>();
-            scrolls.Clear();
+            scrolls.Clear(); read.Clear();
             for (int slot = 0; slot < total; slot++)
             {
-                if (empty >= cfg.GridSize && slot > until) { log("Reading ends here: " + cfg.GridSize + " empty slots before " + Where(slot) + "."); break; }
-                Progress("Reading the source tab, " + Where(slot) + ", " + found.Count + " tablet(s)");
+                bool behind = slot > end;
+                if (!everything && empty >= Enough && !filled.Contains(slot))
+                {
+                    if (slot % cfg.GridSize != 0) continue;
+                    if (behind && ++tops > 1) { log("Reading ends here: nothing after " + (found.Count == 0 ? "the first slots" : Where(found[found.Count - 1].Slot)) + "."); break; }
+                }
+                string so = ", " + found.Count + " tablet" + (found.Count == 1 ? "" : "s");
+                Progress(empty == 0 ? "Reading the source tab" + so : behind || everything ? "Empty slots, checking column " + (slot / cfg.GridSize + 1) : "Checking the gaps, column " + (slot / cfg.GridSize + 1));
                 int had = found.Count;
-                if (!ReadSlot(slot, found, empty >= 3)) { empty++; continue; }
-                empty = 0;
+                if (!ReadSlot(slot, found, empty >= Enough)) { empty++; continue; }
+                empty = 0; tops = 0;
                 if (few && found.Count > had && cfg.Next(found[had].Item, mods) != null && ++work >= cfg.StoneLimit) { log("Reading ends here: " + work + " tablet(s) to craft."); break; }
             }
             if (found.Count == 0 && hand.Count == 0) throw new StopRun("No tablet at the start of the source tab. Put them in from the top left, and use \"Show it in the game\" to check the slots.", true);
@@ -447,7 +463,7 @@ namespace AutoCraft
         // Returns false when the slot is empty.
         bool ReadSlot(int slot, List<Tab> found, bool quick)
         {
-            readTo = slot;
+            read.Add(slot);
             string text = Read(cfg.GridSlot(slot), quick ? ReadMode.Quick : ReadMode.Normal);
             if (text == null) return false;
             if (IsScroll(text)) { scrolls.Add(slot); return true; }
@@ -457,7 +473,7 @@ namespace AutoCraft
             return true;
         }
 
-        void KeepUntil(int slot) { until = slot; if (OnSortUntil != null) OnSortUntil(slot); }
+        void Keep(IEnumerable<int> slots) { filled = new HashSet<int>(slots); if (OnFilled != null) OnFilled(filled.OrderBy(i => i).ToList()); }
 
         void Choose(bool craft)
         {
@@ -466,6 +482,7 @@ namespace AutoCraft
             {
                 TabletItem it = t.Item;
                 log(Where(t.Slot) + ": " + it.Summary());
+                if (it.Blank) log("  No modifiers in its text, so it counts as unidentified: " + it.Text.Replace("\r", "").Replace("\n", " | "));
                 foreach (RolledMod r in it.Mods.Where(r => r.Mod == null)) log("  Not in the modifier list: " + r.Line);
                 if (it.UsesLeft < cfg.MinUses) used++; else if (it.Type != cfg.List.Type) other++;
                 if (!craft || cfg.Next(it, mods) == null || cfg.StoneLimit > 0 && tablets.Count >= cfg.StoneLimit) continue;
@@ -482,7 +499,7 @@ namespace AutoCraft
             for (int round = 0; round < 3; round++)
             {
                 for (int i = 0; i < TabletOrbs.Passes.Length; i++) Pass(i, TabletOrbs.Passes[i]);
-                if (tablets.All(t => cfg.Next(t.Item, mods) == null)) { DropOrb(); return; }
+                if (tablets.All(t => skipped.Contains(t) || cfg.Next(t.Item, mods) == null)) { DropOrb(); return; }
             }
             throw new StopRun("Some tablets could not be finished. Press start again to continue with them.", true);
         }
@@ -490,14 +507,14 @@ namespace AutoCraft
         void Pass(int index, string orb)
         {
             string name = "Pass " + (index + 1) + " of " + TabletOrbs.Passes.Length + ", " + orb;
-            List<Tab> todo = tablets.Where(t => cfg.Next(t.Item, mods) == orb).ToList();
+            List<Tab> todo = tablets.Where(t => !skipped.Contains(t) && cfg.Next(t.Item, mods) == orb).ToList();
             if (todo.Count == 0) { log(name + ": no tablet needs it"); return; }
             long start = game.NowMs;
             for (int i = 0; i < todo.Count; i++)
             {
                 Progress(name + ": " + (i + 1) + " of " + todo.Count);
                 Tab t = todo[i];
-                while (cfg.Next(t.Item, mods) == orb)
+                while (!skipped.Contains(t) && cfg.Next(t.Item, mods) == orb)
                 {
                     TakeOrb(orb);
                     // Look again before the click. A wrong belief here could reroll a good tablet.
@@ -555,11 +572,59 @@ namespace AutoCraft
 
         // One click, then nothing else until the tablet shows the result. A click that got lost is
         // repeated once. If the first one still arrives, the game refuses the second, because the tablet
-        // has the wrong rarity by then or is full.
+        // has the wrong rarity by then or is full. When both do nothing, the currency is picked up again:
+        // the cursor may hold nothing or something else.
         void Use(string orb, Tab t)
         {
-            Point p = cfg.GridSlot(t.Slot);
             TabletItem before = t.Item;
+            string text = TryUse(orb, t);
+            if (text == null)
+            {
+                log(orb + " did nothing at " + Where(t.Slot) + ", picking it up again.");
+                DropOrb();
+                TakeOrb(orb);
+                TabletItem now = ReadTablet(t.Slot);
+                text = !Same(orb, before, now.Text) ? now.Text : TryUse(orb, t);
+            }
+            if (text == null)
+            {
+                log("The text of the tablet: " + before.Text.Replace("\r", "").Replace("\n", " | "));
+                if (orb == Orbs.Wisdom && skipped.Count < 3)
+                {
+                    // one odd tablet must not hold up the others
+                    skipped.Add(t);
+                    Note = (skipped.Count == 1 ? "1 tablet" : skipped.Count + " tablets") + " could not be identified and " + (skipped.Count == 1 ? "was" : "were") + " left alone: " + string.Join("; ", skipped.Select(x => Where(x.Slot)).ToArray()) + " (before sorting).";
+                    log(Note);
+                    return;
+                }
+                bool rare = orb == TabletOrbs.Regal || orb == Orbs.Exalted || orb == Orbs.Alchemy;
+                throw new StopRun(orb + (orb == Orbs.Wisdom ? " did not identify" : " did not change") + " the tablet at " + Where(t.Slot) + ", also after picking it up again. The app reads the tablet as: " + before.Summary() + ". " +
+                    (rare ? "Rare tablets need the atlas passives Environment of the Exceptional and Divine Power for 4 modifiers." : "Look at it in the game: if you see something else there, tablet.log shows what the app got."), true);
+            }
+            TabletItem after = TabletItem.Parse(text, mods);
+            string bad = Unexpected(orb, before, after);
+            if (bad != null) throw new StopRun(orb + " gave an unexpected result at " + Where(t.Slot) + " (" + bad + ").", true);
+            t.Item = after;
+            if (OnRoll != null) OnRoll(TabletRoll.Of(orb, before, after));
+            Used++; Add(UsedBy, orb, 1);
+            if (--heldLeft <= 0) held = null; // used up, so the cursor is empty
+            string next = cfg.Next(after, mods);
+            log(Where(t.Slot) + ", " + orb + ": " + after.Summary() + (next == null ? "" : "  [next: " + next + "]"));
+            if (orb == Orbs.Alchemy && after.Mods.Count < TabletConfig.FullMods)
+                throw new StopRun("Orb of Alchemy gave only " + after.Mods.Count + " modifier(s). Rare tablets need the atlas passives Environment of the Exceptional and Divine Power for 4.", true);
+            if (next == null) Crafted++;
+        }
+
+        // A tablet only counts as identified when its modifiers are there.
+        bool Same(string orb, TabletItem before, string text)
+        {
+            return text == before.Text || orb == Orbs.Wisdom && TabletItem.Parse(text, mods).Unidentified;
+        }
+
+        // Returns the new text, or null when nothing happened.
+        string TryUse(string orb, Tab t)
+        {
+            Point p = cfg.GridSlot(t.Slot);
             for (int attempt = 0; attempt < 2; attempt++)
             {
                 game.Click(p, ClickKind.Left);
@@ -569,24 +634,12 @@ namespace AutoCraft
                     string text = game.Read(p, ReadMode.Sure);
                     lastText = text; lastPoint = p;
                     if (text == null) throw new StopRun("Could not read the tablet at " + Where(t.Slot) + " after using " + orb + ". Check your cursor: it may hold the tablet or the orb.", true);
-                    if (text == before.Text) { game.Pause(10); continue; }
-                    TabletItem after = TabletItem.Parse(text, mods);
-                    string bad = Unexpected(orb, before, after);
-                    if (bad != null) throw new StopRun(orb + " gave an unexpected result at " + Where(t.Slot) + " (" + bad + ").", true);
-                    t.Item = after;
-                    if (OnRoll != null) OnRoll(TabletRoll.Of(orb, before, after));
-                    Used++; Add(UsedBy, orb, 1);
-                    if (--heldLeft <= 0) held = null; // used up, so the cursor is empty
-                    string next = cfg.Next(after, mods);
-                    log(Where(t.Slot) + ", " + orb + ": " + after.Summary() + (next == null ? "" : "  [next: " + next + "]"));
-                    if (orb == Orbs.Alchemy && after.Mods.Count < TabletConfig.FullMods)
-                        throw new StopRun("Orb of Alchemy gave only " + after.Mods.Count + " modifier(s). Rare tablets need the atlas passives Environment of the Exceptional and Divine Power for 4.", true);
-                    if (next == null) Crafted++;
-                    return;
+                    if (!Same(orb, t.Item, text)) return text;
+                    game.Pause(10);
                 }
                 if (attempt == 0) log(orb + " was lost at " + Where(t.Slot) + ", trying once more.");
             }
-            throw new StopRun(orb + " did not change the tablet at " + Where(t.Slot) + ". You may be out of it, the game is lagging, or the atlas passives for rare tablets are missing.", true);
+            return null;
         }
 
         // ---------- sorting ----------
@@ -659,9 +712,9 @@ namespace AutoCraft
                 int total = cfg.GridSize * cfg.GridSize;
                 int[] counts = Count(all), start = TabletLayout.Starts(counts, total, cfg.GridSize, gaps);
                 List<int>[] holes = counts.Select((n, i) => Enumerable.Range(start[i], n).ToList()).ToArray();
-                KeepUntil(Math.Max(until, holes.SelectMany(l => l).Max())); // a run that stops in the middle leaves wide gaps
+                Keep(holes.SelectMany(l => l).Concat(all.Select(t => t.Slot)).ToList()); // a run that stops in the middle leaves some in the old and some in the new slots
                 for (int i = 0; i < Groups.Count; i++) if (counts[i] > 0) Groups[i].Start = start[i];
-                if (MoveAll(all, holes, round == 0 ? Math.Max(60, cfg.ActionDelayMs) : 250)) { KeepUntil(all.Max(t => t.Slot)); Sorted = all.Count - Left; log("Sorted: " + string.Join(", ", counts.Select(c => c.ToString()).ToArray()) + "."); return; }
+                if (MoveAll(all, holes, round == 0 ? Math.Max(60, cfg.ActionDelayMs) : 250)) { Keep(all.Select(t => t.Slot)); Sorted = all.Count - Left; log("Sorted: " + string.Join(", ", counts.Select(c => c.ToString()).ToArray()) + "."); return; }
                 log("Not every tablet is in its place, reading the tab again.");
                 // the tablets that were crafted in this run are found again by their text
                 List<string> made = all.Where(t => t.Made).Select(t => t.Item.Text).ToList();
@@ -704,7 +757,7 @@ namespace AutoCraft
                 }
                 int end = path[path.Count - 1];
                 // a slot that only looked empty would leave its tablet on the cursor
-                if (end != path[0] && Read(cfg.GridSlot(end), ReadMode.Normal) != null) { if (end > readTo) until = cfg.GridSize * cfg.GridSize - 1; return false; }
+                if (end != path[0] && Read(cfg.GridSlot(end), ReadMode.Normal) != null) { if (!read.Contains(end)) everything = true; return false; }
                 Holding = true;
                 for (int i = 0; i < path.Count; i++)
                 {
@@ -884,14 +937,15 @@ namespace AutoCraft
                 List<int> gaps = TabletLayout.Between(counts, start);
                 // the goals lie close together, so everything up to the last one is read before a click
                 int last = Enumerable.Range(0, counts.Length).Where(i => counts[i] > 0).Max(i => start[i] + counts[i] - 1), seen = here.Count + scrolls.Count;
-                while (readTo < last) ReadSlot(readTo + 1, here, false);
+                foreach (int slot in Enumerable.Range(0, last + 1).Where(i => !read.Contains(i)).ToList()) { Progress("Checking the gaps before sorting"); ReadSlot(slot, here, false); }
                 if (here.Count + scrolls.Count > seen) { if (scrolls.Count > 0) TakeScrollsAway(); all = here; most = -1; round--; continue; }
-                KeepUntil(Math.Max(until, last));
+                List<int> goals = Enumerable.Range(0, counts.Length).SelectMany(i => Enumerable.Range(start[i], counts[i])).ToList();
+                Keep(goals.Concat(here.Select(t => t.Slot)).ToList());
                 List<int> room = free.Where(i => i != scrollAt || scrollCount == 0).ToList();
                 bool fine = MoveByInventory(here, counts, start, gaps, room);
                 if (fine)
                 {
-                    KeepUntil(last);
+                    Keep(goals);
                     Sorted = all.Count - Left;
                     log("Sorted with scrolls: " + string.Join(", ", counts.Select(c => c.ToString()).ToArray()) + ", " + ((game.NowMs - begin) / 1000.0).ToString("0.0", CultureInfo.InvariantCulture) + " s.");
                     return true;
