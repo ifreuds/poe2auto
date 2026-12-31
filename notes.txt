@@ -1,9 +1,3 @@
-Tablets, new way to price: mark good modifiers with one click (Top, Good or With others). You no longer enter combinations before crafting.
-After a run, "Price what came out" lists only the combinations you really have, the best first, with a trade search and a price field each. Prices are remembered for the next run.
-Sort the tab again with the new prices, without using orbs.
-Every combination of marked modifiers is a group of its own in the tab. High rolls of one modifier can get their own group.
-Your old prices are kept. The app made the first marks from them, so look at them once.
-Sorting gives up later when the game misses clicks.
-Crafting log: folders for leagues and sessions. Drag an item onto a folder, or use its folder button. Your items are sorted by league already.
-Crafting log: the list shows the name, state, modifiers, cost and price of each item, and totals for each league.
-Crafting log: every modifier shows its level in front of the tier, and the one that an Omen of Whittling removes is marked.
+Tablets, good modifiers: point anywhere on a line to see the full modifier as the game writes it.
+Tablets: the slider for high rolls now says which two groups it makes. Low rolls are never left out.
+Small help texts come up faster in the whole app and stay longer.

@@ -80,6 +80,13 @@ namespace AutoCraft
         bool Tablets { get { return kind == "tab"; } }
         string Things { get { return Tablets ? "tablets" : "waystones"; } }
 
+        // help texts come up quickly and stay until they are read
+        static Hub()
+        {
+            ToolTipService.InitialShowDelayProperty.OverrideMetadata(typeof(FrameworkElement), new FrameworkPropertyMetadata(200));
+            ToolTipService.ShowDurationProperty.OverrideMetadata(typeof(FrameworkElement), new FrameworkPropertyMetadata(60000));
+        }
+
         public Hub() : this(false) { }
 
         internal Hub(bool demo)

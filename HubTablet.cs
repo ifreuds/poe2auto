@@ -282,8 +282,8 @@ namespace AutoCraft
                 if (m.HasRange && mark == null) { TextBlock range = Ui.Text(m.Lowest + "-" + m.Highest + unit, 12, Ui.Dim).At(7, 4); range.TextWrapping = TextWrapping.NoWrap; name.Children.Add(range); }
                 if (m.HasRange && mark != null)
                 {
-                    Button rolls = Ui.Raw(Ui.Text(mark.High > 0 ? mark.High + unit + "+ apart" : m.Lowest + "-" + m.Highest + unit, 12, mark.High > 0 ? Ui.Ink : Ui.Dim), () => { apart = apart == m.Text ? "" : m.Text; all(); }, apart == m.Text ? Ui.Picked : Ui.Hover, Ui.Picked, Ui.Picked, 6, 22, 6);
-                    rolls.ToolTip = "Put high rolls in a group of their own";
+                    Button rolls = Ui.Raw(Ui.Text(mark.High > 0 ? "split at " + mark.High + unit : m.Lowest + "-" + m.Highest + unit, 12, mark.High > 0 ? Ui.Ink : Ui.Dim), () => { apart = apart == m.Text ? "" : m.Text; all(); }, apart == m.Text ? Ui.Picked : Ui.Hover, Ui.Picked, Ui.Picked, 6, 22, 6);
+                    rolls.ToolTip = "Split low and high rolls into two groups, each with its own price";
                     AutomationProperties.SetName(rolls, "High rolls of " + m.Short);
                     name.Children.Add(rolls.At(7, 1));
                 }
@@ -293,20 +293,24 @@ namespace AutoCraft
                     int level = y; bool on = now == level;
                     Button b = Ui.Raw(new Border { Width = 16, Height = 16, CornerRadius = new CornerRadius(8), Background = on ? LevelInk(level) : Ui.None, BorderBrush = on ? LevelInk(level) : Ui.Quiet, BorderThickness = new Thickness(1.5) }, () => { l.Mark(m.Text, level); if (l.LevelOf(m.Text) == 0 && apart == m.Text) apart = ""; all(); }, Ui.None, Ui.Hover, Ui.Picked, 8, 26, 0);
                     b.HorizontalAlignment = HorizontalAlignment.Stretch; b.HorizontalContentAlignment = HorizontalAlignment.Center;
-                    b.ToolTip = LevelName(level);
+                    b.ToolTip = LevelName(level) + ": " + m.Text;
                     AutomationProperties.SetName(b, m.Short + ": " + LevelName(level) + (on ? ", marked" : ""));
                     cells.Add(b);
                 }
                 var row = Ui.Columns(cols, cells.ToArray());
-                row.ToolTip = m.Text;
                 FrameworkElement body = row;
                 if (apart == m.Text && mark != null)
                 {
-                    Func<int, string> words = v => v <= m.Lowest ? "All rolls in one group" : v + unit + " and more: a group of their own";
+                    Func<int, int, string> from = (a, b) => (a == b ? "" : a + "-") + b + unit;
+                    Func<int, string> words = v => v <= m.Lowest ? "One group for all rolls. Drag to split high rolls off." : "Two groups: " + from(m.Lowest, v - 1) + " and " + from(v, m.Highest) + ". Both count, each has its own price.";
                     TextBlock least = Ui.Text(words(mark.High), 12, Ui.Dim);
                     body = Ui.Col(row, new Bar("High rolls of " + m.Short, m.Lowest, m.Highest, 1, Math.Max(m.Lowest, mark.High), v => { mark.High = v <= m.Lowest ? 0 : v; least.Text = words(v); }).At(0, 0, 8), least.At(0, 0, 0, 6));
                 }
-                p.Children.Add(new Border { Background = now > 0 ? ChipBack : Ui.None, CornerRadius = new CornerRadius(8), Padding = new Thickness(8, 1, 4, 1), Margin = new Thickness(0, 0, 0, 1), Child = body });
+                // the short names are ours, so the words of the game show anywhere on the line
+                var whole = new Border { Background = now > 0 ? ChipBack : Ui.None, CornerRadius = new CornerRadius(8), Padding = new Thickness(8, 1, 4, 1), Margin = new Thickness(0, 0, 0, 1), Child = body, ToolTip = m.Text };
+                whole.MouseEnter += (o, e) => whole.Background = now > 0 ? Ui.Hover : Ui.Raised;
+                whole.MouseLeave += (o, e) => whole.Background = now > 0 ? ChipBack : Ui.None;
+                p.Children.Add(whole);
             }
             return p;
         }

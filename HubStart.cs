@@ -173,6 +173,7 @@ namespace AutoCraft
             toast.Child = null;
             if (tab.List.Marks.Count != 4 || tab.List.LevelOf(omens) != TabletMark.Good) throw new Exception("marking made " + tab.List.Marks.Count);
             take("22-tab-marks");
+            if (Inside<Border>(this).Count(x => (x.ToolTip as string) == omens) != 1) throw new Exception("a line does not show the words of the game");
             Press(this, "High rolls of " + tabMods.Get(omens).Short); tab.List.Marks.First(m => m.Mod == omens).High = 60; take("22-tab-marks-high");
             root.Width = 1920; root.Height = 1010; take("22-tab-marks-big"); root.Width = MenuWidth + PageWidth; root.Height = 740;
             Press(this, "Craft with these");
