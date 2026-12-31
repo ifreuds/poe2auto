@@ -122,13 +122,16 @@ namespace AutoCraft
 
         static KeyValuePair<string, Brush> Word(string s, Brush b) { return new KeyValuePair<string, Brush>(s, b); }
 
+        // The telling ones first, because the last ones may not fit.
+        static IEnumerable<string> TagOrder(List<string> tags) { return tags.OrderBy(t => Array.IndexOf(new[] { "Elemental", "Attack", "Damage" }, t)); }
+
         // A modifier with what is special about it on this item, then its tags.
         static TextBlock LineName(ModLine l, double room, bool picked = false)
         {
             var must = new List<KeyValuePair<string, Brush>>();
             if (l.On.Length > 0) must.Add(Word(l.On.Replace("On the item: ", "has "), Ui.Ember));
             if (l.Off) must.Add(Word(l.Why.Replace("Can't roll: ", "").Split(',')[0], Ui.Amber));
-            return OneLine((picked ? "\u2713 " : "") + l.Name, 14, l.Off ? Muted : Ui.Ink, room, must.Count, must.Concat(l.Mod.Tags.Select(s => Word(s, l.Off ? Ui.Quiet : ModTags.Color(s)))));
+            return OneLine((picked ? "\u2713 " : "") + l.Name, 14, l.Off ? Muted : Ui.Ink, room, must.Count, must.Concat(TagOrder(l.Mod.Tags).Select(s => Word(s, l.Off ? Ui.Quiet : ModTags.Color(s)))));
         }
 
         static string Tip(ModLine l) { return l.Mod.Text + (l.Mod.Tags.Count > 0 ? "\n" + string.Join(", ", l.Mod.Tags.ToArray()) : "") + (l.Off ? "\n" + l.Why : "") + (l.On.Length > 0 ? "\n" + l.On : ""); }
@@ -780,7 +783,7 @@ namespace AutoCraft
         {
             bool low = app.BookLevel > 0 && e.Level > app.BookLevel;
             double room = (bookWide - 32 - 32 - 32) / 2 - 104;
-            TextBlock t = OneLine(e.Text, 14, low ? Muted : Ui.Ink, room, 1, new[] { Word(e.Name, low ? Muted : Soft) }.Concat(e.Tags.Select(s => Word(s, low ? Ui.Quiet : ModTags.Color(s)))));
+            TextBlock t = OneLine(e.Text, 14, low ? Muted : Ui.Ink, room, 1, new[] { Word(e.Name, low ? Muted : Soft) }.Concat(TagOrder(e.Tags).Select(s => Word(s, low ? Ui.Quiet : ModTags.Color(s)))));
             bool prefix = e.Affix == "prefix";
             return new Border { BorderBrush = Ui.Raised, BorderThickness = new Thickness(0, 0, 0, 1), Child = Ui.Columns(new double[] { 0, 46, 58 }, t, e.Affix.Length == 0 ? null : Words(prefix ? "Prefix" : "Suffix", 13, SideColor(prefix)), Words(e.Level > 1 ? "level " + e.Level : "", 13, low ? Ui.Amber : Ui.Dim)).At(0, 2, 0, 2) };
         }
