@@ -127,7 +127,7 @@ namespace AutoCraft
 
         void OpenList(int at)
         {
-            tab.ListAt = at; last = null; apart = ""; seenRest = false;
+            tab.ListAt = at; last = null; mix = null; apart = ""; seenRest = false;
             Go("craft", tab.List.Ready ? "craft" : "prices");
         }
 
@@ -235,6 +235,7 @@ namespace AutoCraft
         FrameworkElement Marks(Action all)
         {
             TabletList l = tab.List;
+            if (mix != null) return MixPage(all);
             aloneCells.Clear();
             var g = new DockPanel();
             Func<int, string, FrameworkElement> say = (level, what) => Ui.Row(new Border { Width = 10, Height = 10, CornerRadius = new CornerRadius(5), Background = LevelInk(level), VerticalAlignment = VerticalAlignment.Center }.At(0, 1, 7),
@@ -253,6 +254,7 @@ namespace AutoCraft
             Button ok = Ui.Primary("Craft with these", () => { if (!l.Ready) { Toast("Mark at least one modifier as Top or Good first.", null, null); return; } Save(); Go("craft", "craft"); });
             ok.Opacity = l.Ready ? 1 : 0.5;
             var links = Ui.Row(l.Prices.Count > 0 ? Link(Many(l.Prices.Count, "saved price"), () => { Save(); Go("craft", "plan"); }) : null, LeagueLink());
+            links.Children.Insert(0, Ui.Add("Add a combination", StartMix).At(0, 0, 14));
             links.VerticalAlignment = VerticalAlignment.Center;
             var foot = Ui.Split(links.At(-10), ok).At(0, 12);
             // the same prices as "To compare with" in step 3
@@ -271,6 +273,98 @@ namespace AutoCraft
             cols.Add(MarkSide(own.Count > 0 ? "Suffix, any tablet" : "Suffix", any, false, all));
             g.Children.Add(Keep("ticks", Ui.Columns(own.Count > 0 ? new double[] { 0, 18, 0, 18, 0 } : new double[] { 0, 18, 0 }, cols.ToArray()).At(0, 0, 4)));
             return g;
+        }
+
+        // ---------- a combination by hand ----------
+
+        TabletPrice mix; // the one that is being put together, null = none
+
+        void StartMix() { CommitName(); mix = new TabletPrice { ByHand = true, Coin = tab.PriceIn }; Save(); Go("craft", "prices"); }
+
+        // The same lists, but a click on a line takes the modifier. No marks here.
+        FrameworkElement MixPage(Action all)
+        {
+            TabletList l = tab.List;
+            var g = new DockPanel();
+            var head = Ui.Col(Ui.Text("Add a combination", 20, null, true), Ui.Hint("Click 2 to 4 modifiers that sell well together. They need no marks: a tablet with all of them counts when your price is above a normal tablet.")).At(0, 0, 0, 12);
+            var chips = new WrapPanel();
+            foreach (WantedMod x in mix.Mods)
+            {
+                WantedMod w = x; TabletMod m = tabMods.Get(w.Mod);
+                var parts = Ui.Row(Ui.Text(m.Short, 15, null, true).At(0, 7, 8));
+                if (m.HasRange)
+                {
+                    TextBox least = Ui.Input(w.Min > 0 ? w.Min.ToString() : "", s => { int v; int.TryParse(s.Trim(), out v); w.Min = Math.Max(0, Math.Min(m.Highest, v)); }, 14, false, Ui.Bg);
+                    least.Width = 46; least.MaxLength = 3; least.TextAlignment = TextAlignment.Center;
+                    least.ToolTip = "Leave it empty for any roll, " + m.Lowest + "-" + m.Highest;
+                    AutomationProperties.SetName(least, "Lowest roll of " + m.Short);
+                    parts.Children.Add(Ui.Hint("lowest roll").At(0, 8, 6)); parts.Children.Add(least);
+                }
+                Button off = Ui.Raw(Ui.Line("M7 7l10 10M17 7l-10 10", 14, Ui.Dim), () => { mix.Mods.Remove(w); all(); }, Ui.None, Ui.Hover, Ui.Picked, 8, 28, 6);
+                off.VerticalAlignment = VerticalAlignment.Center; off.ToolTip = "Take it out";
+                AutomationProperties.SetName(off, "Take out " + m.Short);
+                parts.Children.Add(off.At(4));
+                chips.Children.Add(new Border { Background = Ui.Hover, CornerRadius = new CornerRadius(10), Padding = new Thickness(12, 3, 5, 3), Margin = new Thickness(0, 4, 8, 4), Child = parts, ToolTip = m.Text });
+            }
+            bool enough = mix.Mods.Count >= 2;
+            if (!enough) chips.Children.Add(Ui.Text(mix.Mods.Count == 0 ? "Nothing picked yet" : "One more", 15, Ui.Dim).At(2, 12, 0, 11));
+            Button look = Ui.Raw(Ui.Row(Ui.Line(SearchIcon, 15, Ui.Dim).At(0, 1, 6), Ui.Text("Trade search", 15)), () => CheckPrice(mix.Mods.ToList(), "rare"), Ui.Hover, Ui.Picked, Ui.Picked, 9, 36, 11);
+            look.HorizontalAlignment = HorizontalAlignment.Left;
+            Button ok = null;
+            Action can = () => ok.Opacity = enough && mix.Price > 0 ? 1 : 0.5;
+            FrameworkElement price = PriceField(look, "combination", mix, () => can(), () => { });
+            price.Width = 268; price.HorizontalAlignment = HorizontalAlignment.Left;
+            ok = Ui.Primary("Add it", () =>
+            {
+                if (!enough || mix.Price <= 0) { Toast(enough ? "Type its price first." : "Pick at least 2 modifiers first.", null, null); return; }
+                TabletPrice p = mix; mix = null;
+                l.Put(p); tab.PriceIn = p.Coin; Save(); all();
+                bool pays = l.Normal.Price <= 0 || tab.InChaos(p) > tab.InChaos(l.Normal);
+                Toast(pays ? "Added. A tablet with this combination counts as good from now on." : "Added, but its price is not above a normal tablet. So it only counts when its modifiers are marked.", "Saved prices", () => { Save(); Go("craft", "plan"); });
+            });
+            can();
+            var line = Ui.Split(price, Ui.Row(Ui.Ghost("Cancel", () => { mix = null; all(); }).At(0, 0, 8), ok));
+            var foot = new Border { Background = Ui.Raised, CornerRadius = new CornerRadius(12), Padding = new Thickness(16, 8, 12, 10), Margin = new Thickness(0, 10, 0, 0), Child = Ui.Col(chips, line.At(0, 4, 0, 0)) };
+            DockPanel.SetDock(head, Dock.Top); DockPanel.SetDock(foot, Dock.Bottom);
+            g.Children.Add(head); g.Children.Add(foot);
+            List<TabletMod> mods = tabMods.For(l.Type);
+            List<TabletMod> own = mods.Where(m => !m.IsPrefix && !m.Types.Contains("Any")).ToList(), any = mods.Where(m => !m.IsPrefix && m.Types.Contains("Any")).ToList();
+            var cols = new List<UIElement> { MixSide("Prefix", mods.Where(m => m.IsPrefix), true, all), null };
+            if (own.Count > 0) { cols.Add(MixSide("Suffix, only " + l.Type, own, false, all)); cols.Add(null); }
+            cols.Add(MixSide(own.Count > 0 ? "Suffix, any tablet" : "Suffix", any, false, all));
+            g.Children.Add(Keep("ticks", Ui.Columns(own.Count > 0 ? new double[] { 0, 18, 0, 18, 0 } : new double[] { 0, 18, 0 }, cols.ToArray()).At(0, 0, 4)));
+            return g;
+        }
+
+        FrameworkElement MixSide(string title, IEnumerable<TabletMod> mods, bool prefix, Action all)
+        {
+            double total = tabOdds == null ? 0 : tabOdds.Total(tabMods, tab.List.Type, prefix);
+            var p = Ui.Col(Cut(Ui.Text(title, 14, SideColor(prefix), true)).At(8, 0, 4, 5));
+            foreach (TabletMod x in mods.OrderByDescending(m => total > 0 ? tabOdds.Weight(m) : 0))
+            {
+                TabletMod m = x;
+                bool on = mix.Mods.Any(w => w.Mod == m.Text);
+                TextBlock word = Ui.Text(m.Short, 14, null, on), range = Ui.Text(m.HasRange ? m.Lowest + "-" + m.Highest + (m.Text.Contains(")%") ? "%" : "") : "", 12, Ui.Dim);
+                word.TextWrapping = range.TextWrapping = TextWrapping.NoWrap;
+                var box = new Border { Width = 18, Height = 18, CornerRadius = new CornerRadius(5), Background = on ? Ui.Picked : Ui.None, BorderBrush = on ? Ui.Ember : Ui.Quiet, BorderThickness = new Thickness(1.5), Child = on ? Ui.Line("M5 12l5 5 9-10", 13, Ui.Ink) : null, VerticalAlignment = VerticalAlignment.Center };
+                Button b = Ui.Raw(Ui.Row(box, word.At(10), range.At(7, 2)), () =>
+                {
+                    if (on) mix.Mods.RemoveAll(w => w.Mod == m.Text);
+                    else
+                    {
+                        var w = new WantedMod { Mod = m.Text };
+                        mix.Mods.Add(w);
+                        string problem = mix.Problem(tabMods);
+                        if (problem.Length > 0) { mix.Mods.Remove(w); Toast(problem, null, null); return; }
+                    }
+                    all();
+                }, on ? ChipBack : Ui.None, Ui.Raised, Ui.Hover, 8, 28, 8);
+                b.HorizontalAlignment = HorizontalAlignment.Stretch; b.HorizontalContentAlignment = HorizontalAlignment.Left;
+                b.ToolTip = m.Text;
+                AutomationProperties.SetName(b, "Pick " + m.Short);
+                p.Children.Add(b.At(0, 0, 0, 1));
+            }
+            return p;
         }
 
         FrameworkElement Floor(string name, TabletPrice p, string rarity, Action ended)
@@ -586,7 +680,7 @@ namespace AutoCraft
                 string range = !m.HasRange || rolls.Length == 0 ? "" : (rolls.Min() == rolls.Max() ? "" : Num(rolls.Min()) + "-") + Num(rolls.Max()) + (m.Text.Contains(")%") ? "%" : "");
                 wanted.Add(new WantedMod { Mod = w.Mod, Min = range.Length == 0 || rolls.Min() <= m.Lowest ? 0 : (int)rolls.Min() });
                 TextBlock name = Ui.Text(m.Short, 14); name.TextWrapping = TextWrapping.NoWrap;
-                var chip = new Border { Background = ChipBack, CornerRadius = new CornerRadius(7), Padding = new Thickness(8, 3, 9, 3), ToolTip = m.Text + "\n" + LevelName(l.LevelOf(m.Text)),
+                var chip = new Border { Background = ChipBack, CornerRadius = new CornerRadius(7), Padding = new Thickness(8, 3, 9, 3), ToolTip = m.Text + "\n" + (l.LevelOf(m.Text) == 0 ? "Not marked, part of a combination with your price" : LevelName(l.LevelOf(m.Text))),
                     Child = Ui.Row(new Border { Width = 7, Height = 7, CornerRadius = new CornerRadius(4), Background = LevelInk(l.LevelOf(m.Text)), VerticalAlignment = VerticalAlignment.Center }.At(0, 1, 7), name, range.Length > 0 ? Ui.Text(range, 14, Ui.Dim).At(6) : null) };
                 chips.Children.Add(chip.At(0, 2, 6, 2));
             }
@@ -671,10 +765,12 @@ namespace AutoCraft
             fill = () => right.Content = PlanPanel(MakePlan(tab), again => { if (again) Render(); else fill(); });
             fill();
             var left = Ui.Col(Ui.Text("Your saved prices", 18, null, true), Ui.Hint("Change one here and the plan follows. An empty field removes it.").At(0, 2, 0, 8));
-            if (l.Prices.Count == 0) left.Children.Add(Ui.Text("None yet. They come from step 3.", 16, Ui.Dim).At(0, 4, 0, 12));
+            List<TabletPrice> used = MakePlan(tab).Prices;
+            left.Children.Add(AtLeft(Ui.Add("Add a combination", StartMix)).At(-10, 0, 0, 4));
+            if (l.Prices.Count == 0) left.Children.Add(Ui.Text("None yet. They come from step 3, or add one by hand.", 16, Ui.Dim).At(0, 4, 0, 12));
             foreach (TabletPrice p in l.Prices.OrderByDescending(p => tab.InChaos(p)).ToList())
             {
-                left.Children.Add(PriceField(Ui.Col(Rarity(p.Magic, p.Mods.Any(m => l.LevelOf(m.Mod) == 0) ? "not used: a modifier is not marked" : p.Old(app.League, DateTime.Now) ? "old price" : ""), Chips(p.Mods).At(0, 4)), Brief(p.Mods), p, fill));
+                left.Children.Add(PriceField(Ui.Col(Rarity(p.Magic, p.Mods.Any(m => l.LevelOf(m.Mod) == 0) && !used.Contains(p) ? "not used: not marked, and not above a normal tablet" : p.Old(app.League, DateTime.Now) ? "old price" : ""), Chips(p.Mods).At(0, 4)), Brief(p.Mods), p, fill));
                 left.Children.Add(new Border { Height = 1, Background = Ui.Raised, Margin = new Thickness(0, 3, 0, 3) });
             }
             if (l.StopMagic)

@@ -1,2 +1,2 @@
-Tablets, step 1: the base prices of a normal, magic and rare tablet are now on the first page, each with a trade search for 10 uses. Step 3 uses the same ones.
-Tablets, step 1: the prices of single modifiers are shown first now, one magnifier on every line. Chance is one click away.
+Tablets, step 1: "Add a combination" saves a combination and its price by hand, for example one you found on the trade site. You can set a lowest roll.
+Tablets: a combination with a price above a normal tablet counts as good, even when none of its modifiers is marked. The app finds it while crafting and sorting.
