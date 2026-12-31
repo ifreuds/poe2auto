@@ -169,7 +169,7 @@ namespace AutoCraft
             Press(this, "Craft with these");
             if (view != "prices") throw new Exception("crafting starts without a good modifier");
             const string rareMobs = "Map has (25-35)% increased number of Rare Monsters";
-            mark(again, "Top"); mark(omens, "Good"); mark(tribute, "With others"); mark(rareMobs, "With others"); mark("Map contains an additional Shrine", "Good"); mark("Map contains an additional Shrine", "Good");
+            mark(again, "Top"); mark(omens, "Good"); mark(tribute, "With others"); mark(rareMobs, "With others"); mark("Map contains an additional Shrine", "Good"); mark("Map contains an additional Shrine", "Good, marked");
             if (tab.List.Marks.Count != 4 || tab.List.LevelOf(omens) != TabletMark.Good) throw new Exception("marking made " + tab.List.Marks.Count);
             take("22-tab-marks");
             Press(this, "High rolls of " + tabMods.Get(omens).Short); tab.List.Marks.First(m => m.Mod == omens).High = 60; take("22-tab-marks-high");
