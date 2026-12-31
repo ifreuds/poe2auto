@@ -128,6 +128,29 @@ namespace AutoCraft
             return OneLine((picked ? "\u2713 " : "") + l.Name, 14, l.Off ? Muted : Ui.Ink, must, TagOrder(l.Mod.Tags), l.Off);
         }
 
+        // The same for the list: the name at the left, the tags at the right, next to the numbers. Where they don't fit side by side, the tags go below the name.
+        static FrameworkElement SplitName(ModLine l, double room, bool picked)
+        {
+            TextBlock all = LineName(l, picked);
+            List<string> tags = TagOrder(l.Mod.Tags).ToList();
+            if (tags.Count == 0 || room < 230) return all;
+            var words = (l.On.Length > 0 ? 1 : 0) + (l.Off ? 1 : 0);
+            while (all.Inlines.Count > 1 + words) all.Inlines.Remove(all.Inlines.LastInline);
+            all.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
+            double chips = tags.Sum(t => WidthOf(t, 11) + 14), name = all.DesiredSize.Width;
+            all.MaxWidth = name + chips <= room ? name + 1 : Math.Min(name + 1, Math.Max(room * 0.6, room - chips));
+            var right = new WrapPanel { HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Center };
+            foreach (string t in tags) { Border c = ModTags.Chip(t, l.Off); c.Margin = new Thickness(4, 0, 0, 0); right.Children.Add(c); }
+            var g = new Grid();
+            g.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto }); g.ColumnDefinitions.Add(new ColumnDefinition());
+            Grid.SetColumn(right, 1);
+            g.Children.Add(all); g.Children.Add(right);
+            return g;
+        }
+
+        // every second line stands on a lighter ground, so that the eye keeps the line
+        static readonly Brush LineBand = Ui.Hex("#231e20"), LowBand = Ui.Hex("#1a1617");
+
         static string Tip(ModLine l) { return l.Mod.Text + (l.Known && !l.Off ? "\nWeight " + l.Weight + ", " + l.AllPart + " of all" : "") + (l.Mod.Tags.Count > 0 ? "\n" + string.Join(", ", l.Mod.Tags.ToArray()) : "") + (l.Off ? "\n" + l.Why : "") + (l.On.Length > 0 ? "\n" + l.On : ""); }
 
         // ---------- the list: prefixes left, suffixes right, tiers open below a line ----------
@@ -135,7 +158,7 @@ namespace AutoCraft
         // Widths of a line: arrow, name, best roll, item level of its highest tier, weight, % of its side, % of all. Where the room is small, the name comes first: the weight goes, then the % of all. Both are in the tooltip.
         static double[] ListCells(double wide, bool side)
         {
-            return side ? new double[] { 0.01, 0, wide > 520 ? 130 : 98, wide > 520 ? 58 : 42, 0.01, 52, wide > 520 ? 44 : 0.01 } : wide > 620 ? new double[] { 22, 0, 146, 64, 70, 72, 58 } : wide > 500 ? new double[] { 20, 0, 112, 46, 0.01, 60, 46 } : new double[] { 20, 0, 106, 42, 0.01, 54, 0.01 };
+            return side ? new double[] { 0.01, 0, wide > 520 ? 130 : 98, wide > 520 ? 58 : 42, 0.01, 52, wide > 520 ? 44 : 0.01 } : wide > 620 ? new double[] { 22, 0, 146, 44, 60, 70, 50 } : wide > 500 ? new double[] { 20, 0, 112, 46, 0.01, 60, 46 } : new double[] { 20, 0, 106, 42, 0.01, 54, 0.01 };
         }
 
         static TextBlock Num(string s, Brush color, double size = 14, bool bold = false)
@@ -169,18 +192,33 @@ namespace AutoCraft
             if (pick != null) w[0] = 0.01;
             // only as wide as the widest roll, the names and tags get the rest
             double widest = set.Lines.Where(l => l.Mod.IsPrefix() == prefix).Select(l => WidthOf(l.Best, 13)).DefaultIfEmpty(0).Max();
-            w[2] = Math.Max(76, Math.Min(w[2], widest + 18));
-            Grid head = Ui.Columns(w, null, Ui.Text(side, 18, SideColor(prefix), true), Words("Best roll", 13, Ui.Dim), Words(w[3] < 50 ? "T1 lvl" : "T1 level", 13, Ui.Dim), w[4] < 1 ? null : Words("Weight", 13, Ui.Dim), Words(side + " %", 13, Ui.Dim), w[6] < 1 ? null : Words("All %", 13, Ui.Dim));
-            string[] tips = { "", "", "The best roll this item can get", "The item level that the highest tier needs. Yellow: too high for this item.", "How often it comes, next to the others", "Its part of all " + (prefix ? "prefixes" : "suffixes"), "Its part of prefixes and suffixes together" };
+            w[2] = Math.Max(76, Math.Min(w[2], widest + 14));
+            double room = wide - 40 - w.Sum();
+            TextBlock title = Ui.Text(side, 18, SideColor(prefix), true);
+            title.Inlines.Add(new Run("\u2002" + set.Lines.Count(l => l.Mod.IsPrefix() == prefix)) { FontSize = 13, FontWeight = FontWeights.Normal, Foreground = Ui.Dim });
+            Grid head = Ui.Columns(w, null, title, Words("Best roll", 13, Ui.Dim), Words("Level", 13, Ui.Dim), w[4] < 1 ? null : Words("Weight", 13, Ui.Dim), Words(side + " %", 13, Ui.Dim), w[6] < 1 ? null : Words("All %", 13, Ui.Dim));
+            string[] tips = { "", "", "The best roll this item can get", "The item level that the highest tier needs. Open a line for the other tiers. Yellow: too high for this item.", "How often it comes, next to the others", "Its part of all " + (prefix ? "prefixes" : "suffixes"), "Its part of prefixes and suffixes together" };
             foreach (FrameworkElement e in head.Children) e.ToolTip = tips[Grid.GetColumn(e)].Length > 0 ? tips[Grid.GetColumn(e)] : null;
             var rows = new StackPanel();
             var lines = new List<Func<UIElement>>();
             double top = set.Top(prefix);
+            int count = 0;
             foreach (IGrouping<int, ModLine> g in set.Themes(prefix))
             {
-                if (lines.Count > 0) lines.Add(() => new Border { Height = 1, Background = Ui.Raised }.At(10, 3, 14, 3)); // the themes are only kept apart, a headline for each would cost too much room
-                lines.AddRange(g.Select(l => (Func<UIElement>)(() => ModRow(l, set, w, top, isOn, pick, show))));
+                if (lines.Count > 0) lines.Add(() => new Border { Height = 7 }); // the themes are only kept apart, a headline for each would cost too much room
+                foreach (ModLine x in g)
+                {
+                    ModLine l = x;
+                    bool band = count++ % 2 == 0;
+                    lines.Add(() => ModRow(l, set, w, room, top, band, isOn, pick, show));
+                }
             }
+            ModLine any = set.Lines.FirstOrDefault(l => l.Mod.IsPrefix() == prefix && l.Side > 0);
+            if (any != null && find.Length == 0) lines.Add(() => new Border
+            {
+                BorderBrush = Ui.Hover, BorderThickness = new Thickness(0, 1, 0, 0), Margin = new Thickness(0, 5, 4, 0), Padding = new Thickness(before, 5, 10, 3),
+                Child = Ui.Columns(w, null, Ui.Text("Total", 14, Soft), null, null, w[4] < 1 ? null : Words(Weigh(any.Side), 13, Ui.Dim), Words("100%", 13, Soft).At(0, 0, 4), w[6] < 1 ? null : Words(Book.Percent(any.Side / any.All), 13, Soft))
+            });
             FillRows(rows, "mods-" + side, 24, lines);
             if (rows.Children.Count == 0) rows.Children.Add(Ui.Hint(find.Length > 0 ? "Nothing found on this side." : "None").At(10, 14));
             ScrollViewer s = Keep("mods-" + side, rows.At(0, 3, 0, 4));
@@ -189,7 +227,7 @@ namespace AutoCraft
             return Page(new Border { BorderBrush = Ui.Hover, BorderThickness = new Thickness(0, 0, 0, 1), Child = head }, s);
         }
 
-        FrameworkElement ModRow(ModLine l, ModSet set, double[] w, double top, Func<JewelMod, bool> isOn, Action<JewelMod> pick, Action<JewelMod> show)
+        FrameworkElement ModRow(ModLine l, ModSet set, double[] w, double room, double top, bool band, Func<JewelMod, bool> isOn, Action<JewelMod> pick, Action<JewelMod> show)
         {
             string key = l.Mod.Id();
             bool picked = isOn != null && isOn(l.Mod), chosen = show != null && bookMod == key;
@@ -206,23 +244,24 @@ namespace AutoCraft
             JewelTier t1 = l.Mod.Tiers[0];
             TextBlock first = Words(t1.Level.ToString(), 13, set.Level > 0 && t1.Level > set.Level ? Ui.Amber : l.Off ? Muted : Soft);
             first.ToolTip = "T1 needs " + Needs(t1) + (set.Level > 0 && t1.Level > set.Level ? ", too high for this item" : "");
-            Grid line = Ui.Columns(w, pick != null || show != null ? null : turn, LineName(l, picked).At(0, 0, 4), best, first, w[4] < 1 ? null : Words(l.Weight, 13, Ui.Dim), chance, w[6] < 1 ? null : Words(l.AllPart, 13, Soft));
+            Grid line = Ui.Columns(w, pick != null || show != null ? null : turn, SplitName(l, room, picked).At(0, 0, 4), best, first, w[4] < 1 ? null : Words(l.Weight, 13, Ui.Dim), chance, w[6] < 1 ? null : Words(l.AllPart, 13, Soft));
             chance.ToolTip = !l.Known && !l.Off ? "Nobody has published a weight for all of its tiers." : l.Borrowed && !l.Off ? "An estimate, taken from a similar item type" : null;
             var box = new Grid { MinHeight = 20 };
             box.Children.Add(line.At(0, 1, 0, 1));
             var edge = new Border { BorderBrush = Ui.None, BorderThickness = new Thickness(3, 0, 0, 0), Padding = new Thickness(7, 0, 10, 0), Child = box };
             var tiers = new ContentControl { Focusable = false };
             Button b = null;
+            Brush rest = band ? LineBand : Ui.None;
             Action see = () =>
             {
                 bool open = show == null && modsOpen.Contains(key);
                 tiers.Content = open ? TierLines(l, set, w, pick != null ? 41 : 9) : null;
                 arrow.Angle = open ? 90 : 0;
                 edge.BorderBrush = open || chosen ? color : Ui.None;
-                if (b != null) b.Background = open || chosen || picked ? Ui.Raised : Ui.None;
+                if (b != null) b.Background = open || chosen || picked ? Ui.Hover : rest;
             };
             Action flip = () => { if (!modsOpen.Remove(key)) modsOpen.Add(key); see(); };
-            b = Ui.Raw(edge, () => { if (pick != null) { if (!l.Off || picked) pick(l.Mod); } else if (show != null) show(l.Mod); else flip(); }, Ui.None, Ui.Hover, Ui.Picked, 6, 24, 0);
+            b = Ui.Raw(edge, () => { if (pick != null) { if (!l.Off || picked) pick(l.Mod); } else if (show != null) show(l.Mod); else flip(); }, rest, Ui.Hover, Ui.Picked, 6, 24, 0);
             b.HorizontalAlignment = HorizontalAlignment.Stretch; b.HorizontalContentAlignment = HorizontalAlignment.Stretch;
             b.ToolTip = Tip(l);
             System.Windows.Automation.AutomationProperties.SetName(b, l.Name + (pick == null ? ", show tiers" : picked ? ", picked" : ""));
@@ -257,11 +296,11 @@ namespace AutoCraft
                 if (w[3] < 1) words.Inlines.Add(new Run("  lvl " + t.Level) { Foreground = high ? Ui.Amber : comes ? Ui.Dim : Muted });
                 Grid line = Ui.Columns(w, null, words, Num((roll.Length > 0 ? roll : "yes").Replace("-", "\u2011"), c, 13, true), w[3] < 1 ? null : Words(t.Level.ToString(), 13, high ? Ui.Amber : comes ? Soft : Muted), w[4] < 1 ? null : Words(x == 0 ? "" : mark + Weigh(x), 13, Ui.Dim), Words(comes && x != 0 ? mark + Book.Percent(Math.Abs(x) / l.Side) : comes ? "no data" : "", 13, c), w[6] < 1 ? null : Words(comes && x != 0 ? mark + Book.Percent(Math.Abs(x) / l.All) : "", 13, comes ? Soft : Muted));
                 line.ToolTip = t.Name.Length > 0 ? t.Text + "\n\"" + t.Name + "\"" : t.Text;
-                p.Children.Add(line.At(0, 1, 0, 1));
+                p.Children.Add(new Border { Background = i % 2 == 0 ? LowBand : Ui.None, Padding = new Thickness(indent, 1, 12, 1), Child = line });
             }
             FrameworkElement ways = AlsoFrom(l.Mod, set.Kind);
-            if (ways != null) p.Children.Add(ways.At(w[0] < 1 ? 0 : w[0], 2, 0, 1));
-            return new Border { BorderBrush = SideColor(l.Mod.IsPrefix()), BorderThickness = new Thickness(3, 0, 0, 0), Background = Ui.Bg, CornerRadius = new CornerRadius(0, 0, 8, 8), Padding = new Thickness(indent, 2, 12, 3), Margin = new Thickness(0, 0, 0, 3), Child = p };
+            if (ways != null) p.Children.Add(ways.At((w[0] < 1 ? 0 : w[0]) + indent, 2, 12, 1));
+            return new Border { BorderBrush = SideColor(l.Mod.IsPrefix()), BorderThickness = new Thickness(3, 0, 0, 0), Background = Ui.Bg, CornerRadius = new CornerRadius(0, 0, 8, 8), Padding = new Thickness(0, 2, 0, 3), Margin = new Thickness(0, 0, 0, 3), Child = p };
         }
 
         // Essences and other ways that give the same modifier for certain.
@@ -701,8 +740,6 @@ namespace AutoCraft
 
         // ---------- all tiers side by side ----------
 
-        static readonly Brush Rule = Ui.Raised;
-
         // Lines under a fixed headline. Every line has the same columns.
         FrameworkElement Table(string key, Grid head, UIElement rows)
         {
@@ -722,7 +759,7 @@ namespace AutoCraft
                 if (l.Count == 0) continue;
                 bool first = prefix;
                 lines.Add(() => Ui.Text(first ? "Prefix" : "Suffix", 17, SideColor(first), true).At(10, 6, 0, 1));
-                lines.AddRange(l.Select(x => (Func<UIElement>)(() =>
+                lines.AddRange(l.Select((x, at) => (Func<UIElement>)(() =>
                 {
                     var cells = new UIElement[w.Length];
                     TextBlock name = LineName(x); name.ToolTip = Tip(x);
@@ -730,7 +767,7 @@ namespace AutoCraft
                     cells[1] = Words(x.SidePart, 14, x.Known ? Ui.Ink : Muted, x.Known).At(0, 0, 6);
                     cells[2] = Words(x.AllPart, 13, Soft).At(0, 0, 6);
                     for (int i = 3; i < w.Length; i++) cells[i] = cell(x, i - 3);
-                    return new Border { BorderBrush = Rule, BorderThickness = new Thickness(0, 0, 0, 1), Child = Ui.Columns(w, cells).At(10, 2, 8, 2) };
+                    return new Border { Background = at % 2 == 0 ? LineBand : Ui.None, CornerRadius = new CornerRadius(6), Child = Ui.Columns(w, cells).At(10, 2, 8, 2) };
                 })));
             }
             FillRows(p, key, 26, lines);
@@ -863,9 +900,9 @@ namespace AutoCraft
         public static Border Chip(string tag, bool off = false)
         {
             Brush c = off ? Ui.Quiet : Color(tag);
-            TextBlock t = Ui.Text(tag, 11.5, c);
+            TextBlock t = Ui.Text(tag, 11, c);
             t.TextWrapping = TextWrapping.NoWrap;
-            return new Border { Background = Weak(c, 34), BorderBrush = Weak(c, 80), BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(5), Padding = new Thickness(5, 0, 5, 1), Child = t, VerticalAlignment = VerticalAlignment.Center };
+            return new Border { Background = Weak(c, 34), BorderBrush = Weak(c, 80), BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(5), Padding = new Thickness(4, 0, 4, 1), Child = t, VerticalAlignment = VerticalAlignment.Center };
         }
 
         public static InlineUIContainer Inline(string tag, bool off, double before)
