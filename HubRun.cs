@@ -531,7 +531,8 @@ namespace AutoCraft
 
         static string Duration(TimeSpan t) { return t.TotalSeconds < 60 ? Math.Max(1, (int)t.TotalSeconds) + " s" : (int)Math.Round(t.TotalMinutes) + " min"; }
 
-        void Start(bool craft, bool sort)
+        // limit: how many, -1 = as set on the page
+        void Start(bool craft, bool sort, int limit = -1)
         {
             if (running || demo) return;
             Save();
@@ -540,6 +541,7 @@ namespace AutoCraft
             if (missing.Count > 0) { view = "craft"; last = null; Render(); Flash(Problem(missing[0]).Item1, "", Ui.Amber); return; }
             // the worker gets its own copy, so edits during a run cannot affect it
             WaystoneConfig run = tablets ? ser.Deserialize<TabletConfig>(ser.Serialize(tab)) : ser.Deserialize<WaystoneConfig>(ser.Serialize(way));
+            if (limit >= 0) run.StoneLimit = limit;
             TrimLogs();
             logFile = tablets ? "tablet.log" : "waystone.log";
             log.Clear();
@@ -584,8 +586,9 @@ namespace AutoCraft
                 if (r.Count > 0) { app.LastRun = r.Text(); app.LastAt = tablets ? "tab" : "way"; }
                 if (r.Count > 0 || r.Used.Count > 0) RunNote.Add(app.Runs, tablets ? "tab" : "way", craft ? r.Count : 0, r.Used, DateTime.Now);
                 Save();
+                if (r.Finished && tr != null && tr.Note.Length > 0) Toast(tr.Note, null, null);
                 Flash(r.Finished ? "All done, " + r.Count + (tablets ? " tablets" : " waystones") : r.End, r.Finished ? r.Time : "Stopped", r.Finished ? Ui.Ember : Ui.Amber);
-            });
+            }, 3, run.Source);
         }
 
         void CheckSlots()
@@ -608,7 +611,8 @@ namespace AutoCraft
         }
 
         // Everything a run has in common: countdown, keys, errors, and the window that gets out of the way.
-        void Go(WaystoneConfig cfg, System.Drawing.Point aim, Action<RealGame> work, Action<string, bool, TimeSpan> done, int wait = 3)
+        // aim: where the game must be. rest: the open tab, its name is where the mouse points at the end.
+        void Go(WaystoneConfig cfg, System.Drawing.Point aim, Action<RealGame> work, Action<string, bool, TimeSpan> done, int wait = 3, TabRef rest = null)
         {
             stopFlag = false;
             running = true;
@@ -640,6 +644,7 @@ namespace AutoCraft
                 catch (Exception ex) { end = "Unexpected problem: " + ex.Message; error = true; Log(ex.ToString()); }
                 finally
                 {
+                    try { if (end == null || end != "Stopped by you.") game.Rest(rest != null && rest.Tab.Set ? rest.Tab.P : aim); } catch { }
                     Inp.ReleaseAllInputs();
                     if (period) { try { Native.timeEndPeriod(1); } catch { } }
                 }

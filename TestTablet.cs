@@ -402,13 +402,47 @@ namespace AutoCraft
 
             // what is written down after a run
             var was = new TabletOutcome { Crafted = 2, Orbs = 7, Time = "1 min" };
-            was.Add(rare(40, o), 3, true, true); was.Add(rare(61, ao), 0, true, true); was.Add(rare(61, ao), 1, false, false);
+            was.Add(rare(40, o), 3, "n", true); was.Add(rare(61, ao), 0, "m", true); was.Add(rare(61, ao), 1, "", false);
             was = ser.Deserialize<TabletOutcome>(ser.Serialize(was));
             List<TabletSeen> seen = was.Read("Ritual", mods);
             Check(seen.Count == 3 && seen[0].Slot == 3 && c.Plan.Kind(seen[0].Item) == kind(40, o) && seen[1].Item.Has(mods.Get(Omens)).Roll == 61 && !seen[2].Finished && !seen[2].Made, "the tablets of the last run are kept with their rolls");
-            var sorted = new TabletOutcome(); sorted.Add(rare(61, ao), 5, false, true); sorted.Add(rare(40, o), 6, false, true); sorted.Add(rare(39, o), 7, false, true);
+            var sorted = new TabletOutcome(); sorted.Add(rare(61, ao), 5, "", true); sorted.Add(rare(40, o), 6, "", true); sorted.Add(rare(39, o), 7, "", true);
             sorted.SortedOnly(was);
             Check(sorted.Crafted == 2 && sorted.Orbs == 7 && sorted.Read("Ritual", mods).Select(t => t.Made).SequenceEqual(new[] { true, true, false }), "sorting again keeps what the run before made");
+            l.Normal = P(7, false); l.Nothing = P(3, false); l.Magic = P(4, false); Plan(c);
+            TabletTotal sum = c.Plan.Total(sorted);
+            Check(sum.Count == 2 && sum.Counted && sum.Normal == 1 && sum.Magic == 1 && sum.Start == 11 && sum.Orbs == 7, "the total knows what they were before");
+            sorted.Crafted = 0; sorted.WasRare = 1; sum = c.Plan.Total(sorted);
+            Check(sum.Count == 3 && !sum.Counted && sum.Rare == 1 && sum.Start == 17, "without a crafting run the player says it");
+            AdviceTests();
+        }
+
+        // The first real result: many good marks, but only one modifier and one combination pay.
+        static void AdviceTests()
+        {
+            string me = "", arm = "", pits = "", four = "", depths = Depths;
+            List<TabletMod> pre = mods.For("Abyss").Where(m => m.IsPrefix).ToList(), suf = mods.For("Abyss").Where(m => !m.IsPrefix && m.Text != Depths).ToList();
+            me = pre[0].Text; arm = pre.First(m => m.Text != me && (m.Group.Length == 0 || m.Group != pre[0].Group)).Text; pits = suf[0].Text; four = suf.First(m => m.Text != pits && (m.Group.Length == 0 || m.Group != suf[0].Group)).Text;
+            var l = new TabletList { Type = "Abyss", Normal = P(7, false), Nothing = P(3, false) };
+            l.Mark(depths, TabletMark.Top); foreach (string m in new[] { me, arm, pits, four }) l.Mark(m, TabletMark.Good);
+            l.Put(P(10, false, W(depths, 0))); l.Put(P(20, false, W(depths, 0), W(me, 0))); l.Put(P(12, false, W(depths, 0), W(pits, 0)));
+            l.Put(P(55, false, W(arm, 0), W(four, 0), W(me, 0))); l.Put(P(6, false, W(arm, 0), W(me, 0))); l.Put(P(3, false, W(arm, 0), W(pits, 0))); l.Put(P(3, false, W(pits, 0), W(me, 0))); l.Put(P(3, false, W(me, 0)));
+            TabletConfig c = Config(l);
+            Func<string[], TabletItem> rare = texts => { var x = new FakeTabletGame.Item { Rarity = "Rare", Type = "Abyss" }; foreach (string t in texts) { x.Mods.Add(mods.Get(t)); x.Rolls.Add(mods.Get(t).Highest); } return Parsed(x); };
+            TabletItem jackpot = rare(new[] { arm, four, me }), bad = rare(new[] { arm, me });
+            Check(c.Plan.Below(c.Plan.Kind(bad)) && !c.Plan.Below(c.Plan.Kind(jackpot)), "a price under the one of a normal tablet is below it");
+            List<TabletAdvice> a = c.Plan.Advice(new[] { jackpot, bad }, p => true);
+            Check(a.Count == 3 && a.All(x => x.To == TabletMark.With && x.From == TabletMark.Good) && a.First(x => x.Mod == me).Lose == 3 && a.First(x => x.Mod == me).Pay == 1 && !a.First(x => x.Mod == me).Few && a.First(x => x.Mod == pits).Few, "marks from prices: " + string.Join("; ", a.Select(x => mods.Get(x.Mod).Short + " " + x.From + ">" + x.To + " " + x.Lose + "/" + x.Pay).ToArray()));
+            double before = c.Plan.Least(bad);
+            foreach (TabletAdvice x in a) l.Marks.First(m => m.Mod == x.Mod).Level = x.To;
+            l.Marks.First(m => m.Mod == four).Level = TabletMark.With; Plan(c);
+            Check(c.Plan.Kind(jackpot).Good && c.Plan.Kind(jackpot).Own.Price == 55 && !c.Plan.Kind(bad).Good && c.Plan.Least(bad) == before && before == 6, "a combination that pays stays good whatever the marks are, the others keep their price in the total");
+            Check(c.Plan.Advice(new TabletItem[0], p => true).Count == 0, "no second round of the same advice");
+            l.Alone.Add(P(30, true, W(four, 0))); l.Alone.Add(P(2, true, W(depths, 0))); Plan(c);
+            a = c.Plan.Advice(new TabletItem[0], p => true);
+            Check(a.Count == 1 && a[0].Mod == four && a[0].To == TabletMark.Top && a[0].Magic && !a[0].Few, "one that sells alone on a magic tablet becomes a top one, a low price alone takes nothing away");
+            l = new TabletList { Type = "Abyss", Normal = P(7, false) }; l.Mark(me, TabletMark.Good); l.Put(P(3, false, W(me, 0))); l.Put(P(3, false, W(me, 0), W(pits, 0))); c = Config(l);
+            Check(c.Plan.Advice(new TabletItem[0], p => true).Count == 0, "the last good mark is never taken away");
         }
 
         static readonly System.Web.Script.Serialization.JavaScriptSerializer ser = new System.Web.Script.Serialization.JavaScriptSerializer();
@@ -523,6 +557,13 @@ namespace AutoCraft
                 bool order = Enumerable.Range(1, limit - 1).All(i => { TabletKind a = c.Plan.Kind(mine[i - 1]), b = c.Plan.Kind(mine[i]); return !b.Good || a.Good && a.Worth >= b.Worth; });
                 Check(e == "" && r.Crafted == limit && order && most < limit * 2 && g.OnCursor == null && c.Filled.Count == 0 && g.Tabs["source"].Count(x => x != null) == 200 && g.Reads < limit * 40 + 40, "first " + limit + ": " + g.Reads + " reads, by price in their own slots " + e);
             }
+            // the first ones count whether they are finished or not
+            c = quad(); g = Game(c, 200, 2); e = Try(Runner(c, g), true, false);
+            c.StoneLimit = 20; g.Reads = 0; c.Filled.Clear(); TabletRunner again = Runner(c, g);
+            e += Try(again, true, true);
+            Check(e == "" && again.Crafted == 0 && again.Groups.Sum(x => x.Count) == 20 && again.Note.StartsWith("The first 20") && g.Reads < 300, "first 20, all finished: " + g.Reads + " reads " + e);
+            g.Reads = 0; again = Runner(c, g); e = Try(again, false, true);
+            Check(e == "" && again.Groups.Sum(x => x.Count) == 20 && g.Reads < 60, "sort only the first 20: " + g.Reads + " reads " + e);
             // some of the sorted ones are taken out here and there, and new ones go into the first empty slots
             for (int seed = 0; seed < 30; seed++)
             {
@@ -786,13 +827,12 @@ namespace AutoCraft
             // small batches: the limit counts tablets with work left, so a second run takes the next ones
             c = Config(Abyss()); c.StoneLimit = 5;
             FakeTabletGame h = Game(c, 40, 3);
-            for (int i = 0; i < 12; i++)
+            for (int i = 0; i < 2; i++)
             {
                 TabletRunner r = Runner(c, h);
                 string e = Try(r, true, true);
-                if (i == 0) Check(e == "" && r.Crafted == 5 && r.Left == 0, "the limit holds: " + r.Totals());
+                Check(e == "" && r.Crafted == (i == 0 ? 5 : 0) && r.Left == 0, "the limit holds, and finished ones count too: " + r.Totals());
             }
-            Check(Wrong(c, h, 40, false) == "", "repeated limited runs finish the tab " + Wrong(c, h, 40, false));
             c.StoneLimit = 0;
             Check(Try(Runner(c, h), true, true) == "" && Wrong(c, h, 40) == "", "and a run for all sorts it " + Wrong(c, h, 40));
             ReadTests();

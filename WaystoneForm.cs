@@ -82,9 +82,12 @@ namespace AutoCraft
 
         int slowest = 50;  // ms the game recently needed to answer a copy
         bool shiftDown;
+        long clicked = -1000; // when the last click was sent
         public void HoldShift(bool down)
         {
             if (down == shiftDown) return;
+            // the game handles a click a little later. Without Shift by then, it would pick the item up instead of using the orb
+            if (!down) while (NowMs - clicked < 200) Thread.Sleep(5);
             if (down) Inp.KeyDown(Inp.VK_SHIFT); else Inp.KeyUp(Inp.VK_SHIFT);
             shiftDown = down;
             Thread.Sleep(20);
@@ -95,6 +98,7 @@ namespace AutoCraft
             CheckTarget(p);
             Inp.HoverAt(p.X, p.Y);
             Pause(cfg.ActionDelayMs);
+            clicked = NowMs;
             switch (kind)
             {
                 case ClickKind.Right: Inp.Click(true); break;
@@ -107,6 +111,14 @@ namespace AutoCraft
                     break;
             }
             Pause(cfg.ActionDelayMs);
+        }
+
+        // The end of a run: the mouse only points at the name of the tab, so it rests on no item. No click.
+        public void Rest(Point p)
+        {
+            if (stopRequested() || Native.GetForegroundWindow() != gameWindow || WindowAt(p) != gameWindow) return;
+            while (NowMs - clicked < 200) Thread.Sleep(5);
+            Inp.HoverAt(p.X, p.Y);
         }
 
         public string Read(Point p, ReadMode mode)

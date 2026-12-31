@@ -95,13 +95,19 @@ namespace AutoCraft
         public string Note { get; set; }
         public bool Few { get; set; }        // a run for some of them: the groups are only those
         public List<string> Names { get; set; } // the modifiers in Found
-        public List<string> Found { get; set; } // one tablet each: slot, crafted in this run, m r or x (magic, rare, not finished), then modifier:roll
+        public List<string> Found { get; set; } // one tablet each: slot, what it was before this run crafted it (n m r, 1 = not known, 0 = not crafted), m r or x (magic, rare, not finished), then modifier:roll
+        public int WasMagic { get; set; }    // typed in by the player when Found does not know it: how many were magic
+        public int WasRare { get; set; }     // or rare before the crafting
+        public double Now { get; set; }      // chaos, what they are worth with the prices of the last look
 
         public TabletOutcome() { Note = ""; When = ""; Time = ""; Groups = new List<TabletGroup>(); Names = new List<string>(); Found = new List<string>(); }
 
-        public void Add(TabletItem it, int slot, bool made, bool finished)
+        public static string Letter(string rarity) { return rarity == "Normal" ? "n" : rarity == "Magic" ? "m" : "r"; }
+
+        // from: what it was before the crafting, see Found. Empty = not crafted.
+        public void Add(TabletItem it, int slot, string from, bool finished)
         {
-            Found.Add(slot + " " + (made ? "1 " : "0 ") + (!finished ? "x" : it.Rarity == "Magic" ? "m" : "r") + string.Join("", it.Mods.Where(m => m.Mod != null).Select(m =>
+            Found.Add(slot + " " + (from.Length > 0 ? from : "0") + " " + (!finished ? "x" : it.Rarity == "Magic" ? "m" : "r") + string.Join("", it.Mods.Where(m => m.Mod != null).Select(m =>
             {
                 int i = Names.IndexOf(m.Mod.Text);
                 if (i < 0) { i = Names.Count; Names.Add(m.Mod.Text); }
@@ -122,7 +128,7 @@ namespace AutoCraft
                     TabletMod mod = mods.Get(Names[int.Parse(m.Split(':')[0])]);
                     if (mod != null) it.Mods.Add(new RolledMod { Mod = mod, IsPrefix = mod.IsPrefix, Roll = double.Parse(m.Split(':')[1], CultureInfo.InvariantCulture) });
                 }
-                l.Add(new TabletSeen { Slot = int.Parse(p[0]), Made = p[1] == "1", Finished = p[2] != "x", Item = it });
+                l.Add(new TabletSeen { Slot = int.Parse(p[0]), From = p[1] == "0" ? "" : p[1], Finished = p[2] != "x", Item = it });
             }
             return l;
         }
@@ -133,15 +139,45 @@ namespace AutoCraft
             if (before == null || before.Found.Count == 0 || Few != before.Few) return;
             Time = before.Time; Crafted = before.Crafted; Normal = before.Normal; Orbs = before.Orbs; Expected = before.Expected;
             Func<TabletOutcome, string, string> same = (o, f) => string.Join(" ", f.Split(' ').Skip(3).Select(m => o.Names[int.Parse(m.Split(':')[0])] + m.Substring(m.IndexOf(':'))).ToArray());
-            List<string> made = before.Found.Where(f => f.Split(' ')[1] == "1").Select(f => same(before, f)).ToList();
-            for (int i = 0; i < Found.Count; i++) if (made.Remove(same(this, Found[i]))) { string[] p = Found[i].Split(' '); p[1] = "1"; Found[i] = string.Join(" ", p); }
+            WasMagic = before.WasMagic; WasRare = before.WasRare;
+            var made = before.Found.Where(f => f.Split(' ')[1] != "0").Select(f => new { Text = same(before, f), From = f.Split(' ')[1] }).ToList();
+            for (int i = 0; i < Found.Count; i++)
+            {
+                int at = made.FindIndex(m => m.Text == same(this, Found[i]));
+                if (at < 0) continue;
+                string[] p = Found[i].Split(' '); p[1] = made[at].From; Found[i] = string.Join(" ", p);
+                made.RemoveAt(at);
+            }
         }
 
-        public double Worth() { return Groups.Sum(g => g.Made * g.Chaos); }
+        public double Worth() { return Now > 0 ? Now : Groups.Sum(g => g.Made * g.Chaos); }
         public double More() { return Worth() - Orbs - Normal; }
     }
 
-    public class TabletSeen { public int Slot; public bool Made, Finished; public TabletItem Item; }
+    public class TabletSeen { public int Slot; public string From = ""; public bool Finished; public TabletItem Item; public bool Made { get { return From.Length > 0; } } }
+
+    // The tablets of the last run: what they were worth before it and what they are worth now, in chaos.
+    public class TabletTotal
+    {
+        public int Count, Normal, Magic, Rare; // how they were at the start
+        public int Open;        // good ones without a price of their own
+        public bool Counted;    // the app saw them at the start. If not, the player says how many were magic and rare
+        public bool Crafted;    // the orbs are known
+        public double Start, Now, Orbs;
+        public double More { get { return Now - Orbs - Start; } }
+    }
+
+    // A better mark for one modifier, learned from the typed prices.
+    public class TabletAdvice
+    {
+        public string Mod;
+        public int From, To;    // levels, see TabletMark
+        public bool Alone;      // the price without any other good modifier decided it
+        public int Lose, Pay;   // combinations below and from the price of a normal tablet
+        public int Tablets;     // of the last run, in these combinations
+        public bool Magic;      // the price of a magic tablet with only this decided it
+        public bool Few { get { return !Magic && Math.Max(Tablets, Lose + Pay) < 3; } } // too few to be sure
+    }
 
     // Everything for one kind of tablet. A run uses only the open list.
     public class TabletList
@@ -150,15 +186,17 @@ namespace AutoCraft
         public string Type { get; set; }     // one of TabletMods.Types
         public List<TabletMark> Marks { get; set; }
         public List<TabletPrice> Prices { get; set; }
+        public List<TabletPrice> Alone { get; set; } // magic tablets with one modifier and a good roll. Only to see what it is worth alone, the groups don't use them
         public TabletPrice Normal { get; set; }  // an uncrafted tablet with 10 uses
         public TabletPrice Nothing { get; set; } // a rare one without anything listed
+        public TabletPrice Magic { get; set; }   // a magic one, before crafting
         public bool StopMagic { get; set; }      // a good magic tablet may stay magic
         public Dictionary<string, string> Own { get; set; } // what the player decided against the plan: hits of the magic tablet, choice
         public string Gaps { get; set; }         // see TabletLayout
         public string ShowIn { get; set; }       // the currency of averages, "" = the one of the normal tablet
         public TabletOutcome Last { get; set; }
 
-        public TabletList() { Name = ""; Type = "Ritual"; Marks = new List<TabletMark>(); Prices = new List<TabletPrice>(); Normal = new TabletPrice(); Nothing = new TabletPrice(); Own = new Dictionary<string, string>(); Gaps = TabletLayout.Auto; ShowIn = ""; }
+        public TabletList() { Name = ""; Type = "Ritual"; Marks = new List<TabletMark>(); Prices = new List<TabletPrice>(); Alone = new List<TabletPrice>(); Normal = new TabletPrice(); Nothing = new TabletPrice(); Magic = new TabletPrice(); Own = new Dictionary<string, string>(); Gaps = TabletLayout.Auto; ShowIn = ""; }
 
         // Something to look for: a modifier that is good without another one.
         public bool Ready { get { return Marks.Any(m => m.Level >= TabletMark.Good); } }
@@ -186,6 +224,8 @@ namespace AutoCraft
                 }
         }
 
+        public TabletPrice AloneOf(string mod) { return Alone.FirstOrDefault(p => p.Mods.Count == 1 && p.Mods[0].Mod == mod); }
+
         // Adds a price, or replaces the one for the same modifiers.
         public void Put(TabletPrice p) { Prices.RemoveAll(x => x.Magic == p.Magic && x.Key() == p.Key()); Prices.Add(p); }
     }
@@ -211,7 +251,7 @@ namespace AutoCraft
 
         public readonly List<TabletPrice> Prices;  // the ones that count, the highest first: all their modifiers are marked
         public readonly List<Row> Rows;            // the most valuable first
-        public readonly double AlchemyWorth, TransmuteWorth, NormalWorth, NothingWorth;
+        public readonly double AlchemyWorth, TransmuteWorth, NormalWorth, MagicWorth, NothingWorth;
         public readonly bool Guess;                // no weights: every modifier counts as equally likely
         public readonly Dictionary<TabletKind, double> AlchemyEnds = new Dictionary<TabletKind, double>();
         public double CraftWorth { get { return Math.Max(AlchemyWorth, TransmuteWorth); } }
@@ -249,6 +289,7 @@ namespace AutoCraft
             need = Prices.Select(p => p.Mods.Aggregate(0ul, (all, w) => all | Bits(w))).ToArray();
             worth = Prices.Select(p => chaos(p)).ToArray();
             NormalWorth = list.Normal.Price > 0 ? chaos(list.Normal) : 0;
+            MagicWorth = list.Magic.Price > 0 ? chaos(list.Magic) : 0;
             NothingWorth = list.Nothing.Price > 0 ? chaos(list.Nothing) : 0;
             nothing = new TabletKind { Worth = NothingWorth, Sure = NothingWorth };
 
@@ -340,10 +381,20 @@ namespace AutoCraft
 
         static int Many(ulong bits) { int n = 0; for (; bits != 0; bits &= bits - 1) n++; return n; }
 
-        // The group of a finished tablet and what it is worth.
-        TabletKind KindOf(ulong has, bool magic)
+        // Good: a Top or Good modifier, or a combination that sells for more than a normal tablet, whatever its marks are.
+        bool IsGood(ulong has, bool magic)
         {
-            if ((has & good) == 0) return nothing;
+            if ((has & good) != 0) return true;
+            if (NormalWorth > 0) for (int i = 0; i < need.Length; i++) if (worth[i] > NormalWorth && (need[i] & has) == need[i] && (!magic || Prices[i].Magic)) return true;
+            return false;
+        }
+
+        // The group of a finished tablet and what it is worth.
+        TabletKind KindOf(ulong has, bool magic) { return IsGood(has, magic) ? Any(has, magic) : nothing; }
+
+        // The same without a look at the marks.
+        TabletKind Any(ulong has, bool magic)
+        {
             TabletKind k;
             Dictionary<ulong, TabletKind> known = kinds[magic ? 1 : 0];
             if (known.TryGetValue(has, out k)) return k;
@@ -375,6 +426,77 @@ namespace AutoCraft
 
         public TabletKind Kind(TabletItem it) { return KindOf(Has(it), it.Rarity == "Magic"); }
 
+        // Chaos it brings for sure: its price, also when its modifiers count for nothing by now, or else the lowest price of such a tablet.
+        public double Least(TabletItem it)
+        {
+            bool magic = it.Rarity == "Magic";
+            double floor = magic ? MagicWorth : NothingWorth;
+            ulong has = Has(it);
+            if (has == 0) return floor;
+            TabletKind k = Any(has, magic);
+            return k.Own != null ? k.Sure : Math.Max(k.Sure, floor);
+        }
+
+        // Is this combination known to sell for less than a normal tablet?
+        public bool Below(TabletKind k)
+        {
+            return NormalWorth > 0 && k.Good && (k.Own != null ? k.Sure < NormalWorth : k.Low == null && k.High != null && chaos(k.High) <= NormalWorth);
+        }
+
+        // The last run: before and after. A tablet that was sorted only does not count when others were crafted.
+        public TabletTotal Total(TabletOutcome o)
+        {
+            List<TabletSeen> l = o.Read(list.Type, mods).Where(t => t.Finished).ToList();
+            var s = new TabletTotal { Crafted = o.Crafted > 0 && l.Any(t => t.Made) };
+            if (s.Crafted) l = l.Where(t => t.Made).ToList();
+            s.Count = l.Count; s.Counted = s.Crafted && l.All(t => t.From != "1");
+            s.Magic = s.Counted ? l.Count(t => t.From == "m") : Math.Max(0, Math.Min(o.WasMagic, s.Count));
+            s.Rare = s.Counted ? l.Count(t => t.From == "r") : Math.Max(0, Math.Min(o.WasRare, s.Count - s.Magic));
+            s.Normal = s.Count - s.Magic - s.Rare;
+            s.Start = s.Normal * NormalWorth + s.Magic * MagicWorth + s.Rare * NothingWorth;
+            s.Orbs = s.Crafted ? o.Orbs : 0;
+            s.Now = l.Sum(t => Least(t.Item));
+            s.Open = l.Count(t => { TabletKind k = Kind(t.Item); return k.Good && k.Own == null; });
+            return s;
+        }
+
+        // A magic tablet with only this one brings clearly more than a normal one. The opposite says little: it can still pay next to others.
+        bool Sells(string mod, Func<TabletPrice, bool> use) { TabletPrice p = list.AloneOf(mod); return p != null && p.Price > 0 && use(p) && chaos(p) > NormalWorth * 1.2; }
+
+        // Marks that fit the typed prices better. seen: the tablets of the last run, use: does this price still count?
+        // A modifier that is only worth it next to a Top one is no good one, and one that sells alone is a Top one.
+        public List<TabletAdvice> Advice(IEnumerable<TabletItem> seen, Func<TabletPrice, bool> use)
+        {
+            var l = new List<TabletAdvice>();
+            if (NormalWorth <= 0) return l;
+            List<int> all = Enumerable.Range(0, Prices.Count).Where(i => !Prices[i].Magic && use(Prices[i])).ToList();
+            List<ulong> has = seen.Where(t => t.Rarity == "Rare").Select(t => Has(t)).ToList();
+            foreach (TabletMark mark in list.Marks.Where(m => m.Level > 0))
+            {
+                List<int> mine = all.Where(i => Prices[i].Mods.Any(w => w.Mod == mark.Mod)).ToList();
+                Func<int, int> others = i => Prices[i].Mods.Where(w => w.Mod != mark.Mod).Select(w => list.LevelOf(w.Mod)).DefaultIfEmpty(0).Max();
+                List<int> single = mine.Where(i => Prices[i].Mods.Count == 1).ToList(), noTop = mine.Where(i => others(i) < TabletMark.Top).ToList(), alone = mine.Where(i => others(i) < TabletMark.Good).ToList(), why = null;
+                int to = mark.Level;
+                if (mark.Level == TabletMark.Top)
+                {
+                    if (alone.Count > 0 && alone.All(i => worth[i] < NormalWorth)) { why = alone; to = noTop.Any(i => worth[i] >= NormalWorth) ? TabletMark.Good : TabletMark.With; }
+                }
+                else if (single.Count > 0 && single.All(i => worth[i] > NormalWorth * 1.2)) { why = single; to = TabletMark.Top; }
+                else if (single.Count == 0 && Sells(mark.Mod, use)) { why = new List<int>(); to = TabletMark.Top; }
+                else if (mark.Level == TabletMark.Good && noTop.Count(i => worth[i] < NormalWorth) > noTop.Count(i => worth[i] >= NormalWorth)) { why = noTop; to = TabletMark.With; }
+                if (why == null) continue;
+                l.Add(new TabletAdvice { Mod = mark.Mod, From = mark.Level, To = to, Alone = why != noTop, Lose = why.Count(i => worth[i] < NormalWorth), Pay = why.Count(i => worth[i] >= NormalWorth), Tablets = has.Count(h => why.Any(i => need[i] == h)), Magic = why.Count == 0 });
+            }
+            // something to look for has to stay
+            if (list.Marks.All(m => m.Level < TabletMark.Good || l.Any(a => a.Mod == m.Mod && a.To < TabletMark.Good)))
+            {
+                int best = all.OrderByDescending(i => worth[i]).FirstOrDefault();
+                TabletAdvice keep = all.Count == 0 ? null : l.Where(a => a.From >= TabletMark.Good && Prices[best].Mods.Any(w => w.Mod == a.Mod)).OrderByDescending(a => a.From).ThenBy(a => a.Lose).FirstOrDefault();
+                l.Remove(keep ?? l.FirstOrDefault(a => a.From >= TabletMark.Good));
+            }
+            return l.OrderBy(a => a.Few).ThenByDescending(a => a.Lose + a.Pay).ToList();
+        }
+
         // The best first, nothing good at the end.
         public static List<TabletKind> InOrder(IEnumerable<TabletKind> l)
         {
@@ -404,7 +526,7 @@ namespace AutoCraft
                 foreach (TabletKind k in r.Ends.Keys.ToList()) r.Ends[k] /= r.Share;
                 r.Worth[Alchemy] = AlchemyWorth;
                 double magic = KindOf(r.Has, true).Sure;
-                if (list.StopMagic && magic > 0 && (r.Has & good) != 0) r.Worth[Keep] = magic;
+                if (list.StopMagic && magic > 0 && IsGood(r.Has, true)) r.Worth[Keep] = magic;
                 r.Best = r.Worth.OrderByDescending(w => w.Value).First().Key;
                 string own;
                 r.Choice = list.Own.TryGetValue(r.Key, out own) && r.Worth.ContainsKey(own) ? own : r.Best;
@@ -450,7 +572,7 @@ namespace AutoCraft
             {
                 if (it.Mods.Count < 2) return it.Mods.Count == 0 || AugmentWorth(has, it.Mods[0].IsPrefix) >= AlchemyWorth ? TabletOrbs.Augment : Orbs.Alchemy;
                 Row r;
-                string go = rowOf.TryGetValue(has, out r) ? r.Choice : (has & good) != 0 ? Regal : Alchemy;
+                string go = rowOf.TryGetValue(has, out r) ? r.Choice : IsGood(has, false) ? Regal : Alchemy;
                 return go == Keep ? null : go == Regal ? TabletOrbs.Regal : Orbs.Alchemy;
             }
             // a rare one always gets all its modifiers, also when the regal missed (the player wants no tablet with 3)

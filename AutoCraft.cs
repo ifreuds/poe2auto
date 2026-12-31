@@ -306,8 +306,12 @@ namespace AutoCraft
         public const ushort VK_MENU = 0x12; // Alt
         public const ushort VK_C = 0x43;
 
+        static volatile bool leftDown, rightDown; // pressed by the app and not let go yet
+
         static void SendMouse(int dx, int dy, uint flags)
         {
+            if (flags == MOUSEEVENTF_LEFTDOWN || flags == MOUSEEVENTF_LEFTUP) leftDown = flags == MOUSEEVENTF_LEFTDOWN;
+            if (flags == MOUSEEVENTF_RIGHTDOWN || flags == MOUSEEVENTF_RIGHTUP) rightDown = flags == MOUSEEVENTF_RIGHTDOWN;
             var inp = new INPUT[1];
             inp[0].type = INPUT_MOUSE;
             inp[0].U.mi.dx = dx;
@@ -401,8 +405,9 @@ namespace AutoCraft
             SendKey(VK_SHIFT, true);
             SendKey(VK_MENU, true);
             SendKey(VK_C, true);
-            SendMouse(0, 0, MOUSEEVENTF_LEFTUP);
-            SendMouse(0, 0, MOUSEEVENTF_RIGHTUP);
+            // only a button that is really down: the game could take a release alone for a click on the item under the mouse
+            if (leftDown) SendMouse(0, 0, MOUSEEVENTF_LEFTUP);
+            if (rightDown) SendMouse(0, 0, MOUSEEVENTF_RIGHTUP);
         }
     }
 

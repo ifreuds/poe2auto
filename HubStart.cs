@@ -201,7 +201,7 @@ namespace AutoCraft
             }
             TabletPlan plan = MakePlan(tab);
             int at = 0;
-            foreach (TabletKind k in TabletPlan.InOrder(rolled.Select(x => plan.Kind(x)))) { foreach (TabletItem it in rolled.Where(x => plan.Kind(x) == k)) o.Add(it, at++, true, true); at = (at + 23) / 24 * 24; }
+            foreach (TabletKind k in TabletPlan.InOrder(rolled.Select(x => plan.Kind(x)))) { foreach (TabletItem it in rolled.Where(x => plan.Kind(x) == k)) o.Add(it, at++, at < 40 ? "n" : at < 52 ? "m" : "r", true); at = (at + 23) / 24 * 24; }
             tab.List.Last = o;
             take("25-tab-found");
             List<Came> came = CameOut(plan);
@@ -213,10 +213,29 @@ namespace AutoCraft
             if (tab.List.Prices.Count != 1 || tab.List.Prices[0].Price != 10 || MakePlan(tab).Kind(came[0].All[0].Item).Own == null) throw new Exception("typing a price saved " + tab.List.Prices.Count);
             Action<string[], bool, double, string> price = (mods, magic, amount, coin) => tab.List.Put(new TabletPrice { Mods = mods.Select(m => new WantedMod { Mod = m, Min = 0 }).ToList(), Magic = magic, Price = amount, Coin = coin, Date = DateTime.Now.ToString("yyyy-MM-dd"), League = app.League });
             price(new[] { again }, true, 10, TabletConfig.Divine); price(new[] { omens }, false, 20, TabletConfig.Chaos); price(new[] { omens, tribute }, false, 30, TabletConfig.Chaos); price(new[] { again, omens }, false, 20, TabletConfig.Divine);
-            tab.List.Normal.Price = 3; tab.List.Nothing.Price = 2;
+            tab.List.Normal.Price = 3; tab.List.Nothing.Price = 2; tab.List.Magic.Price = 3;
+            // prices that say something about the marks: a good one that never pays without a top one, and a combination below normal
+            foreach (Came x in CameOut(MakePlan(tab)).Where(x => x.Kind.Good && x.Kind.Own == null && x.Kind.Mods.All(m => tab.List.LevelOf(m.Mod) < TabletMark.Top)).Take(4)) tab.List.Put(new TabletPrice { Mods = x.Kind.Mods, Price = 1, Coin = TabletConfig.Chaos, Date = DateTime.Now.ToString("yyyy-MM-dd"), League = app.League });
+            TabletTotal sum = MakePlan(tab).Total(o);
+            if (sum.Count != 60 || !sum.Counted || sum.Normal + sum.Magic + sum.Rare != 60 || sum.Magic != 12 || sum.Start <= 0 || sum.Now <= 0) throw new Exception("the total counts " + sum.Count + ", " + sum.Normal + ", " + sum.Magic + ", " + sum.Rare);
             take("25-tab-found-priced"); root.Width = 1920; root.Height = 1010; take("25-tab-found-big"); root.Width = MenuWidth + PageWidth; root.Height = 740;
             Render(); UpdateLayout();
             if (Buttons(this).Any(x => System.Windows.Automation.AutomationProperties.GetName(x) == "Show the rest")) { Press(this, "Show the rest"); take("25-tab-found-rest"); seenRest = false; }
+            int better = MakePlan(tab).Advice(o.Read("Ritual", tabMods).Select(t => t.Item), p => true).Count(a => !a.Few);
+            Console.WriteLine("marks to change: " + better);
+            if (better > 0)
+            {
+                Press(this, "Why?"); take("25-tab-found-why");
+                string marks = string.Join(",", tab.List.Marks.Select(m => m.Level.ToString()).ToArray());
+                Press(this, better == 1 ? "Change this mark" : "Change " + better + " marks"); take("25-tab-found-changed");
+                if (string.Join(",", tab.List.Marks.Select(m => m.Level.ToString()).ToArray()) == marks) throw new Exception("the marks did not change");
+                if (Math.Abs(MakePlan(tab).Total(o).Now - sum.Now) > 0.01) throw new Exception("other marks change the total");
+                Press(this, "Undo"); toast.Child = null;
+                if (string.Join(",", tab.List.Marks.Select(m => m.Level.ToString()).ToArray()) != marks) throw new Exception("undo keeps the new marks");
+            }
+            int made = o.Crafted; o.Crafted = 0; take("25-tab-found-sorted"); o.Crafted = made;
+            tab.List.Alone.Add(new TabletPrice { Magic = true, Price = 12, Coin = TabletConfig.Chaos, Date = DateTime.Now.ToString("yyyy-MM-dd"), League = app.League, Mods = { new WantedMod { Mod = omens } } });
+            view = "prices"; alone = true; asked = omens; take("22-tab-marks-alone"); alone = false; asked = "";
             view = "worth"; take("25-tab-result");
             var clock2 = System.Diagnostics.Stopwatch.StartNew(); for (int i = 0; i < 10; i++) MakePlan(tab); Console.WriteLine("a tablet plan takes " + clock2.ElapsedMilliseconds / 10.0 + " ms");
             view = "craft"; take("25-tab-where");

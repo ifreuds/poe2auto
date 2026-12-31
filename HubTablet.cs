@@ -178,7 +178,7 @@ namespace AutoCraft
             TabletPrice best = l.Prices.OrderByDescending(p => tab.InChaos(p)).FirstOrDefault();
             int old = l.Prices.Count(p => p.Old(app.League, DateTime.Now));
             string state = old > 0 ? Many(old, "price") + (old == 1 ? " is" : " are") + " older than a week or from another league."
-                : l.Last != null && l.Last.Crafted > 0 ? "Last run: " + Many(l.Last.Crafted, "tablet") + (l.Last.Normal > 0 ? ", " + Cash(Math.Abs(l.Last.More()), l) + (l.Last.More() < 0 ? " less" : " more") + " than selling them as normal." : ".")
+                : l.Last != null && l.Last.Crafted > 0 ? "Last run: " + Many(l.Last.Crafted, "tablet") + (l.Last.Normal > 0 ? ", " + Cash(Math.Abs(l.Last.More()), l) + (l.Last.More() < 0 ? " less" : " more") + " than selling them as they were." : ".")
                 : !l.Ready ? "No good modifiers marked yet." : "Not crafted yet.";
             // the whole card opens the list; the small buttons lie on top, because a button inside a button is hard to hit
             Border open = new Border { Background = at == tab.ListAt ? Ui.Main : Ui.Picked, CornerRadius = new CornerRadius(12), Padding = new Thickness(24, 11, 24, 11), Margin = new Thickness(16, 0, 0, 0), Child = Ui.Text("Open", 16, Brushes.White, true), VerticalAlignment = VerticalAlignment.Bottom };
@@ -215,6 +215,8 @@ namespace AutoCraft
 
         // ---------- 1. good modifiers ----------
 
+        bool alone;         // step 1 shows prices of single modifiers instead of the chances
+        string asked = "";  // the modifier whose price field is open
         string apart = "";  // the modifier whose high rolls are being set
         static readonly Brush TopInk = Ui.Hex("#efb955"), GoodInk = Ui.Hex("#86d69a"), WithInk = Ui.Hex("#b7a6e8");
         static Brush LevelInk(int level) { return level == TabletMark.Top ? TopInk : level == TabletMark.Good ? GoodInk : level == TabletMark.With ? WithInk : Ui.Quiet; }
@@ -240,6 +242,10 @@ namespace AutoCraft
             name.ToolTip = "The name of this list. Click to change it"; name.Width = 190; name.TextAlignment = TextAlignment.Right; name.VerticalAlignment = VerticalAlignment.Top;
             var head = Ui.Col(Ui.Split(Ui.Col(Ui.Text("Mark what sells", 20, null, true), Ui.Hint("One click each, no combinations. The app finds those after crafting.")), name),
                 Ui.Wrap(say(TabletMark.Top, "sells well alone"), say(TabletMark.Good, "worth more together"), say(TabletMark.With, "counts when a Top or Good one is there")).At(0, 10, 0, 12));
+            var column = Ui.Seg(alone ? 1 : 0, v => { alone = v == 1; asked = ""; all(); }, 0, "Chance", 1, "Price alone");
+            column.HorizontalAlignment = HorizontalAlignment.Left;
+            column.ToolTip = "What the column next to the dots shows";
+            head.Children.Add(Ui.Row(column, alone ? Ui.Hint("What a magic tablet with only this sells for, upper half of the roll. A low price alone can still be good next to others.").At(12, 7) : null).At(0, 0, 0, 10));
             Button ok = Ui.Primary("Craft with these", () => { if (!l.Ready) { Toast("Mark at least one modifier as Top or Good first.", null, null); return; } Save(); Go("craft", "craft"); });
             ok.Opacity = l.Ready ? 1 : 0.5;
             var links = Ui.Row(l.Prices.Count > 0 ? Link(Many(l.Prices.Count, "saved price"), () => { Save(); Go("craft", "plan"); }) : null, LeagueLink());
@@ -257,6 +263,36 @@ namespace AutoCraft
             return g;
         }
 
+        // The upper half of the range, so the price is one of a tablet worth selling.
+        static WantedMod UpperHalf(TabletMod m) { return new WantedMod { Mod = m.Text, Min = m.HasRange ? (int)Math.Ceiling((m.Lowest + m.Highest) / 2.0) : 0 }; }
+
+        // A magnifier, or the price that was found. The first click also opens the trade search.
+        FrameworkElement AlonePrice(TabletMod m, Action all)
+        {
+            TabletList l = tab.List;
+            TabletPrice p = l.AloneOf(m.Text);
+            bool has = p != null && p.Price > 0;
+            double normal = l.Normal.Price > 0 ? tab.InChaos(l.Normal) : 0;
+            Brush ink = !has ? Ui.Dim : p.Old(app.League, DateTime.Now) || normal <= 0 ? Ui.Ink : tab.InChaos(p) > normal ? GoodInk : Ui.Dim;
+            FrameworkElement what = has ? (FrameworkElement)Ui.Row(Ui.Text(Num(p.Price), 13, ink, true), Icons.Get(p.Coin, 16).At(2)) : Icons.Get(SearchIcon, 15);
+            Button b = Ui.Raw(what, () => { bool open = asked == m.Text; asked = open ? "" : m.Text; all(); if (!open && !has) CheckPrice(new List<WantedMod> { UpperHalf(m) }, "magic"); }, asked == m.Text ? Ui.Picked : Ui.None, Ui.Hover, Ui.Picked, 7, 24, 3);
+            b.HorizontalAlignment = HorizontalAlignment.Right; b.VerticalAlignment = VerticalAlignment.Center;
+            b.ToolTip = has ? SayPrice(p) + " alone on a magic tablet" + (p.Old(app.League, DateTime.Now) ? ", an old price" : normal > 0 ? (tab.InChaos(p) > normal ? ", more than a normal one" : ", not more than a normal one") : "") : "Search for a magic tablet with only this";
+            AutomationProperties.SetName(b, "Price alone, " + m.Short);
+            return b;
+        }
+
+        FrameworkElement AloneField(TabletMod m, Action all)
+        {
+            TabletList l = tab.List;
+            WantedMod w = UpperHalf(m);
+            TabletPrice p = l.AloneOf(m.Text) ?? new TabletPrice { Magic = true, Coin = tab.PriceIn, Mods = { w } };
+            Button look = Ui.Raw(Ui.Text("Trade search", 14), () => CheckPrice(new List<WantedMod> { w }, "magic"), Ui.Hover, Ui.Picked, Ui.Picked, 9, 32, 10);
+            look.HorizontalAlignment = HorizontalAlignment.Left;
+            Action keep = () => { l.Alone.RemoveAll(x => x.Mods.Count == 0 || x.Mods[0].Mod == m.Text); if (p.Price > 0) { l.Alone.Add(p); tab.PriceIn = p.Coin; } Save(); };
+            return Ui.Col(Ui.Hint("Magic, " + tab.MinUses + " uses" + (w.Min > 0 ? ", roll " + w.Min + " or more" : "")), PriceField(look, m.Short + " alone", p, keep, all)).At(0, 4, 4, 6);
+        }
+
         static Button AtLeft(Button b) { b.HorizontalAlignment = HorizontalAlignment.Left; return b; }
         Button LeagueLink() { return Link("League: " + (app.League.Length > 0 ? app.League : "not chosen"), () => { picking = "league"; Render(); }); }
 
@@ -265,7 +301,7 @@ namespace AutoCraft
             TabletList l = tab.List;
             double total = tabOdds == null ? 0 : tabOdds.Total(tabMods, l.Type, prefix);
             double[] cols = { 0, 50, 28, 28, 28 };
-            var heads = new List<UIElement> { Cut(Ui.Text(title, 14, SideColor(prefix), true)), total > 0 ? Right(Ui.Text("chance", 12, Ui.Quiet)).At(0, 0, 6) : null };
+            var heads = new List<UIElement> { Cut(Ui.Text(title, 14, SideColor(prefix), true)), alone ? Right(Ui.Text("alone", 12, Ui.Quiet)).At(0, 0, 6) : total > 0 ? Right(Ui.Text("chance", 12, Ui.Quiet)).At(0, 0, 6) : null };
             foreach (int level in new[] { 3, 2, 1 }) heads.Add(new Border { Width = 10, Height = 10, CornerRadius = new CornerRadius(5), Background = LevelInk(level), ToolTip = LevelName(level), VerticalAlignment = VerticalAlignment.Center, HorizontalAlignment = HorizontalAlignment.Center });
             var p = Ui.Col(Ui.Columns(cols, heads.ToArray()).At(8, 0, 4, 5));
             foreach (TabletMod x in mods.OrderByDescending(m => total > 0 ? tabOdds.Weight(m) : 0))
@@ -287,7 +323,7 @@ namespace AutoCraft
                     AutomationProperties.SetName(rolls, "High rolls of " + m.Short);
                     name.Children.Add(rolls.At(7, 1));
                 }
-                var cells = new List<UIElement> { name, total > 0 ? Right(Ui.Text(Percent(tabOdds.Weight(m) / total), 12, Ui.Quiet)).At(0, 0, 6) : null };
+                var cells = new List<UIElement> { name, alone ? AlonePrice(m, all) : total > 0 ? Right(Ui.Text(Percent(tabOdds.Weight(m) / total), 12, Ui.Quiet)).At(0, 0, 6) : null };
                 foreach (int y in new[] { 3, 2, 1 })
                 {
                     int level = y; bool on = now == level;
@@ -306,6 +342,7 @@ namespace AutoCraft
                     TextBlock least = Ui.Text(words(mark.High), 12, Ui.Dim);
                     body = Ui.Col(row, new Bar("High rolls of " + m.Short, m.Lowest, m.Highest, 1, Math.Max(m.Lowest, mark.High), v => { mark.High = v <= m.Lowest ? 0 : v; least.Text = words(v); }).At(0, 0, 8), least.At(0, 0, 0, 6));
                 }
+                if (alone && asked == m.Text) body = Ui.Col(body, AloneField(m, all));
                 // the short names are ours, so the words of the game show anywhere on the line
                 var whole = new Border { Background = now > 0 ? ChipBack : Ui.None, CornerRadius = new CornerRadius(8), Padding = new Thickness(8, 1, 4, 1), Margin = new Thickness(0, 0, 0, 1), Child = body, ToolTip = m.Text };
                 whole.MouseEnter += (o, e) => whole.Background = now > 0 ? Ui.Hover : Ui.Raised;
@@ -315,12 +352,117 @@ namespace AutoCraft
             return p;
         }
 
-        FrameworkElement Compare(string name, string hint, TabletPrice p, string rarity)
+        FrameworkElement Compare(string name, string hint, TabletPrice p, string rarity, Action changed)
         {
             var look = Ui.Raw(Ui.Text(rarity == "normal" ? "Open trade search" : hint, 14, rarity == "normal" ? Ui.Ember : Ui.Dim), () => CheckPrice(new List<WantedMod>(), rarity), Ui.None, Ui.Raised, Ui.Hover, 8, 26, 4);
             look.HorizontalAlignment = HorizontalAlignment.Left;
             look.ToolTip = hint;
-            return PriceField(Ui.Col(Ui.Text(name), look.At(-4)), name, p, null);
+            return PriceField(Ui.Col(Ui.Text(name), look.At(-4)), name, p, null, changed);
+        }
+
+        static List<TabletKind> InTurn(TabletPlan plan, IEnumerable<TabletKind> l) { return TabletPlan.InOrder(l).OrderBy(k => plan.Below(k)).ToList(); }
+
+        bool whyMarks;                                       // the reasons for the proposed marks are open
+        readonly HashSet<string> leftOut = new HashSet<string>(); // proposals the player does not want
+        readonly HashSet<string> takenIn = new HashSet<string>(); // and uncertain ones the player does want
+
+        // Below the list: better marks learned from the prices, and what the tablets were worth before and now.
+        FrameworkElement FoundFoot(TabletPlan plan0, List<Action<TabletPlan>> says)
+        {
+            TabletList l = tab.List;
+            var advice = new ContentControl { Focusable = false, HorizontalContentAlignment = HorizontalAlignment.Stretch };
+            var total = new ContentControl { Focusable = false, HorizontalContentAlignment = HorizontalAlignment.Stretch };
+            Action<TabletPlan> fill = null;
+            fill = plan => { advice.Content = MarkAdvice(plan, () => fill(MakePlan(tab))); total.Content = TotalLine(plan.Total(l.Last), l); };
+            says.Add(fill);
+            fill(plan0);
+            TabletTotal t = plan0.Total(l.Last);
+            FrameworkElement was = null;
+            if (!t.Counted)
+            {
+                // the app did not see the start of this one, so the player says it. Only the two that are not normal, the rest follows
+                Func<string, int, Action<int>, FrameworkElement> field = (name, now, set) =>
+                {
+                    TextBox b = Ui.Input(now > 0 ? now.ToString() : "0", s => { int v; int.TryParse(s.Trim(), out v); set(Math.Max(0, Math.Min(576, v))); total.Content = TotalLine(MakePlan(tab).Total(l.Last), l); }, 14, false, Ui.Bg);
+                    b.Width = 48; b.MaxLength = 3; b.TextAlignment = TextAlignment.Center; b.VerticalAlignment = VerticalAlignment.Center;
+                    b.LostFocus += delegate { Save(); };
+                    AutomationProperties.SetName(b, "How many were " + name);
+                    TextBlock w = Ui.Text(name, 14, Ui.Dim); w.VerticalAlignment = VerticalAlignment.Center;
+                    return Ui.Row(b, w.At(6, 0, 14));
+                };
+                TextBlock ask = Ui.Text("Before crafting, how many were", 14, Ui.Dim); ask.VerticalAlignment = VerticalAlignment.Center;
+                was = Ui.Row(ask.At(0, 0, 10), field("magic", l.Last.WasMagic, v => l.Last.WasMagic = v), field("rare", l.Last.WasRare, v => l.Last.WasRare = v));
+                was.ToolTip = "This run was sorted only, or is from before version 1.26. The app counts them by itself in the next crafting run.";
+            }
+            return Ui.Col(advice, new Border { Background = Ui.Bg, CornerRadius = new CornerRadius(12), Padding = new Thickness(16, 10, 16, 10), Margin = new Thickness(0, 10, 0, 0), Child = Ui.Col(total, was == null ? null : was.At(0, 8, 0, 0)) });
+        }
+
+        // Start, orbs, now, and the difference.
+        FrameworkElement TotalLine(TabletTotal t, TabletList l)
+        {
+            if (t.Crafted) { l.Last.Normal = t.Start; l.Last.Now = t.Now; }
+            Func<string, string, string, FrameworkElement> number = (name, value, hint) => { var c = Ui.Col(Ui.Text(name, 13, Ui.Dim), Ui.Text(value, 20, null, true), Ui.Text(hint, 12, Ui.Dim)); return c; };
+            string start = string.Join(", ", new[] { new { N = t.Normal, S = "normal" }, new { N = t.Magic, S = "magic" }, new { N = t.Rare, S = "rare" } }.Where(x => x.N > 0).Select(x => x.N + " " + x.S).ToArray());
+            var missing = new List<string>();
+            if (t.Normal > 0 && l.Normal.Price <= 0) missing.Add("a normal tablet");
+            if (t.Magic > 0 && l.Magic.Price <= 0) missing.Add("a magic one");
+            if (l.Nothing.Price <= 0) missing.Add("a rare one with nothing good");
+            bool ready = !(t.Normal > 0 && l.Normal.Price <= 0 || t.Magic > 0 && l.Magic.Price <= 0 || t.Rare > 0 && l.Nothing.Price <= 0);
+            string at = t.Open > 0 || l.Nothing.Price <= 0 ? "at least " : "";
+            TextBlock big = Ui.Text(!ready ? "?" : (t.More < 0 ? "- " : "+ ") + Cash(Math.Abs(t.More)), 24, !ready ? Ui.Dim : t.More < 0 ? Ui.Amber : GoodInk, true), under = Ui.Text(t.Crafted ? "after the orbs" : "without the orbs", 12, Ui.Dim);
+            AutomationProperties.SetName(big, "Difference");
+            big.HorizontalAlignment = under.HorizontalAlignment = HorizontalAlignment.Right;
+            var line = Ui.Columns(new double[] { 0, 0, t.Crafted ? 100 : 1, 150 }, number("At the start", ready ? Cash(t.Start) : "?", start), number("Now", at + Cash(t.Now), t.Open > 0 ? Many(t.Open, "good one") + " without a price" : "with your prices"),
+                t.Crafted ? number("Orbs", Cash(t.Orbs), "used") : new Border(), Ui.Col(Ui.Text("Difference", 13, Ui.Dim).At(0, 0, 0, 0), big, under));
+            ((FrameworkElement)((Panel)line.Children[3]).Children[0]).HorizontalAlignment = HorizontalAlignment.Right;
+            return missing.Count == 0 ? line : (FrameworkElement)Ui.Col(line, Ui.Text("Type the price of " + string.Join(" and ", missing.ToArray()) + " on the right to complete it.", 13, Ui.Amber).At(0, 6, 0, 0));
+        }
+
+        // One line with a button. The reasons open on request, each one can be left out.
+        FrameworkElement MarkAdvice(TabletPlan plan, Action again)
+        {
+            TabletList l = tab.List;
+            List<TabletAdvice> all = plan.Advice(l.Last.Read(l.Type, tabMods).Where(t => t.Finished).Select(t => t.Item), p => !p.Old(app.League, DateTime.Now));
+            Func<TabletAdvice, string> key = a => l.Name + "|" + a.Mod + "|" + a.To;
+            Func<TabletAdvice, bool> on = a => a.Few ? takenIn.Contains(key(a)) : !leftOut.Contains(key(a));
+            if (all.Count == 0) return null;
+            List<TabletAdvice> use = all.Where(on).ToList();
+            Button ok = Ui.Second(use.Count == 1 ? "Change this mark" : "Change " + use.Count + " marks", () =>
+            {
+                List<TabletMark> was = l.Marks.Select(m => new TabletMark { Mod = m.Mod, Level = m.Level, High = m.High }).ToList();
+                CommitName();
+                foreach (TabletAdvice a in use) l.Marks.First(m => m.Mod == a.Mod).Level = a.To;
+                whyMarks = false; Save(); Render();
+                Toast("Marks changed and the list grouped again. \"Sort the tab again\" does the same in the game.", "Undo", () => { l.Marks = was; Save(); Render(); });
+            });
+            ok.IsEnabled = use.Count > 0; ok.Opacity = use.Count > 0 ? 1 : 0.5; ok.VerticalAlignment = VerticalAlignment.Center;
+            Button why = Link(whyMarks ? "Hide" : "Why?", () => { whyMarks = !whyMarks; again(); });
+            why.VerticalAlignment = VerticalAlignment.Center;
+            string few = all.All(a => a.Few) ? " may fit better, but it is based on very few tablets" : " would fit better";
+            TextBlock say = Ui.Text("Your prices say: " + Many(all.Count, "other mark") + few, 15, null, true);
+            say.VerticalAlignment = VerticalAlignment.Center;
+            var p2 = Ui.Col(Ui.Split(say, Ui.Row(why, ok.At(6))));
+            if (whyMarks)
+            {
+                var reasons = Ui.Col();
+                foreach (TabletAdvice x in all)
+                {
+                    TabletAdvice a = x; bool yes = on(a);
+                    TabletMod m = tabMods.Get(a.Mod);
+                    string text = a.Magic ? "A magic tablet with only this sells for " + SayPrice(l.AloneOf(a.Mod)) + ", more than a normal one." : a.To == TabletMark.Top ? "Sells above a normal tablet without any other good modifier."
+                        : a.Alone ? "Alone it sells below a normal tablet." : a.Pay == 0 ? (a.Lose == 1 ? "Its only priced combination" : "All " + a.Lose + " priced combinations") + " without a Top modifier: below a normal tablet."
+                        : a.Lose + " of " + (a.Lose + a.Pay) + " priced combinations without a Top modifier: below a normal tablet. The one that pays stays good.".Replace("The one that pays stays", a.Pay == 1 ? "The one that pays stays" : "Those that pay stay");
+                    if (a.Few) text += " Seen in " + (a.Tablets == 0 ? "none of these tablets" : Many(a.Tablets, "tablet")) + " only, so not sure.";
+                    Button box = Ui.Raw(Ui.Row(new Border { Width = 18, Height = 18, CornerRadius = new CornerRadius(5), Background = yes ? Ui.Picked : Ui.None, BorderBrush = yes ? Ui.Ember : Ui.Quiet, BorderThickness = new Thickness(1.5), Child = yes ? Ui.Line("M5 12l5 5 9-10", 13, Ui.Ink) : null, VerticalAlignment = VerticalAlignment.Center },
+                        Ui.Text(m.Short, 14, null, true).At(10), Ui.Text(LevelName(a.From), 14, LevelInk(a.From)).At(10), Ui.Line("M5 12h14M13 6l6 6-6 6", 13, Ui.Dim).At(6, 0, 6), Ui.Text(LevelName(a.To), 14, LevelInk(a.To), true)),
+                        () => { HashSet<string> set = a.Few ? takenIn : leftOut; if (!set.Remove(key(a))) set.Add(key(a)); again(); }, Ui.None, Ui.Raised, Ui.Hover, 8, 28, 4);
+                    box.HorizontalAlignment = HorizontalAlignment.Left; box.ToolTip = m.Text;
+                    AutomationProperties.SetName(box, m.Short + " to " + LevelName(a.To) + (yes ? ", chosen" : ""));
+                    reasons.Children.Add(Ui.Col(box, Ui.Hint(text).At(32, 0, 0, 6)));
+                }
+                p2.Children.Add(new ScrollViewer { MaxHeight = 210, VerticalScrollBarVisibility = ScrollBarVisibility.Auto, Content = reasons }.At(0, 6, 0, 0));
+            }
+            return new Border { Background = Ui.Raised, CornerRadius = new CornerRadius(12), Padding = new Thickness(16, 7, 8, 7), Margin = new Thickness(0, 10, 0, 0), Child = p2 };
         }
 
         // ---------- 3. price what came out ----------
@@ -354,10 +496,17 @@ namespace AutoCraft
             foreach (Came x in all) foreach (TabletSeen t in x.All) of[t.Slot] = x;
             Action<Came> near = x => { foreach (KeyValuePair<int, Border> c in cells) c.Value.Opacity = x == null || of.ContainsKey(c.Key) && of[c.Key] == x ? 1 : 0.22; };
             var says = new List<Action<TabletPlan>>(); // every row says again what it is worth when a price has changed
+            List<TabletKind> shown = null; Button order = null;
             Action changed = () => { Save(); TabletPlan p = MakePlan(tab); foreach (Action<TabletPlan> say in says) say(p); };
 
             var rows = Ui.Col();
-            foreach (Came x in first) rows.Children.Add(CameRow(x, plan, near, says, changed));
+            List<Came> low = first.Where(x => plan.Below(x.Kind)).ToList();
+            foreach (Came x in first.Except(low)) rows.Children.Add(CameRow(x, plan, near, says, changed));
+            if (low.Count > 0)
+            {
+                rows.Children.Add(Ui.Col(Ui.Text("Below a normal tablet (" + SayPrice(l.Normal) + ")", 16, Ui.Amber, true), Ui.Hint(Many(low.Sum(x => x.All.Count), "tablet") + " in " + Many(low.Count, "combination") + ". Crafting these lost money.")).At(4, 10, 0, 8));
+                foreach (Came x in low) rows.Children.Add(CameRow(x, plan, near, says, changed));
+            }
             if (rest.Count > 0)
             {
                 Button more = Ui.Raw(Ui.Row(Ui.Text(seenRest ? "Hide the ones with only one good modifier" : Many(rest.Count, "more group") + " with only one good modifier (" + Many(rest.Sum(x => x.All.Count), "tablet") + ")", 14, Ui.Dim), Ui.Line(seenRest ? "M6 15l6-6 6 6" : "M6 9l6 6 6-6", 16, Ui.Dim).At(8)), () => { seenRest = !seenRest; Render(); }, Ui.None, Ui.Raised, Ui.Hover, 10, 38, 8);
@@ -368,19 +517,27 @@ namespace AutoCraft
             }
             if (good.Count == 0) rows.Children.Add(Ui.Text("None of these tablets has a Top or Good modifier.", 16, Ui.Dim).At(0, 10));
             int some = good.Sum(x => x.All.Count), count = all.Sum(x => x.All.Count);
-            var head = Ui.Col(Ui.Text(some + " of " + Many(count, "tablet") + (some == 1 ? " has" : " have") + " something good, in " + Many(good.Count, "combination"), 20, null, true),
-                Ui.Hint("Start at the top and stop when it is no longer worth it. The app remembers every price for the next run.")).At(0, 0, 0, 12);
+            FrameworkElement head = Ui.Col(Ui.Text(some + " of " + Many(count, "tablet") + (some == 1 ? " has" : " have") + " something good, in " + Many(good.Count, "combination"), 20, null, true),
+                Ui.Hint("Start at the top. The app remembers every price for the next run.")).At(0, 0, 0, 12);
+            // the rows stay where they are while prices are typed; this puts the best first again
+            shown = InTurn(plan, first.Select(x => x.Kind));
+            order = Ui.Second("Best first again", () => { CommitName(); Save(); Render(); });
+            order.VerticalAlignment = VerticalAlignment.Center; order.Visibility = Visibility.Hidden;
+            List<TabletItem> one = first.Select(x => x.All[0].Item).ToList();
+            says.Add(p => order.Visibility = InTurn(p, one.Select(t => p.Kind(t))).Select(k => k.Has).SequenceEqual(shown.Select(k => k.Has)) ? Visibility.Hidden : Visibility.Visible);
+            head = Ui.Split(head, order);
+            FrameworkElement foot = FoundFoot(plan, says);
             var left = new DockPanel();
-            DockPanel.SetDock(head, Dock.Top);
-            left.Children.Add(head); left.Children.Add(Keep("found", rows.At(0, 0, 6)));
+            DockPanel.SetDock(head, Dock.Top); DockPanel.SetDock(foot, Dock.Bottom);
+            left.Children.Add(head); left.Children.Add(foot); left.Children.Add(Keep("found", rows.At(0, 0, 6)));
 
             List<string> missing = tab.MissingSetup(false, true, tabMods);
-            Button sort = missing.Count > 0 ? Ui.Second("Sort the tab again", Problem(missing[0]).Item2) : Ui.Primary("Sort the tab again", () => { CommitName(); Start(false, true); });
+            Button sort = missing.Count > 0 ? Ui.Second("Sort the tab again", Problem(missing[0]).Item2) : Ui.Primary("Sort the tab again", () => { CommitName(); Start(false, true, l.Last.Few ? l.Last.Found.Count : 0); });
             sort.HorizontalAlignment = HorizontalAlignment.Stretch;
             int size = l.Last.Rows > 0 ? l.Last.Rows : tab.GridSize;
             var right = Ui.Col(Ui.Split(Ui.Text(l.Last.Few ? "Your last few tablets" : "Your tab", 18, null, true), Ui.Hint(RunNote.Ago(When(l.Last), DateTime.Now))).At(0, 0, 0, 10), Slots(size, 276, slot => { Came x; return of.TryGetValue(slot, out x) ? x.Color : Ui.Bg; }, cells),
-                Ui.Hint("Point at a combination to see where it lies.").At(0, 8, 0, 14), l.Last.Few ? null : sort, l.Last.Few ? null : Ui.Hint("Puts them in the order of your new prices. No orbs.").At(0, 6, 0, 0),
-                ThinLine().At(0, 14, 0, 6), Ui.Text("To compare with", 16, null, true), Compare("Normal tablet", tab.MinUses + " uses, not crafted", l.Normal, "normal"), Compare("Rare, nothing good", "No marked modifier", l.Nothing, "rare"),
+                Ui.Hint("Point at a combination to see where it lies.").At(0, 8, 0, 14), sort, Ui.Hint(l.Last.Few ? "Only these " + Many(l.Last.Found.Count, "tablet") + ", in the order of your new prices. No orbs." : "Puts them in the order of your new prices. No orbs.").At(0, 6, 0, 0),
+                ThinLine().At(0, 14, 0, 6), Ui.Text("To compare with", 16, null, true), Compare("Normal tablet", tab.MinUses + " uses, not crafted", l.Normal, "normal", changed), Compare("Magic, any", "Not crafted further", l.Magic, "magic", changed), Compare("Rare, nothing good", "No marked modifier", l.Nothing, "rare", changed),
                 l.Last.Crafted > 0 ? AtLeft(Link("Was it worth it?", () => { Save(); Go("craft", "worth"); })).At(-12, 6) : null, AtLeft(LeagueLink()).At(-12, 0, -16));
             return Ui.Columns(new double[] { 0, 16, 320 }, Ui.Box(left, 22), null, Ui.Box(Keep("foundside", right), 22)).At(28, 4, 24, 24);
         }
@@ -404,13 +561,15 @@ namespace AutoCraft
                     Child = Ui.Row(new Border { Width = 7, Height = 7, CornerRadius = new CornerRadius(4), Background = LevelInk(l.LevelOf(m.Text)), VerticalAlignment = VerticalAlignment.Center }.At(0, 1, 7), name, range.Length > 0 ? Ui.Text(range, 14, Ui.Dim).At(6) : null) };
                 chips.Children.Add(chip.At(0, 2, 6, 2));
             }
-            TextBlock say = Ui.Text("", 13, Ui.Dim);
+            TextBlock say = Ui.Text("", 13, Ui.Dim), n = Ui.Text(x.All.Count + " ×", 15, null, true); n.VerticalAlignment = VerticalAlignment.Center;
             Action<TabletPlan> tell = plan =>
             {
                 TabletKind now = plan.Kind(x.All[0].Item);
-                say.Text = now.Own != null ? "Your price" + (now.Own.Old(app.League, DateTime.Now) ? ", older than a week or from another league" : "") : now.Low != null ? "At least " + SayPrice(now.Low) + ", like " + Brief(now.Low.Mods) + (now.Low.Magic && !now.Magic ? " as magic" : "")
+                bool under = plan.Below(now);
+                n.Opacity = chips.Opacity = under ? 0.6 : 1;
+                say.Text = now.Own != null ? (under ? "Below a normal tablet" : "Your price") + (now.Own.Old(app.League, DateTime.Now) ? ", older than a week or from another league" : "") : now.Low != null ? "At least " + SayPrice(now.Low) + ", like " + Brief(now.Low.Mods) + (now.Low.Magic && !now.Magic ? " as magic" : "")
                     : now.High != null ? "Below " + SayPrice(now.High) + ", the price of " + Brief(now.High.Mods) : "No price yet";
-                say.Foreground = now.Own != null ? (now.Own.Old(app.League, DateTime.Now) ? Ui.Amber : GoodInk) : now.Low != null ? TopInk : Ui.Dim;
+                say.Foreground = now.Own != null ? (under || now.Own.Old(app.League, DateTime.Now) ? Ui.Amber : GoodInk) : now.Low != null ? TopInk : Ui.Dim;
             };
             tell(plan0);
             says.Add(tell);
@@ -425,7 +584,6 @@ namespace AutoCraft
                 Save();
             };
             Action tellAll = () => { if (was != told) { told = was; changed(); } };
-            TextBlock n = Ui.Text(x.All.Count + " ×", 15, null, true); n.VerticalAlignment = VerticalAlignment.Center;
             Button look = Ui.Raw(Ui.Text("Trade search", 14), () => CheckPrice(wanted, k.Magic ? "magic" : "rare"), Ui.Hover, Ui.Picked, Ui.Picked, 9, 34, 11);
             look.VerticalAlignment = VerticalAlignment.Center;
             AutomationProperties.SetName(look, "Trade search, " + Brief(k.Mods));
@@ -630,7 +788,7 @@ namespace AutoCraft
             var top = Ui.Box(Ui.Columns(new double[] { 84, 0 }, Icons.Get(TabletIcon(l.Type), 66, true).At(-8), Ui.Split(words, start.At(14))), 22);
             var how = Ui.Box(Ui.Col(Ui.Text("How", 18, null, true).At(0, 0, 0, 10),
                 Ui.Wrap(Ui.Seg(mode, v => { mode = v; Render(); }, 0, "Craft and sort", 1, "Craft only", 2, "Sort only").At(0, 0, 12, 10)),
-                mode == 2 ? null : Amount("How many", v => v == 0 ? "All of them, then the whole tab is sorted." : "Reads only until it has " + Many(v, "tablet") + " to craft" + (mode == 0 ? ", then puts those in price order in their own slots. Choose All to sort the whole tab." : ".")),
+                Amount("How many", v => v == 0 ? (mode == 0 ? "The whole tab, then all of it is sorted." : "The whole tab.") : "Reads only the first " + Many(v, "tablet") + ", finished ones count too" + (mode == 1 ? "." : ", and puts them in price order in their own slots. Choose All to sort the whole tab.")),
                 Ui.Text("Space between groups", 16).At(0, 8, 0, 8), Ui.Seg(l.Gaps, v => { l.Gaps = v; Changed(); }, TabletLayout.Auto, "Automatic", TabletLayout.One, "One empty slot", TabletLayout.None, "No gaps", TabletLayout.Scroll, "Scroll of Wisdom"),
                 Ui.Hint(l.Gaps == TabletLayout.Auto ? "A new column for each group. When the tab gets full, one empty slot between them. When even that is too much, the cheapest groups lose their gap first."
                     : l.Gaps == TabletLayout.Scroll ? "One scroll between two groups. The tablets go through your inventory with " + app.DepositClick + "+click, so leave a few slots free. New and not tried in the game yet: try it with a few tablets in the tab first."
@@ -701,16 +859,17 @@ namespace AutoCraft
             // with the prices of now, not the ones of the run
             var came = CameOut(MakePlan(tab)).Select(x => new { x.Kind, Made = x.All.Count(t => t.Made) }).Where(x => x.Made > 0).ToList();
             o.Groups = came.Select(x => new TabletGroup { Name = x.Kind.Good ? "" : TabletGroup.Nothing, Mods = x.Kind.Mods, Count = x.Made, Made = x.Made, Chaos = x.Kind.Sure, Priced = x.Kind.Own != null }).ToList();
-            o.Normal = o.Crafted * tab.InChaos(tab.List.Normal);
-            int open = came.Where(x => x.Kind.Good && x.Kind.Own == null).Sum(x => x.Made);
+            TabletTotal t0 = MakePlan(tab).Total(o);
+            o.Normal = t0.Start; o.Now = t0.Now;
+            int open = t0.Open;
             double more = o.More();
-            string title = o.Normal <= 0 ? "Worth " + (open > 0 ? "at least " : "") + Cash(o.Worth() - o.Orbs) + " now" : Cash(Math.Abs(more)) + (more < 0 ? " less" : " better") + " than selling them as normal";
+            string title = o.Normal <= 0 ? "Worth " + (open > 0 ? "at least " : "") + Cash(o.Worth() - o.Orbs) + " now" : Cash(Math.Abs(more)) + (more < 0 ? " less" : " better") + " than selling them as they were";
             var p = Ui.Col(Ui.Text(title, 36, null, true), Ui.Text(Many(o.Crafted, tab.List.Type + " tablet") + " in " + o.Time + ", with your prices of today", 16, Ui.Dim).At(2, 4, 0, 20));
             double most = Math.Max(1, Math.Max(o.Normal, Math.Max(o.Worth(), o.Orbs)));
             var bars = Ui.Col(Ui.Text(Many(o.Crafted, "tablet"), 18, null, true).At(0, 0, 0, 8));
             Action<string, double, Brush> bar = (name, v, color) => bars.Children.Add(Ui.Columns(new double[] { 140, 0 }, Ui.Text(name).Top().At(0, 3),
                 Ui.Row(new Border { Width = Math.Max(5, 300 * v / most), Height = 28, CornerRadius = new CornerRadius(7), Background = color }, Ui.Text(Cash(v), 16, null, true).At(12, 3))).At(0, 7, 0, 7));
-            if (o.Normal > 0) bar("Sold as normal", o.Normal, Ui.Quiet);
+            if (o.Normal > 0) bar("As they were", o.Normal, Ui.Quiet);
             bar("Crafted", o.Worth(), Ui.Fill);
             bar("Orbs used", o.Orbs, Ui.Amber);
             if (!string.IsNullOrEmpty(o.Note)) p.Children.Add(Ui.Text(o.Note, 15, Ui.Amber).At(2, -10, 0, 16));

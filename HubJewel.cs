@@ -199,7 +199,7 @@ namespace AutoCraft
                 if (got == null) { Toast(end ?? "Could not read the item.", "Try again", ReadItem); return; }
                 Log("Read: " + got.Summary());
                 if (!UseItem(got)) Toast((got.Base.Length > 0 ? got.Base : "This item") + " is not a type that chaos rolling knows.", null, null);
-            }, 1);
+            }, 1, tabAt);
         }
 
         bool UseItem(JewelItem it)
