@@ -235,7 +235,14 @@ namespace AutoCraft
             }
             int made = o.Crafted; o.Crafted = 0; take("25-tab-found-sorted"); o.Crafted = made;
             tab.List.Alone.Add(new TabletPrice { Magic = true, Price = 12, Coin = TabletConfig.Chaos, Date = DateTime.Now.ToString("yyyy-MM-dd"), League = app.League, Mods = { new WantedMod { Mod = omens } } });
-            view = "prices"; alone = true; asked = omens; take("22-tab-marks-alone"); alone = false; asked = "";
+            view = "prices"; asked = omens; take("22-tab-marks-alone"); asked = "";
+            // a price typed on the first page is the one of step 3, and the colours follow without a new page
+            Render(); UpdateLayout();
+            TextBox low = Inside<TextBox>(this).First(x => System.Windows.Automation.AutomationProperties.GetName(x) == "Price of a Normal tablet");
+            low.Focus(); low.Text = "14"; low.RaiseEvent(new System.Windows.Input.KeyboardFocusChangedEventArgs(System.Windows.Input.Keyboard.PrimaryDevice, 0, low, null) { RoutedEvent = System.Windows.Input.Keyboard.LostKeyboardFocusEvent });
+            Button cell = Buttons(this).First(x => System.Windows.Automation.AutomationProperties.GetName(x).StartsWith("Price alone, ") && (x.ToolTip + "").Contains("alone on a magic"));
+            if (tab.List.Normal.Price != 14 || !(cell.ToolTip + "").Contains("not more than")) throw new Exception("the base price: " + tab.List.Normal.Price + ", " + cell.ToolTip);
+            tab.List.Normal.Price = 3;
             view = "worth"; take("25-tab-result");
             var clock2 = System.Diagnostics.Stopwatch.StartNew(); for (int i = 0; i < 10; i++) MakePlan(tab); Console.WriteLine("a tablet plan takes " + clock2.ElapsedMilliseconds / 10.0 + " ms");
             view = "craft"; take("25-tab-where");
