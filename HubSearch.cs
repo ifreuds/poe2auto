@@ -331,6 +331,32 @@ namespace AutoCraft
             SaveSearches(); Render();
         }
 
+        // How long the page needs for its usual clicks, in times.txt next to the pictures.
+        void SearchTimes(Action<string> hit)
+        {
+            var log = new System.Text.StringBuilder();
+            Action<string, Action> time = (name, act) =>
+            {
+                double sum = 0;
+                for (int i = 0; i < 4; i++)
+                {
+                    var w = System.Diagnostics.Stopwatch.StartNew();
+                    act(); UpdateLayout(); Dispatcher.Invoke((Action)(() => { }), System.Windows.Threading.DispatcherPriority.Input); // drawn, and ready for the next click
+                    if (i > 0) sum += w.Elapsed.TotalMilliseconds;
+                    Dispatcher.Invoke((Action)(() => { }), System.Windows.Threading.DispatcherPriority.SystemIdle);
+                }
+                log.AppendLine(name + ": " + (sum / 3).ToString("0") + " ms");
+            };
+            page = "home"; time("Home", Render);
+            page = "search"; time("Stash search, open", Render);
+            foreach (string k in new[] { "Waystones", "Tablets", "Gear" }) time("Stash search, to " + k, () => { searchKind = k == "Gear" ? StashSearch.Way : StashSearch.Gear; Render(); UpdateLayout(); var w = System.Diagnostics.Stopwatch.StartNew(); hit(k); UpdateLayout(); log.Append("(" + w.ElapsedMilliseconds + ") "); });
+            time("Stash search, a rarity on Gear", () => hit(SearchNow().Rarity == "Magic" ? "Rare" : "Magic"));
+            time("Stash search, copy a saved one", () => hit("Copy " + searches[0].Name));
+            page = "wheel"; time("Quick wheel, open", Render);
+            searchNow.Clear(); searchCopied = null; searchKind = StashSearch.Way;
+            System.IO.File.WriteAllText(System.IO.Path.Combine(ShotDir, "times.txt"), log.ToString());
+        }
+
         // Clicks through the page, for the pictures and as a check.
         void DemoSearch(Action<string> take)
         {
@@ -342,6 +368,7 @@ namespace AutoCraft
                 b.RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent));
             };
             Action<string> press = name => { Render(); hit(name); };
+            SearchTimes(hit);
             page = "search"; ShowSearch(searches[1]); take("67-search");
             string[] kinds = { "Tablets", "Gear" };
             root.Width = 1920; root.Height = 1009; take("67-search-big");
