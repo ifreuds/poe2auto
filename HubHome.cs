@@ -49,7 +49,8 @@ namespace AutoCraft
                 new Place { Id = "log", Group = "Track", Name = "Crafting log", Icon = LogIcon, Open = () => OpenLog(), Line = LogLine, Picture = () => ArtOfBase("Gold Amulet", 108) },
                 new Place { Id = "odds", Group = "Track", Name = "Tablet chances", Icon = OddsIcon, Open = () => OpenCrafter("tab", "odds"), Line = () => { int n = tabRolls.Used.Sum(o => o.Count); return n == 0 ? "What tablets really roll" : n.ToString("N0", CultureInfo.InvariantCulture) + " rolls counted"; }, Picture = () => Icons.Get("Breach Tablet", 104, true) },
                 new Place { Id = "price", Group = "Market", Name = "Price check", Icon = PriceIcon, Open = () => Go("price"), Line = () => priceNotes.Count == 0 ? "Hover an item, press " + K("price") : priceNotes.Count + (priceNotes.Count == 1 ? " price" : " prices") + " saved", Picture = () => ArtOfBase("Gold Ring", 92) },
-                new Place { Id = "market", Group = "Market", Name = "Market prices", Icon = MarketIcon, Open = () => Go("market"), Line = () => "Currency, uniques and more", Picture = () => Icons.Get("Divine Orb", 96, true) }
+                new Place { Id = "market", Group = "Market", Name = "Market prices", Icon = MarketIcon, Open = () => Go("market"), Line = () => "Currency, uniques and more", Picture = () => Icons.Get("Divine Orb", 96, true) },
+                new Place { Id = "search", Group = "Market", Name = "Stash search", Icon = SearchIcon, Open = () => Go("search"), Line = () => searches.Count == 0 ? "Find items in your stash" : searches.Count + (searches.Count == 1 ? " search" : " searches") + " saved", Picture = () => new Border() }
             };
         }
 
@@ -58,6 +59,7 @@ namespace AutoCraft
         {
             if (page == "craft") return !Tablets ? "way" : view == "odds" ? "odds" : "tab";
             if (page == "jewel") return jewelView == "craft" ? "log" : "roll";
+            if (page == "wheel") return "search";
             return page;
         }
 
@@ -144,7 +146,7 @@ namespace AutoCraft
             FrameworkElement line = Ui.Line(icon, 22, c);
             TextBlock text = folded ? null : Ui.Text(name, 16, c);
             if (text != null) text.TextWrapping = TextWrapping.NoWrap;
-            Button b = Ui.Raw(folded ? line : (UIElement)Ui.Row(line.At(0, 0, 14), text), open, on ? Ui.Hover : Ui.None, on ? Ui.Hover : Ui.Raised, Ui.Hover, 12, folded ? 42 : 37, folded ? 0 : 12);
+            Button b = Ui.Raw(folded ? line : (UIElement)Ui.Row(line.At(0, 0, 14), text), open, on ? Ui.Hover : Ui.None, on ? Ui.Hover : Ui.Raised, Ui.Hover, 12, folded ? 42 : 34, folded ? 0 : 12);
             b.HorizontalAlignment = HorizontalAlignment.Stretch;
             b.HorizontalContentAlignment = folded ? HorizontalAlignment.Center : HorizontalAlignment.Left;
             b.IsEnabled = !running; // a run needs its own page

@@ -5,7 +5,8 @@ A crafting helper for Path of Exile 2. Double-click `AutoCraft.exe` and pick wha
 - **Waystones**: crafts a whole stash tab, then sorts it into your tabs.
 - **Tablets**: finds out what crafting is worth with your prices, then crafts and sorts one tab.
 - **Gear rolling**: rolls one piece of jewellery, armour or a weapon with Chaos Orbs until a modifier you picked lands, and keeps a profit log.
-- **Mod book**, **Crafting log**, **Tablet chances**, **Price check** (F10 by default) and **Market prices**.
+- **Mod book**, **Crafting log**, **Tablet chances**, **Price check** (F10 by default), **Market prices** and **Stash search** (builds, saves and copies texts for the search box of the game's stash).
+- **Quick wheel** (F4 by default, or a mouse button): opens around the mouse over the game. Hold the key, move to a name and let go. It fills in a saved search or sends one chat command such as `/hideout`. Set it up at Stash search > Quick wheel.
 
 The menu on the left is on every page. **Hide menu** folds it to small pictures.
 
@@ -176,9 +177,12 @@ Weights are community estimates from poe2db. `~` marks an estimate from a simila
 
 Hover an item in the game and press the price check key (F10 by default). A small window shows what can be searched, and **Open trade search** opens the filled-in search in your browser. The app itself never asks the trade site.
 
-- **Armour, evasion, energy shield and DPS** are counted at 20% quality (or the item's own, if it is higher) and without runes. A modifier that is part of such a number starts switched off.
-- **Any element** also finds the same tier of another element or damage type. Chaos resistance is searched by itself, unless you pick **Or elemental**.
+- **Armour, evasion, energy shield and DPS** are counted at 20% quality (or the item's own, if it is higher) and without runes. A modifier that is part of such a number starts switched off, also a fractured one.
+- **Any element** also finds the same tier of another element or damage type. Chaos resistance is searched by itself, unless you switch on **Or elemental**.
 - **This tier, 1 lower, Roll, Any** set the lowest value, for all or for one line. You can also type it.
+- **Tablets** are searched by kind, rarity, uses left and modifiers. **Waystones** by tier, drop chance and whether they are corrupted; pack size, item rarity, monster effectiveness, monster rarity and modifiers can be added.
+- **Flasks, charms, relics and gems** are searched by name, with their modifiers, level or quality.
+- **Currency, runes, omens, essences** and everything else on the currency exchange show their price at once, without a search. Uniques and tablets also show the asking price from poe.ninja.
 
 ## Market prices
 

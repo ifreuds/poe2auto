@@ -52,7 +52,7 @@ namespace AutoCraft
         {
             w.UpdateLayout();
             w.Dispatcher.Invoke((Action)(() => { }), DispatcherPriority.ApplicationIdle);
-            bool strip = w is Strip || w is PriceWindow;
+            bool strip = w is Strip || w is OverGame || w is WheelWindow;
             var what = strip ? (FrameworkElement)w.Content : (FrameworkElement)((Canvas)w.Content).Children[0];
             double edge = strip ? 20 : 0;
             var v = new DrawingVisual();
@@ -83,7 +83,7 @@ namespace AutoCraft
         internal void Demo(Action<string, Window> shot)
         {
             Action<string> take = n => { Render(); shot(n, this); };
-            app = new AppSettings { LastRun = "545 waystones in 19 min", LastAt = "way" };
+            app = new AppSettings { LastRun = "545 waystones in 19 min", LastAt = "way" }; FirstWheel();
             way = new WaystoneConfig { Rules = WaystoneConfig.DefaultRules() };
             tab = new TabletConfig { League = "Standard" };
             app.League = "Conquerors of Wraeclast"; app.Leagues = new List<string> { "Conquerors of Wraeclast", "HC Conquerors of Wraeclast", "Early Access", "Standard" };
@@ -325,6 +325,8 @@ namespace AutoCraft
             DemoCraft(take);
             DemoPrice(take, shot, sword);
             DemoMarket(take, shotAsIs);
+            DemoSearch(take);
+            DemoWheel(take, shot);
             foreach (string id in Guide.Pages.Keys) for (int i = 0; i < Guide.Pages[id].Length; i++) { guideAt = id; slide = i; ShowSlide(); take("90-guide-" + id + "-" + (i + 1)); }
             CloseGuide();
             jewelView = "roll";
