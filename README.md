@@ -168,7 +168,7 @@ The older window for amulets still opens with `AutoCraft.exe /gear`.
 Everything an item type can get, on the PC and without loading. Open it from the menu, or with **Open in the mod book** in Chaos rolling, which brings your item along. F8 reads the item in the middle slot of the currency tab, without a click.
 
 - **First page**: all gear types as pictures, armour by Str, Dex and Int. The search finds a modifier in all types and shows which items can have it.
-- **List**: prefixes and suffixes, grouped by theme. The big number is the chance among prefixes or suffixes, next to it the chance among all modifiers. Click a line to open its tiers, as many lines as you like, or show them **On the side**.
+- **List**: prefixes and suffixes, grouped by theme. The big number is the chance among prefixes or suffixes, next to it the chance among all modifiers. **T1 level** is the item level that the highest tier needs. Click a line to open its tiers, as many lines as you like, or show them **On the side**.
 - **Tiers**: all tiers side by side. **Item levels**: which level brings a new tier, to choose a base. Click a level to set it.
 - Essences, alloys, bones (desecrated), bloodmarks, runes, corruption and more have their own lists.
 - What your item can't get is grey, with the reason. A yellow level is too high for the item level you set.
