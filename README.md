@@ -149,7 +149,7 @@ Rolls one item with Chaos Orbs and stops the moment a modifier you want lands. A
 
 The rate comes from the public data of the in-game currency exchange, once per hour. Click the rate at the top right to choose your league or type your own rate. The league is shared with the other crafters. A private league has no public rate, so type it.
 
-Settings are in `jewel.json`, the log in `jewel-log.json`. Both stay on this PC. Types, bases and modifiers are in `gear-data.json`, from the game data of version 1.0.1.2.2. After a game update, make it again with `tools/make-gear-data.py`, then run `tools/add-tags.py` for the tags. Weights and the other modifiers are in `gear-library.json`, made with `tools/make-gear-library.py` from poe2db. That file is under CC BY-NC-SA 3.0, like its source. Pictures of bases are downloaded when a page shows them and kept in `icons`.
+Settings are in `jewel.json`, the log in `jewel-log.json`. Both stay on this PC. Types, bases and modifiers are in `gear-data.json`, from the game data of version 1.0.1.2.2. After a game update, make it again with `tools/make-gear-data.py`, then run `tools/add-tags.py` for the tags. Weights and the other modifiers are in `gear-library.json`, made with `tools/make-gear-library.py` from poe2db, then `tools/fill-weights.py` estimates a few that poe2db has no number for. That file is under CC BY-NC-SA 3.0, like its source. Pictures of bases are downloaded when a page shows them and kept in `icons`.
 
 ### Crafting log
 
@@ -181,7 +181,7 @@ Everything an item type can get, on the PC and without loading. Open it from the
 - Essences, alloys, bones (desecrated), bloodmarks, runes, corruption and more have their own lists.
 - What your item can't get is grey, with the reason. A yellow level is too high for the item level you set.
 
-Weights are community estimates from poe2db. `~` marks an estimate from a similar item type, "no data" means that nobody has published one. The coloured words under a modifier are the game's tags; the search finds them too.
+Weights are community estimates from poe2db. `~` marks an estimate from a similar item type or modifier, "no data" means that nobody has published one. The coloured words under a modifier are the game's tags; the search finds them too.
 
 ## Price check
 
