@@ -226,7 +226,7 @@ namespace AutoCraft
 
         List<JewelRoll> RollsOf(CraftShot s)
         {
-            if (s.Text.Length > 0) return CraftParser.Parse(s.Text).Select(b => jewelMods.Find(s.Kind, b)).ToList();
+            if (s.Text.Length > 0) return jewelMods.Rolls(s.Kind, s.Text);
             return s.Mods.Select(CraftFit.Line.Of).Select(l => new JewelRoll { IsPrefix = l.Prefix, Tier = l.Tier, Text = l.Text, Kind = l.Kind }).ToList();
         }
 
@@ -251,7 +251,7 @@ namespace AutoCraft
                 line.Inlines.Add(new System.Windows.Documents.Run(x.Substring(at + 2)) { Foreground = Ui.Ink, FontWeight = FontWeights.SemiBold });
                 head.Children.Add(line.At(0, 1));
             }
-            foreach (string x in it.Fixed) head.Children.Add(Ui.Text(x, 14, Blue).At(0, 3));
+            foreach (string x in it.FixedShown) head.Children.Add(Ui.Text(x, 14, Blue).At(0, 3));
             if (shot.Corrupted) head.Children.Add(Ui.Text("Corrupted", 14, Lost, true).At(0, 4));
             string when = s == null ? "At the start" : s.After == null ? "Step " + r.Number(s) + " has no snapshot. This is the item before it." : "After step " + r.Number(s) + (newest ? ", now" : "");
             var p = Ui.Col(Ui.Text(when, 14, s != null && s.After == null ? Ui.Amber : Ui.Ember, true).At(0, 0, 0, 12), Ui.Columns(new double[] { 108, 0 }, Icons.Art(CraftArt(shot.Base, shot.Kind), 96, true).At(-6), head), new Border { Height = 1, Background = Ui.Track }.At(0, 14, 0, 12));
@@ -269,7 +269,7 @@ namespace AutoCraft
                     string id = Source(x);
                     CraftFit.Line was = null;
                     if (fit != null) fit.Was.TryGetValue(id, out was);
-                    p.Children.Add(Marked(SheetRow(x), came.Remove(id) ? "New" : was != null ? "Was " + was.Text : "", came.Count >= 0 && was != null ? Ui.Amber : Green));
+                    p.Children.Add(Marked(SheetRow(x), came.Remove(id) ? "New" : was != null ? "Was " + (old.Where(o => Source(o) == was.Source).Select(o => o.Seen).FirstOrDefault() ?? was.Text) : "", came.Count >= 0 && was != null ? Ui.Amber : Green));
                 }
                 foreach (JewelRoll x in old.Where(x => x.IsPrefix == prefix)) if (gone.Remove(Source(x))) { FrameworkElement e = Marked(SheetRow(x), "Gone", Lost); e.Opacity = 0.65; p.Children.Add(e); }
                 if (l.Count == 0) p.Children.Add(Ui.Text("None", 16, Ui.Quiet).At(0, 2, 0, 4));

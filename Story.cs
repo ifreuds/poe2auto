@@ -41,6 +41,16 @@ namespace AutoCraft
         public List<StoryStep> Steps = new List<StoryStep>();
         public StoryStep Last { get { return Steps[Steps.Count - 1]; } }
 
+        JewelMods mods;
+
+        // The same line with the value the game shows: a catalyst raises it. Source stays, it is how a line is found again.
+        CraftFit.Line Seen(CraftFit.Line l, CraftShot shot)
+        {
+            if (shot == null || !shot.Text.Contains("Quality (")) return l;
+            JewelRoll r = mods.Rolls(shot.Kind, shot.Text).FirstOrDefault(x => x.Shown.Length > 0 && (x.IsPrefix ? "P " : "S ") + x == l.Source);
+            return r == null ? l : new CraftFit.Line { Prefix = l.Prefix, Tier = l.Tier, Text = r.Shown, Kind = l.Kind, Key = l.Key, Source = l.Source };
+        }
+
         public static bool Worth(CraftRecord r) { return r.Steps.Count > 0 || r.RollCount > 0; }
 
         public static Story Of(CraftRecord r, JewelMods mods)
@@ -49,6 +59,7 @@ namespace AutoCraft
             int count = r.Steps.Count + (r.RollCount > 0 ? 1 : 0);
             bool rolled = r.RollCount > 0;
             CraftShot first = rolled ? null : r.First;
+            s.mods = mods;
             s.Add(new StoryStep { Label = "Start", Title = "The starting item", Cost = r.Cost, Item = first, Seen = first != null }, null);
             if (rolled) s.Add(new StoryStep { Label = "Step 1 of " + count, Title = "Roll the item", Cost = r.RollCost, NoPrice = r.RollCost <= 0, Item = r.First, Seen = r.First != null }, null);
             foreach (CraftStep x in r.Steps)
@@ -72,7 +83,7 @@ namespace AutoCraft
                 List<StorySlot> to = prefix ? n.Prefix : n.Suffix;
                 if (before == null || n.Item == null)
                 {
-                    if (n.Item != null) foreach (CraftFit.Line l in n.Item.Mods.Select(CraftFit.Line.Of).Where(l => l.Prefix == prefix)) to.Add(new StorySlot { Now = l, Mark = rolled ? Mark.New : Mark.Same });
+                    if (n.Item != null) foreach (CraftFit.Line l in n.Item.Mods.Select(CraftFit.Line.Of).Where(l => l.Prefix == prefix)) to.Add(new StorySlot { Now = Seen(l, n.Item), Mark = rolled ? Mark.New : Mark.Same });
                     continue;
                 }
                 List<CraftFit.Line[]> kept = fit.Kept.Where(k => k[0].Prefix == prefix).ToList();
@@ -82,15 +93,17 @@ namespace AutoCraft
                     CraftFit.Line[] k = kept.FirstOrDefault(x => x[0].Source == o.Now.Source);
                     if (k == null) { to.Add(new StorySlot { Was = o.Now, Mark = Mark.Gone }); continue; }
                     kept.Remove(k);
-                    bool locked = k[1].Kind.Contains("fractured") && !k[0].Kind.Contains("fractured"), other = k[1].Text != k[0].Text;
-                    to.Add(new StorySlot { Now = k[1], Was = other ? k[0] : null, Mark = locked ? Mark.Locked : other ? Mark.Changed : Mark.Same });
+                    bool locked = k[1].Kind.Contains("fractured") && !k[0].Kind.Contains("fractured"), other;
+                    CraftFit.Line now = Seen(k[1], n.Item);
+                    other = now.Text != o.Now.Text; // also when only the quality changed it
+                    to.Add(new StorySlot { Now = now, Was = other ? o.Now : null, Mark = locked ? Mark.Locked : other ? Mark.Changed : Mark.Same });
                 }
                 // a new one takes the place of one that left, or else the first empty place
                 foreach (CraftFit.Line l in fit.Came.Where(c => c.Prefix == prefix))
                 {
                     StorySlot at = to.FirstOrDefault(x => x.Mark == Mark.Gone) ?? to.FirstOrDefault(x => x.Mark == Mark.Empty);
                     if (at == null) to.Add(at = new StorySlot());
-                    at.Now = l; at.Mark = Mark.New;
+                    at.Now = Seen(l, n.Item); at.Mark = Mark.New;
                 }
             }
             if (n.Step != null) n.Title = Say(n, before, fit);

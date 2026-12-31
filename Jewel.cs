@@ -148,6 +148,23 @@ namespace AutoCraft
         }
 
         // By its text, or else by its name if only one modifier has it.
+        // All modifiers of a copied item, with their values as the game shows them.
+        public List<JewelRoll> Rolls(string kind, string text)
+        {
+            CatalystQuality q = CatalystQuality.Of(text);
+            var all = new List<JewelRoll>();
+            foreach (AffixBlock b in CraftParser.Parse(text))
+            {
+                JewelRoll r = Find(kind, b);
+                all.Add(r);
+                if (q.Percent == 0) continue;
+                bool tenths = r.Mod != null && r.Mod.Tiers.Any(t => Regex.IsMatch(t.Text, "\\d\\.\\d"));
+                string shown = string.Join(" / ", b.Lines.Select(l => q.Show(l, b.Head, r.Mod == null ? new List<string>() : r.Mod.Tags, tenths)).ToArray());
+                if (shown != r.Text) r.Shown = shown;
+            }
+            return all;
+        }
+
         public JewelRoll Find(string kind, AffixBlock b)
         {
             var r = new JewelRoll { Name = b.Name, Range = string.Join(", ", b.Lines.Select(l => CraftParser.Ranges(l)).Where(x => x.Length > 0).ToArray()), Kind = b.Special, IsPrefix = b.Affix == "prefix", Tier = b.Tier, Text = string.Join(" / ", b.Lines.Select(l => Clean(l)).ToArray()) };
@@ -191,7 +208,50 @@ namespace AutoCraft
         public int Tier;       // 0 = unknown
         public string Name = "", Range = ""; // "Cruel" and "135 to 154", as the game prints them
         public string Text, Kind = ""; // Kind: "fractured", "desecrated", "crafted" or ""
+        public string Shown = "";      // Text with the quality of a catalyst, as the game shows it on the item; "" = the same as Text
+        public string Seen { get { return Shown.Length > 0 ? Shown : Text; } }
         public override string ToString() { return (Tier > 0 ? "T" + Tier + " " : "") + Text + (Kind.Length > 0 ? " (" + Kind + ")" : ""); }
+    }
+
+    // "Quality (Attack Modifiers): +35%", from a catalyst. The game copies the values without it, but shows them with it.
+    public class CatalystQuality
+    {
+        const string Defences = "armour evasion energy shield";
+        public int Percent;
+        string type = "";
+        bool named; // the game itself writes "35% Increased" at the modifiers it helps
+
+        public static CatalystQuality Of(string text)
+        {
+            Match m = Regex.Match(text ?? "", "^Quality \\((.+?) Modifiers?\\): \\+?(\\d{1,3})%", RegexOptions.Multiline | RegexOptions.IgnoreCase);
+            var q = new CatalystQuality { named = Regex.IsMatch(text ?? "", "^\\{.*\\d+% Increased\\s*\\}", RegexOptions.Multiline) };
+            if (m.Success) { q.type = Words(m.Groups[1].Value); q.Percent = int.Parse(m.Groups[2].Value); }
+            return q;
+        }
+
+        // " attack ", or for "Defence" the three kinds it stands for
+        static string Words(string s) { return " " + Regex.Replace(Regex.Replace(s.ToLowerInvariant(), "\\bdefen[cs]es?\\b", Defences), "attributes", "attribute") + " "; }
+
+        // What quality adds to a modifier with this "{ ... }" line, in percent.
+        int For(string head, IEnumerable<string> tags)
+        {
+            if (Percent == 0) return 0;
+            Match own = Regex.Match(head, "(\\d{1,3})% Increased\\s*\\}$");
+            if (named) return own.Success ? int.Parse(own.Groups[1].Value) : 0;
+            string[] parts = Regex.Split(head.Trim('{', '}', ' '), "\\s[\u2014\u2013]\\s");
+            string all = Words(string.Join(", ", parts.Skip(1).Concat(tags).ToArray()));
+            return Regex.Split(all, ",").Select(t => t.Trim()).Any(t => t == Defences ? type.Contains("armour") : t.Length > 0 && Regex.IsMatch(type, "\\b" + Regex.Escape(t) + "\\b")) ? Percent : 0;
+        }
+
+        // "+3 to Level of all Melee Skills" with 35% -> "+4 ...": the game cuts what is behind the last digit it shows
+        public string Show(string line, string head, IEnumerable<string> tags, bool tenths)
+        {
+            int more = CraftParser.FixedRe.IsMatch(line) ? 0 : For(head, tags);
+            string clean = JewelMods.Clean(line);
+            if (more == 0) return clean;
+            int scale = tenths || Regex.IsMatch(line, "\\d\\.\\d") ? 10 : 1;
+            return Regex.Replace(clean, "\\d+(?:\\.\\d+)?", m => (Math.Floor(decimal.Parse(m.Value, CultureInfo.InvariantCulture) * (100 + more) / 100 * scale) / scale).ToString("0.#", CultureInfo.InvariantCulture));
+        }
     }
 
     // ---------------- reading the item ----------------
@@ -200,6 +260,7 @@ namespace AutoCraft
     {
         public string Kind = "", Rarity = "", Base = "", Text = "", ItemClass = "", Name = "", Requires = ""; // Name only on a rare or unique item
         public List<string> Stats = new List<string>(), Fixed = new List<string>(); // damage, armour and so on; implicits, runes and enchantments
+        public List<string> FixedShown = new List<string>(); // Fixed with the quality of a catalyst
         public List<string> Runes = new List<string>(); // the part of Fixed that comes from the sockets
         public int Level;
         public bool Corrupted, Unidentified, Mirrored;
@@ -228,7 +289,7 @@ namespace AutoCraft
             }
             it.ReadSheet(lines);
             it.Kind = mods.KindOf(it.ItemClass, it.Base, wanted);
-            if (it.Kind.Length > 0) foreach (AffixBlock b in CraftParser.Parse(it.Text)) it.Mods.Add(mods.Find(it.Kind, b));
+            if (it.Kind.Length > 0) it.Mods = mods.Rolls(it.Kind, it.Text);
             return it;
         }
 
@@ -245,16 +306,20 @@ namespace AutoCraft
         {
             bool head = true, fixedNow = false, runeNow = false; // head: before the item level
             int part = 0;
+            string under = ""; // the "{ ... }" line above
+            CatalystQuality quality = CatalystQuality.Of(string.Join("\n", lines));
             foreach (string line in lines)
             {
-                if (line.StartsWith("---")) { part++; fixedNow = runeNow = false; continue; }
+                if (line.StartsWith("---")) { part++; fixedNow = runeNow = false; under = ""; continue; }
                 if (line.StartsWith("Item Level: ")) head = false;
                 if (part == 0 || line.Length == 0) continue;
-                if (line.StartsWith("{")) { fixedNow = !Regex.IsMatch(line, "(Prefix|Suffix) Modifier"); runeNow = fixedNow && Regex.IsMatch(line, "Rune|Socket|Augment"); continue; }
+                if (line.StartsWith("{")) { under = line; fixedNow = !Regex.IsMatch(line, "(Prefix|Suffix) Modifier"); runeNow = fixedNow && Regex.IsMatch(line, "Rune|Socket|Augment"); continue; }
                 Match tag = Regex.Match(line, "\\s*\\((implicit|rune|enchant)\\)$");
                 if (fixedNow || tag.Success)
                 {
-                    Fixed.Add(JewelMods.Clean(tag.Success ? line.Substring(0, tag.Index) : line));
+                    string bare = tag.Success ? line.Substring(0, tag.Index) : line;
+                    Fixed.Add(JewelMods.Clean(bare));
+                    FixedShown.Add(quality.Show(bare, under, new string[0], false));
                     if (runeNow || tag.Groups[1].Value == "rune") Runes.Add(Fixed[Fixed.Count - 1]);
                 }
                 else if (line.StartsWith("Requires: ")) Requires = Plain(line.Substring(10));

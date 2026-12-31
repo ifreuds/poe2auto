@@ -344,7 +344,7 @@ namespace AutoCraft
                 t.Inlines.Add(l.Value.Length == 0 ? new Run("none") : new Run(l.Value) { Foreground = l.Changed ? Ui.Hex("#fff0bd") : Ui.Ink });
                 p.Children.Add(Lit(t.At(12, 1, 12, 2), l.Changed ? "#75a87728" : null, still, flash));
             }
-            foreach (string f in it.Fixed) p.Children.Add(Script(f, 19, RollBlue).At(16, 1, 16, 1));
+            foreach (string f in it.FixedShown) p.Children.Add(Script(f, 19, RollBlue).At(16, 1, 16, 1));
             p.Children.Add(GoldLine());
             foreach (StorySlot k in x.Prefix) p.Children.Add(SlotRow(k, true, still, flash, shot != null));
             if (x.Prefix.Count > 0 && x.Suffix.Count > 0) p.Children.Add(GoldLine());

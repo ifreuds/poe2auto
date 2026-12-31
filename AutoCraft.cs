@@ -115,6 +115,7 @@ namespace AutoCraft
         public string Name;    // e.g. Beryl
         public string Special = ""; // "fractured", "desecrated", "crafted", or "" for a normal one
         public int Tier;       // 0 = unknown
+        public string Head = ""; // the whole "{ ... }" line; it can also name the kinds of the modifier, and what quality adds
         public List<string> Lines = new List<string>();
         public List<string> Norm = new List<string>();
 
@@ -177,7 +178,7 @@ namespace AutoCraft
                 Match m = HeaderRe.Match(line);
                 if (m.Success)
                 {
-                    cur = new AffixBlock();
+                    cur = new AffixBlock { Head = line };
                     cur.Special = m.Groups[1].Value.Trim().ToLowerInvariant();
                     cur.Affix = m.Groups[2].Value.ToLowerInvariant();
                     cur.Name = m.Groups[3].Success ? m.Groups[3].Value : "";

@@ -321,7 +321,8 @@ namespace AutoCraft
             var badge = new Border { Background = Ui.Picked, CornerRadius = new CornerRadius(6), Width = 36, Height = 24, Child = tier, HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Top };
             string kind = r.Kind.Length > 0 ? char.ToUpperInvariant(r.Kind[0]) + r.Kind.Substring(1) : "";
             var words = new StackPanel();
-            foreach (string s in r.Text.Split(new[] { " / " }, StringSplitOptions.None)) words.Children.Add(Ui.Text(s, 16, Blue));
+            foreach (string s in r.Seen.Split(new[] { " / " }, StringSplitOptions.None)) words.Children.Add(Ui.Text(s, 16, Blue));
+            if (r.Shown.Length > 0) words.Children.Add(Ui.Hint("Without quality: " + r.Text));
             if (kind.Length > 0) words.Children.Add(Ui.Text(kind, 14, r.Kind.Contains("fractured") ? Ui.Amber : r.Kind.Contains("desecrated") ? Green : Ice, true));
             if (r.Range.Length > 0) words.Children.Add(Ui.Hint("Can be " + r.Range));
             if (r.Mod != null && r.Mod.Tags.Count > 0) words.Children.Add(Ui.Wrap(r.Mod.Tags.Select(t => (UIElement)ModTags.Chip(t)).ToArray()).At(0, 2));

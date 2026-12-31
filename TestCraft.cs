@@ -242,6 +242,24 @@ Desecrated Prefix
                 Check(StoryFile.Read(null) == null && StoryFile.Read("") == null && StoryFile.Read("{}") == null && StoryFile.Read("[1,2") == null && StoryFile.Read("{\"App\":\"AutoCraft craft\",\"Craft\":{\"Steps\":[null]}}") == null, "other files are refused");
                 StoryFile odd = StoryFile.Read("{\"App\":\"AutoCraft craft\",\"Costs\":true,\"Craft\":{\"Name\":null,\"Cost\":-5,\"Steps\":[null,{\"Uses\":[null,{\"Id\":null,\"Count\":-3,\"Each\":1e99}],\"After\":{\"Mods\":[null,\"x\"],\"Text\":null}},{\"Uses\":null}]}}");
                 Check(odd != null && odd.Craft.Steps.Count == 2 && odd.Craft.Spent() == 0 && odd.Craft.Steps[0].Uses[0].Count == 1 && Story.Of(odd.Craft, mods).Steps.Count == 3, "a file made by hand cannot break the app");
+                // a catalyst: the game copies +3, and shows +4 from 34% on
+                {
+                    string melee = Block("Suffix", 1, "+3 to Level of all Melee Skills"), venom = Block("Suffix", 1, "+27% to Chaos Resistance"), regen = Block("Suffix", 1, "33(29.1-33) Life Regeneration per second");
+                    Func<string, string, string, string> shows = (stats, m, find) => mods.Rolls("Amulet", snap("Rare", stats, m).Text).First(o => o.Text.Contains(find)).Seen;
+                    Func<string, int, string> q = (type, n) => "Quality (" + type + " Modifiers): +" + n + "% (augmented)\n--------\n";
+                    Check(shows(q("Attack", 33), melee, "Melee").StartsWith("+3 ") && shows(q("Attack", 34), melee, "Melee").StartsWith("+4 ") && shows(q("Attack", 35), melee + venom, "Chaos") == "+27% to Chaos Resistance", "quality lifts only its own kind, rounded down");
+                    Check(shows(q("Life", 20), p1 + melee, "Life").StartsWith("+148 ") && shows(q("Life", 20), p1 + melee, "Melee").StartsWith("+3 ") && shows(q("Life", 35), regen, "Regen").StartsWith("44.5 "), "life quality: " + shows(q("Life", 20), p1, "Life") + ", " + shows(q("Life", 35), regen, "Regen"));
+                    string es = Block("Prefix", 1, "50% increased maximum Energy Shield");
+                    Check(new[] { "Defence", "Defences", "Armour, Evasion and Energy Shield" }.All(k => shows(q(k, 20), es + p1, "Energy").StartsWith("60%") && shows(q(k, 20), es + p1, "Life").StartsWith("+124 ")) && shows(q("Attack", 20), es, "Energy").StartsWith("50%") && shows("Quality: +20%\n--------\n", p1, "Life").StartsWith("+124 "), "defence quality, and normal quality");
+                    string told = melee.Replace(" }", " \u2014 Attack \u2014 35% Increased }"), not = p1.Replace(" }", " \u2014 Life }");
+                    Check(shows(q("Attack", 35), told + not, "Melee").StartsWith("+4 ") && shows(q("Attack", 35), told + not, "Life").StartsWith("+124 "), "the game's own word on what quality adds");
+                    JewelItem im = JewelItem.Parse("Item Class: Amulets\nRarity: Rare\nA\nAmber Amulet\n--------\n" + q("Attribute", 20) + "Item Level: 82\n--------\n{ Implicit Modifier \u2014 Attribute }\n+15(10-15) to Strength\n--------\n", mods);
+                    Check(im.Fixed[0] == "+15 to Strength" && im.FixedShown[0] == "+18 to Strength", "an implicit with quality: " + im.FixedShown[0]);
+                    var braid = new CraftRecord { Name = "Solar Amulet", Kind = "Amulet", First = snap("Rare", "", p1 + melee) };
+                    braid.Steps.Add(new CraftStep { After = snap("Rare", q("Attack", 35), p1 + melee), Uses = { at(annul, 1, 1) } }); braid.Steps.Add(new CraftStep { After = snap("Rare", q("Attack", 35), p1 + melee + venom), Uses = { at(annul, 1, 1) } });
+                    foreach (Story b in new[] { Story.Of(braid, mods), Story.Of(StoryFile.Read(StoryFile.Write(braid, true, true)).Craft, mods) })
+                        Check(b.Steps[1].Title == "Change the quality" && b.Steps[1].Suffix[0].Mark == Mark.Changed && b.Steps[1].Suffix[0].Was.Text.StartsWith("+3 ") && b.Last.Suffix[0].Mark == Mark.Same && b.Last.Suffix[0].Now.Text.StartsWith("+4 ") && b.Steps[1].Prefix[0].Mark == Mark.Same, "the summary shows +4 and where it came from");
+                }
                 var rolledOne = new CraftRecord { Name = "Solar Amulet", Kind = "Amulet", RollCount = 74, RollCost = 4, RollOrb = "Chaos Orb", First = snap("Rare", "", p1 + s1) };
                 Story ro = Story.Of(rolledOne, mods);
                 Check(ro.Steps.Count == 2 && ro.Steps[1].Label == "Step 1 of 1" && ro.Steps[1].Prefix[0].Mark == Mark.New && ro.Steps[0].Prefix.All(x => x.Mark == Mark.Empty), "rolling is step 1 of the summary");
