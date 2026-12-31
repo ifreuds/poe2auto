@@ -320,7 +320,14 @@ namespace AutoCraft
         // Clicks through the page, for the pictures and as a check.
         void DemoSearch(Action<string> take)
         {
-            Action<string> press = name => { Render(); Press(this, name); };
+            Action<string> hit = name =>
+            {
+                UpdateLayout(); // the menu has a "Tablets" too, so only the page counts
+                Button b = Buttons(((Grid)body.Child).Children[1]).FirstOrDefault(x => AutomationProperties.GetName(x) == name || AutomationProperties.GetName(x) == "" && Texts(x).Any(t => t.Text == name));
+                if (b == null) throw new Exception("no button " + name);
+                b.RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent));
+            };
+            Action<string> press = name => { Render(); hit(name); };
             page = "search"; ShowSearch(searches[1]); take("67-search");
             string[] kinds = { "Tablets", "Gear" };
             root.Width = 1920; root.Height = 1009; take("67-search-big");
@@ -333,12 +340,12 @@ namespace AutoCraft
             if (low.Text != "80" || SearchNow().Min["+# to maximum Life"] != 80) throw new Exception("the lowest roll is " + low.Text);
             take("67-search-ring");
             int before = searches.Count;
-            press("Save"); take("68-search-name"); Inside<TextBox>(this).First(b => AutomationProperties.GetName(b) == "Name of this search").Text = "Rings with 80 life"; Press(this, "Keep");
+            press("Save"); take("68-search-name"); Inside<TextBox>(this).First(b => AutomationProperties.GetName(b) == "Name of this search").Text = "Rings with 80 life"; hit("Keep");
             if (searches.Count != before + 1 || searches.Last().Name != "Rings with 80 life") throw new Exception("the search is not saved");
             press("Copy Rings with 80 life"); if (searchCopied != searches.Last()) throw new Exception("not copied");
             if (Environment.GetEnvironmentVariable("GITHUB_ACTIONS") == "true" && ClipboardUtil.GetText() != searches.Last().Build(searchBook)) throw new Exception("the clipboard has " + ClipboardUtil.GetText());
             take("68-search-copied");
-            press("Don't want: +# to maximum Life"); press("Save"); Press(this, "Keep");
+            press("Don't want: +# to maximum Life"); press("Save"); hit("Keep");
             if (searches.Count != before + 1 || searches.Last().Avoid.Count != 1) throw new Exception("the same name does not change the search");
             press("Waystones"); foreach (SearchMod m in searchBook.Way) SearchNow().Pick(m.Text, false); take("68-search-too-long");
             press("Clear"); take("68-search-empty");
