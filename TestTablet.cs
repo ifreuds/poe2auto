@@ -296,13 +296,15 @@ namespace AutoCraft
             if (sorted)
             {
                 // the best price first, each group in one piece
-                int last = -1;
+                int last = -1; long was = 0;
                 foreach (FakeTabletGame.Item x in all)
                 {
                     TabletItem it = Parsed(x);
                     int at = !c.Finished(it, mods) ? 99 : c.Plan.PriceOf(it) < 0 ? 98 : c.Plan.PriceOf(it);
                     if (at < last) return "not in order: " + it.Summary();
-                    last = at;
+                    long good = at == 99 ? 0 : c.Plan.Quality(it);
+                    if (at == last && good > was) return "a better roll lies behind: " + it.Summary();
+                    last = at; was = good;
                 }
                 if (Enumerable.Range(1, 142).Any(i => tab[i] == null && tab[i - 1] == null && tab.Skip(i).Any(x => x != null)) && c.List.Gaps != TabletLayout.Auto) return "a wide gap";
             }
@@ -553,6 +555,21 @@ namespace AutoCraft
             c.ChaosPerDivine = 16; c.ExaltedPerDivine = 320;
             Check(c.InChaos(new TabletPrice { Price = 3, Coin = TabletConfig.Divine }) == 48 && c.InChaos(new TabletPrice { Price = 50, Coin = TabletConfig.Exalted }) == 2.5, "prices in different currencies can be compared");
             string stamp = c.List.Stamp(); c.List.Prices[1].Price++; Check(stamp != c.List.Stamp(), "a new price changes the stamp of the plan");
+            // the order inside a group
+            c = Config(new TabletList { Name = "Ritual", Type = "Ritual", Normal = P(3, false), Nothing = P(2, false), Prices = { P(50, false, W(Omens, 0)), P(20, false, W(Tribute, 25)) } });
+            Func<string[], int[], long> good = (texts, at) =>
+            {
+                var x = new FakeTabletGame.Item { Rarity = "Rare", Type = "Ritual" };
+                for (int i = 0; i < texts.Length; i++) { x.Mods.Add(mods.Get(texts[i])); x.Rolls.Add(at[i]); }
+                return c.Plan.Quality(Parsed(x));
+            };
+            Check(good(new[] { Omens, Exp, Gold }, new[] { 60, 12, 25 }) > good(new[] { Omens, Tribute, Exp, Gold }, new[] { 35, 30, 18, 35 }), "a 60% omen tablet lies before a 35% one, whatever else is on it");
+            Check(good(new[] { Omens, Tribute }, new[] { 60, 30 }) > good(new[] { Omens, Exp }, new[] { 60, 18 }) && good(new[] { Omens, Exp }, new[] { 60, 18 }) > good(new[] { Omens, Exp }, new[] { 60, 12 }), "with equal omen rolls the other modifiers decide, the listed ones first");
+            Check(good(new[] { Tribute, Exp }, new[] { 24, 12 }) > good(new[] { Tribute, Exp }, new[] { 18, 18 }) && good(new[] { Exp }, new[] { 12 }) == good(new[] { Gold }, new[] { 35 }), "nothing good: only listed modifiers count");
+            var rareOmens = new TabletOdds { Patch = "made up", Read = "2026-12-30" };
+            foreach (TabletMod m in mods.All) rareOmens.Weights[m.Text] = m.Text == Shrine ? 10 : 100;
+            Plan(c, rareOmens);
+            Check(good(new[] { Omens, Shrine }, new[] { 60, 0 }) > good(new[] { Omens, Exp }, new[] { 60, 18 }), "a rare modifier counts more than a common one with a high roll");
             PlanTests();
 
             // where the groups go

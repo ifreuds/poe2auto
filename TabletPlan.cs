@@ -333,6 +333,35 @@ namespace AutoCraft
             return it.Rarity == "Rare" && it.Mods.Count < TabletConfig.FullMods ? Orbs.Exalted : null;
         }
 
+        // For the order inside a group, higher is better. First how high the priced modifiers of its group rolled, then the other
+        // listed modifiers, then the rest. A rarer modifier counts more. Without a price only the listed modifiers count.
+        public long Quality(TabletItem it)
+        {
+            int price = PriceOf(it);
+            var mine = new HashSet<string>(price < 0 ? new string[0] : Prices[price].Mods.Select(m => m.Mod));
+            double rolled = 0, most = 0, listed = 0, other = 0;
+            foreach (RolledMod r in it.Mods.Where(m => m.Mod != null))
+            {
+                double rare = Rarity(r.Mod), part = r.Mod.HasRange ? Math.Max(0, Math.Min(1, (r.Roll - r.Mod.Lowest) / Math.Max(1.0, r.Mod.Highest - r.Mod.Lowest))) : 0;
+                if (mine.Contains(r.Mod.Text)) { if (r.Mod.HasRange) { rolled += rare * part; most += rare; } }
+                else if (hits.Any(h => h.Mod == r.Mod.Text)) listed += rare * (1 + part);
+                else if (price >= 0) other += rare * (1 + part);
+            }
+            if (most > 0) rolled /= most;
+            Func<double, long> small = v => Math.Min(999, (long)Math.Round(v * 10));
+            // one step of the first number is a twentieth of the range: closer ones count as equal
+            return (((long)Math.Round(rolled * 20) * 1000 + small(listed)) * 1000 + small(other)) * 1000 + (long)Math.Round(rolled * 999);
+        }
+
+        // 1 = as common as the average of its side, more = rarer.
+        double Rarity(TabletMod m)
+        {
+            double w;
+            if (!weight.TryGetValue(m, out w) || w <= 0) return 1;
+            int side = m.IsPrefix ? 1 : 0;
+            return Math.Max(0.33, Math.Min(3, total[side] / weight.Keys.Count(k => k.IsPrefix == m.IsPrefix) / w));
+        }
+
         // Which price a finished tablet has: its place in Prices, or -1 for nothing good.
         public int PriceOf(TabletItem it) { return Fits(Has(it), it.Rarity == "Magic"); }
     }

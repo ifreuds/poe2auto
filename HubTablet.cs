@@ -626,7 +626,7 @@ namespace AutoCraft
                 int[] at = TabletLayout.Starts(groups.Select(x => x.Count).ToArray(), rows * rows, rows, l.Gaps);
                 for (int i = 0; i < at.Length; i++) groups[i].Start = at[i];
             }
-            var where = Ui.Col(Ui.Text(real ? "Where they are" : "Where they will be", 18, null, true), Ui.Hint("The best price first, from the top left.").At(0, 2, 0, 8));
+            var where = Ui.Col(Ui.Text(real ? "Where they are" : "Where they will be", 18, null, true), Ui.Hint("The best price first, from the top left. Inside a group, the highest rolls of your priced modifiers come first.").At(0, 2, 0, 8));
             for (int i = 0; i < groups.Count; i++)
             {
                 TabletGroup x = groups[i];
