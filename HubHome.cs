@@ -268,8 +268,7 @@ namespace AutoCraft
             var lift = new TranslateTransform();
             var size = new ScaleTransform(); // the item gets smaller with the card
             FrameworkElement item = p.Picture();
-            var place = new Border { Child = item, RenderTransform = lift, HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Top, Margin = new Thickness(0, p.Id == "mods" ? 8 : 20, 14, 0), LayoutTransform = size };
-            if (p.Id == "roll") { place.Margin = new Thickness(0, -14, -92, -160); } // only the hilt, so it is easy to recognise
+            var place = new Border { Child = item, RenderTransform = lift, HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Top, Margin = new Thickness(0, p.Id == "mods" ? 8 : p.Id == "roll" ? 14 : 20, p.Id == "roll" ? 0 : 14, 0), LayoutTransform = size };
             TextBlock name = Ui.Text(p.Name, 20, null, true), line = Ui.Text(p.Line(), 14, Ui.Hex("#d3cbcc"));
             line.HorizontalAlignment = HorizontalAlignment.Left;
             var words = Ui.Col(name, line);
@@ -301,29 +300,14 @@ namespace AutoCraft
             return b == null ? new Border() : (FrameworkElement)Icons.Art(b.Art, height, true);
         }
 
-        // The sword is dark, so it gets more light.
+        // The whole sword, as large as the items on the other cards.
         FrameworkElement SwordPicture()
         {
             GearBase b = jewelMods.Base("Greatsword");
             if (b == null) return new Border();
-            Image i = Icons.Art(b.Art, 330);
-            var src = i.Source as BitmapSource;
-            if (src != null) i.Source = Brighter(src, 1.5);
-            i.RenderTransformOrigin = new Point(0.5, 0.5);
-            i.RenderTransform = new RotateTransform(16);
+            Image i = Icons.Gear(b.Art, "Two-hand sword", 116);
+            i.Effect = new System.Windows.Media.Effects.DropShadowEffect { BlurRadius = 24, ShadowDepth = 8, Direction = 270, Opacity = 0.7 };
             return i;
-        }
-
-        static BitmapSource Brighter(BitmapSource s, double by)
-        {
-            var f = new FormatConvertedBitmap(s, PixelFormats.Bgra32, null, 0);
-            int row = f.PixelWidth * 4;
-            var px = new byte[row * f.PixelHeight];
-            f.CopyPixels(px, row, 0);
-            for (int i = 0; i < px.Length; i++) if (i % 4 != 3) px[i] = (byte)Math.Min(255, px[i] * by);
-            BitmapSource b = BitmapSource.Create(f.PixelWidth, f.PixelHeight, 96, 96, PixelFormats.Bgra32, null, px, row);
-            b.Freeze();
-            return b;
         }
     }
 }
