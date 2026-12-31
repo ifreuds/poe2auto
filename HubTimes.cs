@@ -147,8 +147,8 @@ namespace AutoCraft
             moveAlways = true;
             Func<int, double> look = ms => { var f = new DispatcherFrame(); After(ms, () => f.Continue = false); Dispatcher.PushFrame(f); return ((Grid)body.Child).Children[1].Opacity; };
             Go("price"); double soon = look(60); double end = look(600);
-            Go("mods"); double soon2 = look(1); string first = ((Grid)body.Child).Children[1].GetType().Name; double end2 = look(900);
-            to.AppendLine("page change: " + soon.ToString("0.00") + " then " + end.ToString("0.00") + ", heavy page: " + soon2.ToString("0.00") + " " + first + " then " + end2.ToString("0.00"));
+            Go("mods"); double soon2 = look(1); string kindOf = ((Grid)body.Child).Children[1].GetType().Name; double end2 = look(900);
+            to.AppendLine("page change: " + soon.ToString("0.00") + " then " + end.ToString("0.00") + ", heavy page: " + soon2.ToString("0.00") + " " + kindOf + " then " + end2.ToString("0.00"));
             moveAlways = false;
             foreach (string when in new[] { "right after", "later", "later" })
             {
