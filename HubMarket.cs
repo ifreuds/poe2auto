@@ -9,6 +9,7 @@ using System.Globalization;
 using System.IO;
 using System.Linq;
 using System.Net;
+using System.Text;
 using System.Threading;
 using System.Windows;
 using System.Windows.Automation;
@@ -136,6 +137,14 @@ namespace AutoCraft
                     }
                 }
                 catch (Exception ex) { problem = ex.Message; }
+                // the file can be some hours old, or out of reach
+                try
+                {
+                    if (got == null && File.Exists(FilePath(MarketList.File))) got = MarketList.Read(File.ReadAllBytes(FilePath(MarketList.File)));
+                    if (got != null && got.Old(DateTime.UtcNow)) RenewList(got);
+                    if (got != null && problem.Length > 0 && got.Old(DateTime.UtcNow)) got = null; // nothing new at all
+                }
+                catch (Exception ex) { if (problem.Length == 0) problem = ex.Message; }
                 OnUi(delegate
                 {
                     listLoading = false;
@@ -145,6 +154,36 @@ namespace AutoCraft
                     PinsChanged();
                 });
             }) { IsBackground = true }.Start();
+        }
+
+        static readonly Dictionary<long, List<Market.Rates>> feed = new Dictionary<long, List<Market.Rates>>(); // closed hours never change
+
+        // Three hours, because a busy hour leaves some items out. Runs in the background.
+        static void RenewList(MarketList l)
+        {
+            var hours = new List<List<Market.Rates>>();
+            long end = 0;
+            for (int back = 1; back <= 4 && hours.Count < 3; back++)
+            {
+                long hour = Market.Hour(DateTime.UtcNow, back);
+                List<Market.Rates> x;
+                if (!feed.TryGetValue(hour, out x))
+                    try
+                    {
+                        using (var web = new WebClient { Encoding = Encoding.UTF8 })
+                        {
+                            web.Headers[HttpRequestHeader.UserAgent] = "AutoCraft";
+                            x = Market.Read(web.DownloadString(Market.Url(hour)));
+                            if (x.Count > 0) feed[hour] = x;
+                        }
+                    }
+                    catch (WebException) { continue; }
+                if (x.Count == 0) continue;
+                if (end == 0) end = hour + 3600;
+                hours.Add(x);
+            }
+            foreach (long old in feed.Keys.Where(k => k < end - 6 * 3600).ToList()) feed.Remove(old);
+            l.Renew(hours, end);
         }
 
         MarketLeague Prices() { return list == null ? null : list.For(app.League); }
@@ -323,7 +362,7 @@ namespace AutoCraft
                 if (l.Get(mktAt) == null) mktAt = rows.Count > 0 ? rows[0].Item.Id : l.Items[0].Id;
                 table.Content = PriceTable(rows, found, narrow == true, fill);
                 detail.Content = PriceDetail(new Quote(l, l.Get(mktAt), Unit), l);
-                foot.Content = Ui.Hint("Exchange prices: public trade history of the game. Uniques and tablets: poe.ninja, asking prices.");
+                foot.Content = Ui.Hint("Exchange prices: public trade history of the game. Uniques and tablets: poe.ninja, asking prices" + (list.Made() < list.Until() ? ", from " + list.Made().ToLocalTime().ToString((list.Until() - list.Made()).TotalHours > 20 ? "d MMM HH:mm" : "HH:mm", CultureInfo.InvariantCulture) : "") + ".");
             };
             mktFill = fill;
 

@@ -193,7 +193,7 @@ Prices of everything on the currency exchange, plus uniques and tablets, in chao
 - The list is new every hour. The last one is kept as `market.json.gz`, so it also opens without internet.
 - Exchange prices are what players really paid, from GGG's public trade history. Prices of uniques and tablets are asking prices from [poe.ninja](https://poe.ninja). A price with few trades or few items on sale is marked, because it can be off.
 - Rare gear and waystones have no price here, because each one is different.
-- `.github/workflows/market.yml` makes the list on GitHub once an hour and puts it on the branch `market-data`. The app only reads that one file.
+- `.github/workflows/market.yml` makes the list on GitHub once an hour and puts it on the branch `market-data`. GitHub often skips planned runs, so the app also reads the newest hours of GGG's feed itself when the file is old. It never asks poe.ninja.
 
 ## Rebuilding from source
 
