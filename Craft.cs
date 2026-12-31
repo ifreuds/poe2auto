@@ -128,7 +128,7 @@ namespace AutoCraft
                 if (b != null) { name = b.Name; kind = b.Kind; }
             }
             var s = new CraftShot { Time = now.ToString("yyyy-MM-ddTHH:mm:ss"), Base = name, Kind = kind, Class = it.ItemClass, Rarity = it.Rarity, Level = it.Level, Corrupted = it.Corrupted, Text = text.Replace("\r\n", "\n").Trim() };
-            s.Mods = CraftParser.Parse(text).Select(b => mods.Find(kind, b)).Select(r => (r.IsPrefix ? "P " : "S ") + r).ToList();
+            s.Mods = mods.Rolls(kind, text).Select(r => (r.IsPrefix ? "P " : "S ") + r).ToList();
             return s;
         }
 

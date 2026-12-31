@@ -5,8 +5,8 @@ A crafting helper for Path of Exile 2. Double-click `AutoCraft.exe` and pick wha
 - **Waystones**: crafts a whole stash tab, then sorts it into your tabs.
 - **Tablets**: finds out what crafting is worth with your prices, then crafts and sorts one tab.
 - **Gear rolling**: rolls one piece of jewellery, armour or a weapon with Chaos Orbs until a modifier you picked lands, and keeps a profit log.
-- **Mod book**, **Crafting log**, **Tablet chances**, **Price check** (F10 by default), **Market prices** and **Stash search** (builds, saves and copies texts for the search box of the game's stash).
-- **Quick wheel** (F4 by default, or a mouse button): opens around the mouse over the game. Hold the key, move to a name and let go. It fills in a saved search or sends one chat command such as `/hideout`. Set it up at Stash search > Quick wheel.
+- **Mod book**, **Crafting log**, **Tablet chances**, **Price check** (F10 by default), **Market prices** and **Stash search (Regex)** (builds, saves and copies texts for the search box of the game's stash).
+- **Quick wheel** (F4 by default, or a mouse button): opens around the mouse over the game. Hold the key, move to a name and let go. It fills in a saved search or sends one chat command such as `/hideout`. A shortcut can also have a key of its own, which does it at once without the wheel. Set it up on the page Quick wheel.
 
 The menu on the left is on every page. **Hide menu** folds it to small pictures.
 

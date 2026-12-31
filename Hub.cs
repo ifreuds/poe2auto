@@ -57,7 +57,7 @@ namespace AutoCraft
 
     public partial class Hub : Window
     {
-        public const string Version = "1.16"; // raise with every build that is handed out
+        public const string Version = "1.17"; // raise with every build that is handed out
 
         string page = "home", kind = "way", view = "craft"; // page: home / craft / jewel / mods / price / market / search / wheel / settings, see PlaceNow()
         int mode;          // 0 craft and sort, 1 craft only, 2 sort only
@@ -104,14 +104,18 @@ namespace AutoCraft
             if (demo) { var free = new Canvas(); free.Children.Add(root); Content = free; } // not cut off at the edge of a small screen
             else Content = root;
             if (!demo) Icons.DownloadInBackground(Dispatcher);
+            HubTimes.Mark("before the files");
             string problem = Load();
+            HubTimes.Mark("the files are read");
             if (app.LookForUpdates) LookForUpdate(false);
             if (!demo) LoadList();
             foreach (TabRef t in new[] { app.Currency, way.Source, tab.Source }) if (t.Folder.Set) lastFolder = t.Folder;
             loaded = true;
+            HubTimes.Mark("the prices are read");
             ApplyShared();
             Topmost = app.OnTop;
             Render();
+            HubTimes.Mark("the home page is made");
             if (problem != null) Toast(problem, null, null);
             SourceInitialized += delegate
             {
@@ -143,7 +147,7 @@ namespace AutoCraft
             CommitName();
             commitName = null;
             if (keyAsk != null && (page != "settings" || settingsAt != "keys") && page != "wheel") EndKeyAsk(null);
-            body.Child = WithMenu(page == "home" ? Home() : page == "settings" ? Settings() : page == "jewel" ? Gear() : page == "mods" ? Page(TopBar("Mod book", null, null), ModBook()) : page == "price" ? Page(TopBar("Price check", null, null), PricePage()) : page == "market" ? Page(TopBar("Market prices", null, null), MarketPage()) : page == "search" ? Page(TopBar("Stash search", SearchTop(), Link("Quick wheel", () => Go("wheel"))), SearchPage()) : page == "wheel" ? Page(TopBar("Quick wheel", null, Link("Stash search", () => Go("search"))), WheelPage()) : Crafter());
+            body.Child = WithMenu(page == "home" ? Home() : page == "settings" ? Settings() : page == "jewel" ? Gear() : page == "mods" ? Page(TopBar("Mod book", null, null), ModBook()) : page == "price" ? Page(TopBar("Price check", null, null), PricePage()) : page == "market" ? Page(TopBar("Market prices", null, null), MarketPage()) : page == "search" ? Page(TopBar("Stash search (Regex)", SearchTop(), ToWheel()), SearchPage()) : page == "wheel" ? Page(TopBar("Quick wheel and keys", null, Link("Stash search", () => Go("search"))), WheelPage()) : Crafter());
             if (loaded && !demo) Dispatcher.BeginInvoke((Action)GuideFirstTime, DispatcherPriority.Background);
         }
 
@@ -170,6 +174,32 @@ namespace AutoCraft
             if (scrolled.TryGetValue(key, out at)) s.Loaded += delegate { s.ScrollToVerticalOffset(at); };
             s.ScrollChanged += delegate(object o, ScrollChangedEventArgs e) { if (e.VerticalChange != 0 && s.IsLoaded) scrolled[key] = s.VerticalOffset; };
             return s;
+        }
+
+        // A long list: the rows down to the lower edge are drawn at once, the others follow between the clicks. key: as in Keep, high: about the height of a row.
+        void FillRows(Panel to, string key, double high, IEnumerable<Func<UIElement>> rows)
+        {
+            double at;
+            scrolled.TryGetValue(key, out at);
+            double seen = (at + (double.IsNaN(root.Height) ? root.ActualHeight : root.Height)) / high;
+            var later = new Queue<Action>();
+            foreach (Func<UIElement> x in rows)
+            {
+                Func<UIElement> row = x;
+                if (to.Children.Count <= seen) { to.Children.Add(row()); continue; }
+                var b = new Border { MinHeight = high };
+                to.Children.Add(b);
+                later.Enqueue(() => { b.Child = row(); b.MinHeight = 0; });
+            }
+            Action next = null;
+            next = () =>
+            {
+                if (!to.IsLoaded) return; // another page is open
+                var w = System.Diagnostics.Stopwatch.StartNew();
+                while (later.Count > 0 && w.ElapsedMilliseconds < 8) later.Dequeue()();
+                if (later.Count > 0) Dispatcher.BeginInvoke(next, DispatcherPriority.Background);
+            };
+            if (later.Count > 0) Dispatcher.BeginInvoke(next, DispatcherPriority.Background);
         }
 
         void Toast(string text, string action, Action what)
