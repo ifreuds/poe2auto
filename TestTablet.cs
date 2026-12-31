@@ -452,8 +452,51 @@ namespace AutoCraft
             own.Price = 5; Plan(c); Check(c.Plan.Prices.Count == 0 && !c.Plan.Kind(roll(wide.Highest, new[] { arm, wide.Text })).Good, "below a normal tablet it needs marks");
             own.Price = 90; l.Marks.Clear(); Plan(c);
             Check(l.Ready && c.Next(new TabletItem { IsTablet = true, Type = "Abyss", Rarity = "Normal", UsesLeft = 10 }, mods) != null, "one combination is enough to craft");
+            // high rolls with the same price are one group again
+            l = new TabletList { Type = "Abyss", Name = "Secret name", Normal = P(7, false) }; l.Mark(wide.Text, TabletMark.Top); l.Marks[0].High = wide.Highest; l.Mark(me, TabletMark.Good);
+            Func<TabletPrice, TabletPrice> dated = p => { p.Date = "2026-12-31"; p.League = "Test"; return p; };
+            l.Put(dated(P(10, false, W(wide.Text, 0)))); l.Put(dated(P(15, false, W(wide.Text, wide.Highest)))); c = Config(l);
+            Func<int, TabletKind> of = r => c.Plan.Kind(roll(r, new[] { wide.Text }));
+            Check(of(wide.Lowest) != of(wide.Highest) && of(wide.Lowest).Same.Count == 0, "different prices: two groups");
+            l.Prices[1].Price = 10; Plan(c);
+            Check(of(wide.Lowest) == of(wide.Highest) && of(wide.Lowest).Same.Count == 1 && of(wide.Highest).Mods[0].Min == 0, "the same price for high rolls: one group");
+            BookTests(l, dated, me);
             l = new TabletList { Type = "Abyss", Normal = P(7, false) }; l.Mark(me, TabletMark.Good); l.Put(P(3, false, W(me, 0))); l.Put(P(3, false, W(me, 0), W(pits, 0))); c = Config(l);
             Check(c.Plan.Advice(new TabletItem[0], p => true).Count == 0, "the last good mark is never taken away");
+        }
+
+        // The price book for a friend.
+        static void BookTests(TabletList l, Func<TabletPrice, TabletPrice> dated, string me)
+        {
+            dated(l.Normal); l.Alone.Add(dated(P(12, true, W(me, 0)))); l.Prices[0].ByHand = true; l.Prices[0].Coin = TabletConfig.Divine; l.Prices[0].Price = 2.5;
+            var other = P(99, false, W(me, 0)); other.League = "Old one"; other.Date = "2026-11-01"; l.Put(other);
+            string text = TabletBook.Of(l, "Test").Message();
+            TabletBook b = TabletBook.Read("> hi, here:\r\n" + text + "\r\nhave fun", mods);
+            Check(b != null && b.Type == "Abyss" && b.League == "Test" && b.Marks.Count == 2 && b.Marks[0].High == l.Marks[0].High && b.Prices.Count == 2 && b.Alone.Count == 1 && b.Normal.Price == 7 && b.To == "2026-12-31" && b.Prices[0].ByHand && b.Prices[0].Price == 2.5 && b.Prices[0].Coin == TabletConfig.Divine && b.Prices[1].Key() == l.Prices[1].Key(), "a price book survives the trip, without the prices of another league, " + text.Length + " letters");
+            Check(!text.Contains("Secret") && !Plain(text).Contains("Secret"), "the name of the list stays at home");
+            var mine = new TabletList { Type = "Abyss" }; mine.Mark(l.Marks[0].Mod, TabletMark.With); mine.Put(P(77, false, W(l.Marks[0].Mod, 0))); mine.Normal = P(5, false);
+            b.Into(mine);
+            Check(mine.Prices.Count == 2 && mine.Prices[0].Price == 77 && mine.LevelOf(l.Marks[0].Mod) == TabletMark.With && mine.LevelOf(me) == TabletMark.Good && mine.Normal.Price == 5 && mine.Alone.Count == 1, "own prices and marks stay");
+            b.Into(mine); Check(mine.Prices.Count == 2 && mine.Alone.Count == 1, "adding it twice changes nothing");
+            Check(TabletBook.Read(null, mods) == null && TabletBook.Read("hello", mods) == null && TabletBook.Read("ACP1:abcd", mods) == null && TabletBook.Read(text.Substring(0, text.Length - 40), mods) == null, "other or damaged text is refused");
+            Check(TabletBook.Read(Packed("Abyss\nTest\n+Unknown modifier\np 5 0 20261231 00 0:0\np 9999999 0 20261231 00 0:0\nn 7 0 20261231 00"), mods).Skipped == 2 && TabletBook.Read(Packed("Abyss\nTest\n+Unknown modifier\np 5 0 20261231 00 0:0\nn 7 0 20261231 00"), mods).Skipped == 1 && TabletBook.Read(Packed("Abyss\nTest\n+" + new string('x', 500000)), mods) == null, "unknown modifiers are left out, nonsense and huge texts are refused");
+            var many = new TabletList { Type = "Abyss" }; var dice = new Random(4); List<TabletMod> can = mods.For("Abyss");
+            while (many.Prices.Count < 40) { TabletPrice p = dated(P(dice.Next(1, 90), false, can.OrderBy(m => dice.Next()).Take(3).Select(m => W(m.Text, 0)).ToArray())); if (p.Problem(mods).Length == 0) many.Put(p); }
+            text = TabletBook.Of(many, "Test").Message();
+            Check(TabletBook.Read(text, mods).Prices.Count == 40, "40 combinations take " + text.Length + " letters");
+        }
+
+        static string Plain(string text)
+        {
+            string s = text.Substring(text.IndexOf(TabletBook.Tag) + 5).Trim().Replace('-', '+').Replace('_', '/');
+            using (var z = new StreamReader(new System.IO.Compression.DeflateStream(new MemoryStream(Convert.FromBase64String(s + new string('=', (4 - s.Length % 4) % 4))), System.IO.Compression.CompressionMode.Decompress))) return z.ReadToEnd();
+        }
+
+        static string Packed(string plain)
+        {
+            var to = new MemoryStream();
+            using (var z = new System.IO.Compression.DeflateStream(to, System.IO.Compression.CompressionMode.Compress)) { byte[] b = System.Text.Encoding.UTF8.GetBytes(plain); z.Write(b, 0, b.Length); }
+            return TabletBook.Tag + Convert.ToBase64String(to.ToArray()).TrimEnd('=').Replace('+', '-').Replace('/', '_');
         }
 
         static readonly System.Web.Script.Serialization.JavaScriptSerializer ser = new System.Web.Script.Serialization.JavaScriptSerializer();

@@ -1,2 +1,3 @@
-Tablets, step 1: "Add a combination" saves a combination and its price by hand, for example one you found on the trade site. You can set a lowest roll.
-Tablets: a combination with a price above a normal tablet counts as good, even when none of its modifiers is marked. The app finds it while crafting and sorting.
+Tablets, step 3: the same modifiers with low and high rolls are one entry now, with a price for each part. It says where the roll is split.
+Tablets: when low and high rolls have the same price, they are one group again, also in the tab. "Split by roll" takes them apart.
+Tablets: "Share" copies your marks and prices as text for a friend. They click "Add a friend's prices" and see everything before it is added. Own prices always stay.

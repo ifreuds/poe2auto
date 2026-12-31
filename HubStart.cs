@@ -256,6 +256,26 @@ namespace AutoCraft
             if (tab.List.Prices.Count != prices + 1 || !MakePlan(tab).Prices.Any(x => x.ByHand && x.Mods.Count == 2)) throw new Exception("the combination is not used");
             take("22-tab-marks-added"); toast.Child = null; view = "plan"; take("23-tab-plan-added"); view = "prices";
             tab.List.Prices.RemoveAll(x => x.ByHand);
+            // the same modifiers with a split roll are one entry
+            tab.List.Marks.First(m => m.Mod == omens).High = 45;
+            List<TabletPrice> keepPrices = tab.List.Prices.ToList();
+            tab.List.Prices.RemoveAll(x => x.Mods.Any(m => m.Mod == omens));
+            view = "found"; take("25-tab-found-split");
+            Came two2 = CameOut(MakePlan(tab)).First(x => x.Kind.Mods.Any(m => m.Mod == omens && m.Min == 45));
+            Action<int> both = min => tab.List.Put(new TabletPrice { Mods = two2.Kind.Mods.Select(m => new WantedMod { Mod = m.Mod, Min = m.Mod == omens ? min : m.Min }).ToList(), Price = 25, Coin = TabletConfig.Chaos, Date = DateTime.Now.ToString("yyyy-MM-dd"), League = app.League });
+            both(0); both(45); take("25-tab-found-same"); Press(this, "Split by roll");
+            if (tab.List.Prices.Count(x => x.Price == 25) != 1) throw new Exception("split by roll keeps both prices");
+            tab.List.Prices = keepPrices; tab.List.Marks.First(m => m.Mod == omens).High = 0;
+            // the price book of a friend
+            foreach (TabletPrice x in new[] { tab.List.Normal, tab.List.Magic, tab.List.Nothing }) { x.Date = DateTime.Now.ToString("yyyy-MM-dd"); x.League = app.League; }
+            TabletBook present = TabletBook.Read(TabletBook.Of(tab.List, app.League).Message(), tabMods);
+            if (present == null || present.Prices.Count != tab.List.Prices.Count) throw new Exception("the price book is not complete");
+            int listsBefore = tab.Lists.Count;
+            OpenGift(present); take("26-tab-book"); Press(this, "Into " + tab.List.Name); take("26-tab-book-into"); Press(this, "A new list"); Press(this, "Add as a new list");
+            if (tab.Lists.Count != listsBefore + 1 || tab.List.Prices.Count != present.Prices.Count) throw new Exception("the price book is not a new list");
+            Press(this, "Undo"); toast.Child = null;
+            if (tab.Lists.Count != listsBefore) throw new Exception("undo keeps the list of the friend");
+            o = tab.List.Last;
             view = "worth"; take("25-tab-result");
             var clock2 = System.Diagnostics.Stopwatch.StartNew(); for (int i = 0; i < 10; i++) MakePlan(tab); Console.WriteLine("a tablet plan takes " + clock2.ElapsedMilliseconds / 10.0 + " ms");
             view = "craft"; take("25-tab-where");

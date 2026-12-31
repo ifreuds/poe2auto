@@ -137,6 +137,7 @@ namespace AutoCraft
             Action lists = () => Go("craft", "lists");
             int open = Spots().Count(s => !s.Ok) + (app.Currency.Tab.Set ? 0 : 1);
             if (view == "setup") return Page(TopBar("Tablet setup", null, Link(tab.List == null ? "Tablet lists" : "Back to " + tab.List.Name, () => { if (tab.List == null) lists(); else OpenList(tab.ListAt); })), Setup());
+            if (view == "book" && gift != null && !running) return Page(TopBar("A friend's prices", null, Link("All lists", () => { gift = null; lists(); })), GiftPage());
             if (tab.List == null || view == "lists" && !running)
                 return Page(TopBar("Tablets", null, Right(Ui.Row(Link(open > 0 ? "Setup (" + open + ")" : "Setup", () => Go("craft", "setup")), Link("Tablet chances", () => Visit("odds"))))), ListsPage());
             if (oddsState == "" && (tabOdds == null || tabOdds.Old())) FetchOdds();
@@ -167,7 +168,7 @@ namespace AutoCraft
                 types.Children.Add(b.At(6, 0, 6, 12));
             }
             var p = Ui.Col(Ui.Text("What do you craft today?", 32, null, true), Ui.Text("One list for one kind of tablet. A run uses only the list you open.", 16, Ui.Dim).At(2, 4, 0, 22),
-                tab.Lists.Count > 0 ? cards : null, Ui.Row(Ui.Text(tab.Lists.Count > 0 ? "Start a new list" : "Start your first list", 18, null, true), Ui.Hint("Click the tablet you craft.").At(12, 2)).At(0, 4, 0, 12), types);
+                tab.Lists.Count > 0 ? cards : null, Ui.Row(Ui.Text(tab.Lists.Count > 0 ? "Start a new list" : "Start your first list", 18, null, true), Ui.Hint("Click the tablet you craft.").At(12, 2)).At(0, 4, 0, 12), types, AtLeft(Ui.Add("Add a friend's prices", OpenGift)).At(-8, 4));
             p.MaxWidth = 1500;
             return Keep("tablists", p.At(28, 10, 24, 24));
         }
@@ -206,7 +207,7 @@ namespace AutoCraft
                 Changed();
                 Toast("List deleted: " + l.Name, "Undo", () => { tab.Lists.Insert(Math.Min(at, tab.Lists.Count), l); tab.ListAt = was; Changed(); });
             }, NameInk);
-            var small = Ui.Row(copyIt, binIt.At(2));
+            var small = Ui.Row(Ui.Icon(ShareIcon, "Share the prices of " + l.Name, () => ShareBook(l), NameInk), copyIt.At(2), binIt.At(2));
             small.HorizontalAlignment = HorizontalAlignment.Left; small.VerticalAlignment = VerticalAlignment.Top;
             var both = new Grid();
             both.Children.Add(card); both.Children.Add(small.At(14, 14));
@@ -253,7 +254,7 @@ namespace AutoCraft
             if (alone) head.Children.Add(Ui.Row(Ui.Line(SearchIcon, 16, Ui.Ink).At(0, 1, 6), Ui.Text("What does one modifier sell for alone, on a magic tablet? Click its magnifier, then type the price.", 14), Ui.Row(Ui.Text("Green", 14, GoodInk, true), Ui.Hint("is more than a normal tablet.").At(5)).At(12)).At(0, 0, 0, 10));
             Button ok = Ui.Primary("Craft with these", () => { if (!l.Ready) { Toast("Mark at least one modifier as Top or Good first.", null, null); return; } Save(); Go("craft", "craft"); });
             ok.Opacity = l.Ready ? 1 : 0.5;
-            var links = Ui.Row(l.Prices.Count > 0 ? Link(Many(l.Prices.Count, "saved price"), () => { Save(); Go("craft", "plan"); }) : null, LeagueLink());
+            var links = Ui.Row(l.Prices.Count > 0 ? Link(Many(l.Prices.Count, "saved price"), () => { Save(); Go("craft", "plan"); }) : null, Link("Share", () => ShareBook(l)), LeagueLink());
             links.Children.Insert(0, Ui.Add("Add a combination", StartMix).At(0, 0, 14));
             links.VerticalAlignment = VerticalAlignment.Center;
             var foot = Ui.Split(links.At(-10), ok).At(0, 12);
@@ -624,11 +625,21 @@ namespace AutoCraft
 
             var rows = Ui.Col();
             List<Came> low = first.Where(x => plan.Below(x.Kind)).ToList();
-            foreach (Came x in first.Except(low)) rows.Children.Add(CameRow(x, plan, near, says, changed));
+            // the same modifiers with other rolls belong together, at the place of the best one
+            low = low.Where(x => first.Where(y => SameMods(x.Kind, y.Kind)).All(y => low.Contains(y))).ToList();
+            var done = new HashSet<Came>();
+            Action<List<Came>, Came> put = (from, x) =>
+            {
+                if (!done.Add(x)) return;
+                List<Came> together = from.Where(y => SameMods(x.Kind, y.Kind)).OrderByDescending(y => y.Kind.Mods.Sum(w => w.Min)).ToList();
+                foreach (Came y in together) done.Add(y);
+                rows.Children.Add(together.Count == 1 ? CameRow(x, plan, near, says, changed) : CameCard(together, plan, near, says, changed));
+            };
+            foreach (Came x in first.Except(low).ToList()) put(first, x);
             if (low.Count > 0)
             {
                 rows.Children.Add(Ui.Col(Ui.Text("Below a normal tablet (" + SayPrice(l.Normal) + ")", 16, Ui.Amber, true), Ui.Hint(Many(low.Sum(x => x.All.Count), "tablet") + " in " + Many(low.Count, "combination") + ". Crafting these lost money.")).At(4, 10, 0, 8));
-                foreach (Came x in low) rows.Children.Add(CameRow(x, plan, near, says, changed));
+                foreach (Came x in low) put(first, x);
             }
             if (rest.Count > 0)
             {
@@ -636,11 +647,11 @@ namespace AutoCraft
                 more.HorizontalAlignment = HorizontalAlignment.Left;
                 AutomationProperties.SetName(more, seenRest ? "Hide the rest" : "Show the rest");
                 rows.Children.Add(more.At(0, 4));
-                if (seenRest) foreach (Came x in rest) rows.Children.Add(CameRow(x, plan, near, says, changed));
+                if (seenRest) foreach (Came x in rest) put(rest, x);
             }
             if (good.Count == 0) rows.Children.Add(Ui.Text("None of these tablets has a Top or Good modifier.", 16, Ui.Dim).At(0, 10));
             int some = good.Sum(x => x.All.Count), count = all.Sum(x => x.All.Count);
-            FrameworkElement head = Ui.Col(Ui.Text(some + " of " + Many(count, "tablet") + (some == 1 ? " has" : " have") + " something good, in " + Many(good.Count, "combination"), 20, null, true),
+            FrameworkElement head = Ui.Col(Ui.Text(some + " of " + Many(count, "tablet") + (some == 1 ? " has" : " have") + " something good, in " + Many(good.Select(x => string.Join("|", x.Kind.Mods.Select(m => m.Mod).ToArray()) + x.Kind.Magic).Distinct().Count(), "combination"), 20, null, true),
                 Ui.Hint("Start at the top. The app remembers every price for the next run.")).At(0, 0, 0, 12);
             // the rows stay where they are while prices are typed; this puts the best first again
             shown = InTurn(plan, first.Select(x => x.Kind));
@@ -665,8 +676,40 @@ namespace AutoCraft
             return Ui.Columns(new double[] { 0, 16, 320 }, Ui.Box(left, 22), null, Ui.Box(Keep("foundside", right), 22)).At(28, 4, 24, 24);
         }
 
-        // One combination: how many, what is on it, what it is worth, and the price field.
-        FrameworkElement CameRow(Came x, TabletPlan plan0, Action<Came> near, List<Action<TabletPlan>> says, Action changed)
+        static bool SameMods(TabletKind a, TabletKind b) { return a.Magic == b.Magic && a.Mods.Select(m => m.Mod).SequenceEqual(b.Mods.Select(m => m.Mod)); }
+
+        // Which rolls a group is for, where the player split them: "Abyssal Depths 18% or more".
+        string RollsOf(TabletKind k)
+        {
+            if (k.Same.Count > 0) return "";
+            var l = new List<string>();
+            foreach (WantedMod w in k.Mods)
+            {
+                TabletMark mark = tab.List.Marks.FirstOrDefault(m => m.Mod == w.Mod);
+                if (mark == null || mark.High <= 0) continue;
+                TabletMod m2 = tabMods.Get(w.Mod);
+                l.Add(m2.Short + (w.Min >= mark.High ? " " + mark.High : " below " + mark.High) + (m2.Text.Contains(")%") ? "%" : "") + (w.Min >= mark.High ? " or more" : ""));
+            }
+            return string.Join(", ", l.ToArray());
+        }
+
+        // The same modifiers, split by their rolls: the names once, then one line for each price.
+        FrameworkElement CameCard(List<Came> l, TabletPlan plan0, Action<Came> near, List<Action<TabletPlan>> says, Action changed)
+        {
+            var names = new WrapPanel();
+            foreach (WantedMod w in l[0].Kind.Mods.OrderByDescending(m => tab.List.LevelOf(m.Mod)).ThenBy(m => m.Mod, StringComparer.Ordinal))
+            {
+                TabletMod m = tabMods.Get(w.Mod); int level = tab.List.LevelOf(m.Text);
+                names.Children.Add(new Border { Background = ChipBack, CornerRadius = new CornerRadius(7), Padding = new Thickness(8, 3, 9, 3), ToolTip = m.Text, Child = Ui.Row(new Border { Width = 7, Height = 7, CornerRadius = new CornerRadius(4), Background = LevelInk(level), VerticalAlignment = VerticalAlignment.Center }.At(0, 1, 7), Ui.Text(m.Short, 14, null, true)) }.At(0, 2, 6, 2));
+            }
+            names.Children.Add(Ui.Hint("one price for each part of the roll").At(4, 6));
+            var p = Ui.Col(names.At(12, 4, 0, 2));
+            foreach (Came x in l) p.Children.Add(CameRow(x, plan0, near, says, changed, true));
+            return new Border { Background = Ui.Raised, CornerRadius = new CornerRadius(12), Padding = new Thickness(0, 3, 0, 0), Margin = new Thickness(0, 0, 0, 7), Child = p };
+        }
+
+        // One combination: how many, what is on it, what it is worth, and the price field. inside: a line of a card, the names are above it.
+        FrameworkElement CameRow(Came x, TabletPlan plan0, Action<Came> near, List<Action<TabletPlan>> says, Action changed, bool inside = false)
         {
             TabletList l = tab.List;
             TabletKind k = x.Kind;
@@ -679,6 +722,7 @@ namespace AutoCraft
                 double[] rolls = x.All.Select(t => t.Item.Has(m)).Where(r => r != null).Select(r => r.Roll).ToArray();
                 string range = !m.HasRange || rolls.Length == 0 ? "" : (rolls.Min() == rolls.Max() ? "" : Num(rolls.Min()) + "-") + Num(rolls.Max()) + (m.Text.Contains(")%") ? "%" : "");
                 wanted.Add(new WantedMod { Mod = w.Mod, Min = range.Length == 0 || rolls.Min() <= m.Lowest ? 0 : (int)rolls.Min() });
+                if (inside) { if (range.Length > 0) chips.Children.Add(Ui.Text((chips.Children.Count > 0 ? ", " : "") + m.Short + " " + range, 13, Ui.Dim)); continue; }
                 TextBlock name = Ui.Text(m.Short, 14); name.TextWrapping = TextWrapping.NoWrap;
                 var chip = new Border { Background = ChipBack, CornerRadius = new CornerRadius(7), Padding = new Thickness(8, 3, 9, 3), ToolTip = m.Text + "\n" + (l.LevelOf(m.Text) == 0 ? "Not marked, part of a combination with your price" : LevelName(l.LevelOf(m.Text))),
                     Child = Ui.Row(new Border { Width = 7, Height = 7, CornerRadius = new CornerRadius(4), Background = LevelInk(l.LevelOf(m.Text)), VerticalAlignment = VerticalAlignment.Center }.At(0, 1, 7), name, range.Length > 0 ? Ui.Text(range, 14, Ui.Dim).At(6) : null) };
@@ -692,6 +736,8 @@ namespace AutoCraft
                 n.Opacity = chips.Opacity = under ? 0.6 : 1;
                 say.Text = now.Own != null ? (under ? "Below a normal tablet" : "Your price") + (now.Own.Old(app.League, DateTime.Now) ? ", older than a week or from another league" : "") : now.Low != null ? "At least " + SayPrice(now.Low) + ", like " + Brief(now.Low.Mods) + (now.Low.Magic && !now.Magic ? " as magic" : "")
                     : now.High != null ? "Below " + SayPrice(now.High) + ", the price of " + Brief(now.High.Mods) : "No price yet";
+                if (!inside && now.Same.Count > 0) say.Text += ", the same for all rolls";
+                else if (!inside && RollsOf(now).Length > 0) say.Text += ", for " + RollsOf(now);
                 say.Foreground = now.Own != null ? (under || now.Own.Old(app.League, DateTime.Now) ? Ui.Amber : GoodInk) : now.Low != null ? TopInk : Ui.Dim;
             };
             tell(plan0);
@@ -703,6 +749,8 @@ namespace AutoCraft
                 if (p.Price + p.Coin == was) return;
                 was = p.Price + p.Coin;
                 l.Put(p);
+                // one price for all rolls stays one
+                foreach (TabletPrice same in k.Same) { TabletPrice mine = l.Prices.FirstOrDefault(y => y.Magic == same.Magic && y.Key() == same.Key()); if (mine != null) { mine.Price = p.Price; mine.Coin = p.Coin; mine.Date = p.Date; mine.League = p.League; if (p.Price <= 0) l.Prices.Remove(mine); } }
                 if (p.Price > 0) tab.PriceIn = p.Coin; else l.Prices.Remove(p);
                 Save();
             };
@@ -710,9 +758,11 @@ namespace AutoCraft
             Button look = Ui.Raw(Ui.Text("Trade search", 14), () => CheckPrice(wanted, k.Magic ? "magic" : "rare"), Ui.Hover, Ui.Picked, Ui.Picked, 9, 34, 11);
             look.VerticalAlignment = VerticalAlignment.Center;
             AutomationProperties.SetName(look, "Trade search, " + Brief(k.Mods));
-            var words = Ui.Col(k.Magic ? Rarity(true) : null, chips, say.At(1, 1)); words.VerticalAlignment = VerticalAlignment.Center;
+            Button apartIt = k.Same.Count == 0 ? null : Ui.Raw(Ui.Text("Split by roll", 13, Ui.Dim), () => { foreach (TabletPrice same in k.Same) l.Prices.RemoveAll(y => y.Magic == same.Magic && y.Key() == same.Key()); Save(); Render(); }, Ui.None, Ui.Hover, Ui.Picked, 7, 22, 6);
+            var under2 = Ui.Row(say.At(1, 1), apartIt == null ? null : apartIt.At(6));
+            var words = inside ? Ui.Col(Ui.Text(RollsOf(k), 14, null, true), chips, say) : Ui.Col(k.Magic ? Rarity(true) : null, chips, under2); words.VerticalAlignment = VerticalAlignment.Center;
             var line = Ui.Columns(new double[] { 5, 48, 0, 116, 126 }, new Border { Width = 5, CornerRadius = new CornerRadius(3), Background = x.Color }, n.At(12), words, look.Center(), PriceField(new Border(), Brief(k.Mods), p, keep, tellAll));
-            var row = new Border { Background = Ui.Raised, CornerRadius = new CornerRadius(12), Padding = new Thickness(7, 5, 8, 5), Margin = new Thickness(0, 0, 0, 7), Child = line };
+            var row = new Border { Background = Ui.Raised, CornerRadius = new CornerRadius(12), Padding = new Thickness(7, 5, 8, 5), Margin = new Thickness(0, 0, 0, inside ? 0 : 7), Child = line };
             row.MouseEnter += (o, e) => near(x); row.MouseLeave += (o, e) => near(null);
             return row;
         }
@@ -766,7 +816,7 @@ namespace AutoCraft
             fill();
             var left = Ui.Col(Ui.Text("Your saved prices", 18, null, true), Ui.Hint("Change one here and the plan follows. An empty field removes it.").At(0, 2, 0, 8));
             List<TabletPrice> used = MakePlan(tab).Prices;
-            left.Children.Add(AtLeft(Ui.Add("Add a combination", StartMix)).At(-10, 0, 0, 4));
+            left.Children.Add(Ui.Row(Ui.Add("Add a combination", StartMix), Link("Share", () => ShareBook(l))).At(-10, 0, 0, 4));
             if (l.Prices.Count == 0) left.Children.Add(Ui.Text("None yet. They come from step 3, or add one by hand.", 16, Ui.Dim).At(0, 4, 0, 12));
             foreach (TabletPrice p in l.Prices.OrderByDescending(p => tab.InChaos(p)).ToList())
             {
