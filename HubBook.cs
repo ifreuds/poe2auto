@@ -54,7 +54,6 @@ namespace AutoCraft
             TabletList mine = bookTo >= 0 && bookTo < tab.Lists.Count ? tab.Lists[bookTo] : null;
             var rows = Ui.Col();
             Func<TabletPrice, double> chaos = p => tab.InChaos(p);
-            int stay = mine == null ? 0 : b.Prices.Count(p => TabletBook.Mine(mine, p) != null);
             foreach (TabletPrice p in b.Prices.OrderByDescending(chaos))
             {
                 TabletPrice own = mine == null ? null : TabletBook.Mine(mine, p);
@@ -98,7 +97,7 @@ namespace AutoCraft
                     side.Children.Add(Ui.Row(new Border { Width = 8, Height = 8, CornerRadius = new CornerRadius(4), Background = LevelInk(m.Level), VerticalAlignment = VerticalAlignment.Center }.At(0, 1, 8), t).At(0, 1));
                 }
             }
-            Button add = Ui.Primary(mine == null ? "Add as a new list" : "Add " + Many(b.Prices.Count - stay, "combination"), () =>
+            Button add = Ui.Primary(mine == null ? "Add as a new list" : "Add what I don't have", () =>
             {
                 string before = ser.Serialize(tab.Lists); int was = tab.ListAt;
                 TabletList to = mine;

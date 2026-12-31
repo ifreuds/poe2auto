@@ -737,7 +737,7 @@ namespace AutoCraft
                 say.Text = now.Own != null ? (under ? "Below a normal tablet" : "Your price") + (now.Own.Old(app.League, DateTime.Now) ? ", older than a week or from another league" : "") : now.Low != null ? "At least " + SayPrice(now.Low) + ", like " + Brief(now.Low.Mods) + (now.Low.Magic && !now.Magic ? " as magic" : "")
                     : now.High != null ? "Below " + SayPrice(now.High) + ", the price of " + Brief(now.High.Mods) : "No price yet";
                 if (!inside && now.Same.Count > 0) say.Text += ", the same for all rolls";
-                else if (!inside && RollsOf(now).Length > 0) say.Text += ", for " + RollsOf(now);
+                else if (!inside && say.Text.Length > 0 && RollsOf(now).Length > 0) say.Text = RollsOf(now) + ": " + char.ToLowerInvariant(say.Text[0]) + say.Text.Substring(1);
                 say.Foreground = now.Own != null ? (under || now.Own.Old(app.League, DateTime.Now) ? Ui.Amber : GoodInk) : now.Low != null ? TopInk : Ui.Dim;
             };
             tell(plan0);

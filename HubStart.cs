@@ -257,13 +257,13 @@ namespace AutoCraft
             take("22-tab-marks-added"); toast.Child = null; view = "plan"; take("23-tab-plan-added"); view = "prices";
             tab.List.Prices.RemoveAll(x => x.ByHand);
             // the same modifiers with a split roll are one entry
-            tab.List.Marks.First(m => m.Mod == omens).High = 45;
+            tab.List.Marks.First(m => m.Mod == omens).High = 50;
             List<TabletPrice> keepPrices = tab.List.Prices.ToList();
             tab.List.Prices.RemoveAll(x => x.Mods.Any(m => m.Mod == omens));
             view = "found"; take("25-tab-found-split");
-            Came two2 = CameOut(MakePlan(tab)).First(x => x.Kind.Mods.Any(m => m.Mod == omens && m.Min == 45));
+            Came two2 = CameOut(MakePlan(tab)).First(x => x.Kind.Mods.Any(m => m.Mod == omens && m.Min == 50));
             Action<int> both = min => tab.List.Put(new TabletPrice { Mods = two2.Kind.Mods.Select(m => new WantedMod { Mod = m.Mod, Min = m.Mod == omens ? min : m.Min }).ToList(), Price = 25, Coin = TabletConfig.Chaos, Date = DateTime.Now.ToString("yyyy-MM-dd"), League = app.League });
-            both(0); both(45); take("25-tab-found-same"); Press(this, "Split by roll");
+            both(0); both(50); take("25-tab-found-same"); Press(this, "Split by roll");
             if (tab.List.Prices.Count(x => x.Price == 25) != 1) throw new Exception("split by roll keeps both prices");
             tab.List.Prices = keepPrices; tab.List.Marks.First(m => m.Mod == omens).High = 0;
             // the price book of a friend
