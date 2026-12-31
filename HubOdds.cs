@@ -49,7 +49,7 @@ namespace AutoCraft
 
         void TrimLogs()
         {
-            foreach (string n in new[] { "tablet.log", "waystone.log", "jewel.log", "autocraft.log", "error.log" })
+            foreach (string n in new[] { "tablet.log", "waystone.log", "jewel.log", "read.log", "autocraft.log", "error.log" })
                 try { if (n != "tablet.log" || File.Exists(FilePath(RollFile))) LogFile.Trim(FilePath(n)); } catch { }
         }
 

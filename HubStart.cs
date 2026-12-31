@@ -104,6 +104,7 @@ namespace AutoCraft
             take("10-settings-checked");
             settingsAt = "bag"; take("11-settings-bag");
             settingsAt = "keys"; take("12-settings-keys");
+            app.Keys["price"] = "Ctrl+D"; app.Keys["item"] = "Ctrl+Shift+F7"; keyAsk = "start"; take("12-settings-keys-asking"); keyAsk = null; app.Keys.Clear();
             settingsAt = "league"; take("12-settings-league");
             newest = new Release { Version = Version }; settingsAt = "update"; take("12-settings-updated");
             newest = new Release { Version = "99.0", Notes = new List<string> { "Updates inside the app, no more unzipping.", "Rules can be dragged." } }; take("12-settings-update");

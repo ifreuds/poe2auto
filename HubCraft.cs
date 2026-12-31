@@ -97,7 +97,7 @@ namespace AutoCraft
             if (crafts.Count == 0)
             {
                 p.Children.Add(Ui.Text("What does your craft really cost?", 24, null, true));
-                p.Children.Add(Ui.Text("Start with a new item, or go on with one you rolled. Press F7 on it in the game after every step: the app sees what changed, asks what you used and adds up the cost.", 16, Ui.Dim).At(0, 8, 0, 24));
+                p.Children.Add(Ui.Text("Start with a new item, or go on with one you rolled. Press " + K("item") + " on it in the game after every step: the app sees what changed, asks what you used and adds up the cost.", 16, Ui.Dim).At(0, 8, 0, 24));
             }
             else
             {
@@ -241,7 +241,7 @@ namespace AutoCraft
             CraftShot shot = s == null ? r.First : s.After ?? r.Before(s);
             bool newest = s == r.Steps.LastOrDefault();
             if (shot == null)
-                return Ui.Col(Ui.Text(CraftName(r), 24, null, true), Ui.Text("The app does not know the item yet. Hover it in the game and press F7: name, stats and modifiers appear here, and every step keeps its own copy.", 16, Ui.Dim).At(0, 8, 0, 20), Key("F7", "saves the item under the mouse"));
+                return Ui.Col(Ui.Text(CraftName(r), 24, null, true), Ui.Text("The app does not know the item yet. Hover it in the game and press " + K("item") + ": name, stats and modifiers appear here, and every step keeps its own copy.", 16, Ui.Dim).At(0, 8, 0, 20), Key(K("item"), "saves the item under the mouse"));
             JewelItem it = shot.Text.Length > 0 ? JewelItem.Parse(shot.Text, jewelMods) : new JewelItem();
             Brush rarity = shot.Rarity == "Rare" ? Gold : shot.Rarity == "Magic" ? Blue : shot.Rarity == "Unique" ? Ui.Amber : Ui.Ink;
             string title = it.Name.Length > 0 ? it.Name : shot.Rarity == "Magic" && it.Base.Length > 0 ? it.Base : shot.Base;
@@ -291,9 +291,9 @@ namespace AutoCraft
 
         FrameworkElement KeyCard(CraftRecord r)
         {
-            var cap = new Border { Background = Ui.Main, CornerRadius = new CornerRadius(10), Width = 54, Height = 46, Child = Ui.Text("F7", 20, Brushes.White, true).Center(), VerticalAlignment = VerticalAlignment.Center, HorizontalAlignment = HorizontalAlignment.Left };
-            string what = r.Now() == null ? "Hover the item in the game and press F7 to save it." : tray.Count > 0 ? "Press F7 on the item to log what you picked." : "Use a currency, hover the item, press F7. The app finds what changed.";
-            return new Border { Background = Ui.Hex("#2a1613"), BorderBrush = Ui.Ember, BorderThickness = new Thickness(1.5), CornerRadius = new CornerRadius(16), Padding = new Thickness(14), Child = Ui.Columns(new double[] { 70, 0 }, cap, Ui.Text(what, 16)) };
+            var cap = new Border { Background = Ui.Main, CornerRadius = new CornerRadius(10), MinWidth = 54, Height = 46, Padding = new Thickness(10, 0, 10, 0), Child = Ui.Text(K("item"), 20, Brushes.White, true).Center(), VerticalAlignment = VerticalAlignment.Center, HorizontalAlignment = HorizontalAlignment.Left };
+            string what = r.Now() == null ? "Hover the item in the game and press " + K("item") + " to save it." : tray.Count > 0 ? "Press " + K("item") + " on the item to log what you picked." : "Use a currency, hover the item, press " + K("item") + ". The app finds what changed.";
+            return new Border { Background = Ui.Hex("#2a1613"), BorderBrush = Ui.Ember, BorderThickness = new Thickness(1.5), CornerRadius = new CornerRadius(16), Padding = new Thickness(14), Child = Ui.Columns(new double[] { Math.Max(70, 36 + 11 * K("item").Length), 0 }, cap, Ui.Text(what, 16)) };
         }
 
         // Counts and typed numbers, for example 150 Chaos Orbs in one step.
@@ -521,7 +521,7 @@ namespace AutoCraft
 
         FrameworkElement TrayEmpty(CraftRecord r)
         {
-            return Ui.Col(Ui.Text("Click what you used", 18, null, true), Ui.Hint("Then log the step here, or press F7 on the item in the game. " + PriceNote()).At(0, 2)).At(0, 14);
+            return Ui.Col(Ui.Text("Click what you used", 18, null, true), Ui.Hint("Then log the step here, or press " + K("item") + " on the item in the game. " + PriceNote()).At(0, 2)).At(0, 14);
         }
 
         FrameworkElement Tray(CraftRecord r)
@@ -571,13 +571,13 @@ namespace AutoCraft
             var foot = editing != null ? (FrameworkElement)buttons : Ui.Split(buttons, Ui.Row(Ui.Hint("Keep for the next step").At(0, 0, 6), Ui.Switch("Keep for the next step", keepTray, v => { keepTray = v; Render(); })));
             string title2 = editing != null ? "Step " + r.Number(editing) : "This step";
             var tall = Ui.Scroll(rows); tall.MaxHeight = 172;
-            return Ui.Col(Ui.Row(Ui.Text(title2, 18, null, true), editing != null ? null : Ui.Hint("Pressing F7 on the item logs it too, with how the item looks now.").At(14)).At(0, 0, 0, 8), tall, with, foot.At(0, 8)).At(0, 14);
+            return Ui.Col(Ui.Row(Ui.Text(title2, 18, null, true), editing != null ? null : Ui.Hint("Pressing " + K("item") + " on the item logs it too, with how the item looks now.").At(14)).At(0, 0, 0, 8), tall, with, foot.At(0, 8)).At(0, 14);
         }
 
         // ---------- snapshot, F7 ----------
 
         // One key press reads the item under the mouse once.
-        void Snapshot() { ReadUnderMouse("F7", (text, problem, at) => Snapped(text, problem)); }
+        void Snapshot() { ReadUnderMouse(K("item"), (text, problem, at) => Snapped(text, problem)); }
 
         void Snapped(string text, string problem)
         {
