@@ -257,9 +257,10 @@ namespace AutoCraft
             var foot = Ui.Split(links.At(-10), ok).At(0, 12);
             // the same prices as "To compare with" in step 3
             Action seen = () => { Save(); foreach (Action a in aloneCells) a(); };
-            var floor = Ui.Col(Ui.Row(Ui.Text("Base prices", 16, null, true), Ui.Hint("The lowest price with " + tab.MinUses + " uses, whatever is on it.").At(10, 2)),
-                Ui.Columns(new double[] { 0, 30, 0, 30, 0 }, Floor("Normal tablet", l.Normal, "normal", seen), null, Floor("Magic tablet", l.Magic, "magic", seen), null, Floor("Rare tablet", l.Nothing, "rare", seen)));
-            var floors = new Border { Background = Ui.Bg, CornerRadius = new CornerRadius(12), Padding = new Thickness(16, 9, 10, 4), Margin = new Thickness(0, 10, 0, 0), Child = floor };
+            var title = Ui.Col(Ui.Text("Base prices", 15, null, true), Ui.Text("lowest, " + tab.MinUses + " uses", 12, Ui.Dim));
+            title.VerticalAlignment = VerticalAlignment.Center;
+            var floor = Ui.Row(title.At(0, 0, 18), Floor("Normal tablet", l.Normal, "normal", seen), Floor("Magic tablet", l.Magic, "magic", seen), Floor("Rare tablet", l.Nothing, "rare", seen));
+            var floors = new Border { Background = Ui.Raised, CornerRadius = new CornerRadius(12), Padding = new Thickness(16, 3, 10, 3), Margin = new Thickness(0, 10, 0, 0), Child = floor };
             DockPanel.SetDock(head, Dock.Top); DockPanel.SetDock(foot, Dock.Bottom); DockPanel.SetDock(floors, Dock.Bottom);
             g.Children.Add(head); g.Children.Add(foot); g.Children.Add(floors);
             // three short columns, so everything is seen at once
@@ -274,11 +275,13 @@ namespace AutoCraft
 
         FrameworkElement Floor(string name, TabletPrice p, string rarity, Action ended)
         {
-            Button look = Ui.Raw(Ui.Row(Ui.Line(SearchIcon, 15, Ui.Dim).At(0, 1, 6), Ui.Text(name, 15)), () => CheckPrice(new List<WantedMod>(), rarity), Ui.Raised, Ui.Hover, Ui.Picked, 9, 36, 11);
+            Button look = Ui.Raw(Ui.Row(Ui.Line(SearchIcon, 15, Ui.Dim).At(0, 1, 6), Ui.Text(name, 15)), () => CheckPrice(new List<WantedMod>(), rarity), Ui.Hover, Ui.Picked, Ui.Picked, 9, 36, 11);
             look.HorizontalAlignment = HorizontalAlignment.Left;
             look.ToolTip = "Trade search: " + tab.List.Type + ", " + rarity + ", at least " + tab.MinUses + " uses";
             AutomationProperties.SetName(look, "Trade search, " + name);
-            return PriceField(look, name, p, null, ended);
+            FrameworkElement field = PriceField(look, name, p, null, ended);
+            field.Width = 268; field.Margin = new Thickness(0, 5, 14, 5);
+            return field;
         }
 
         // The upper half of the range, so the price is one of a tablet worth selling.
