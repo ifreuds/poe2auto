@@ -215,6 +215,13 @@ Fractured Item
                 double real = PlayedOut(lib, test.kind, want[0], test.item);
                 Check(Math.Abs(real / o.Rolls - 1) < 0.08, test.kind + ": expected " + Math.Round(o.Rolls, 1) + " orbs, played out " + Math.Round(real, 1));
             }
+            // filled in by tools/fill-weights.py: every tier has a number, below zero = an estimate
+            foreach (string text in new[] { "#% increased Cast Speed", "+# to Level of all Trap Skills" })
+            {
+                JewelMod m = mods.For("Amulet").First(x => x.Text == text);
+                Check(m.Tiers.Select((t, i) => lib.Weight("Amulet", m, i + 1)).All(w => w < 0), "an estimate on amulets: " + text);
+            }
+
             // a modifier nobody published a weight for
             JewelMod spell = mods.For("Wand Any").First(m => lib.Weight("Wand Any", m, 1) == 0);
             want = new List<JewelWanted> { new JewelWanted { Mod = spell.Id() } };

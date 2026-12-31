@@ -63,6 +63,7 @@ namespace AutoCraft
         public TabletPrice Own, Low, High;   // typed in for exactly these; the best one it contains; the cheapest one that needs more than these
         public double Worth;                 // chaos. Without a price of its own this is a guess: good enough for the order and for the choice of the orb
         public double Sure;                  // chaos that follows from typed prices, 0 = unknown
+        public List<TabletPrice> Same = new List<TabletPrice>(); // prices of higher rolls that equal its own: those tablets are in this group too
         public bool Good { get { return Has != 0; } }
     }
 
@@ -293,6 +294,7 @@ namespace AutoCraft
             {
                 TabletMark m = marks.FirstOrDefault(x => x.Mod == hits[i].Mod);
                 if (level[i] >= TabletMark.Good) good |= 1ul << i;
+                if (m != null && hits[i].Min > 0 && hits[i].Min == Least(new WantedMod { Mod = m.Mod, Min = m.High })) high |= 1ul << i;
                 if (m == null || hits[i].Min > 0 && hits[i].Min != Least(new WantedMod { Mod = m.Mod, Min = m.High })) extra |= 1ul << i;
             }
             Prices = can.Where(p => p.Mods.All(w => hits.Any(h => h.Mod == w.Mod && h.Min == Least(w)))).ToList();
@@ -323,6 +325,7 @@ namespace AutoCraft
 
         readonly ulong good;                       // the hits that make a tablet good without another one
         readonly TabletKind nothing;
+        readonly ulong high;                       // hits of high rolls that the player split off
         readonly ulong extra;                      // hits that only a price asks for, not a mark: they count when the whole combination is there
 
         bool Pays(TabletPrice p) { return NormalWorth > 0 ? chaos(p) > NormalWorth : p.ByHand; }
@@ -411,7 +414,17 @@ namespace AutoCraft
         }
 
         // The group of a finished tablet and what it is worth.
-        TabletKind KindOf(ulong has, bool magic) { has = Clean(has); return IsGood(has, magic) ? Any(has, magic) : nothing; }
+        TabletKind KindOf(ulong has, bool magic)
+        {
+            has = Clean(has);
+            if (!IsGood(has, magic)) return nothing;
+            // high rolls are only a group of their own when they sell for something else
+            TabletKind k = Any(has, magic);
+            ulong low = has & ~high;
+            if (low == has || k.Own == null) return k;
+            TabletKind all = Any(low, magic);
+            return all.Own != null && Math.Abs(all.Sure - k.Sure) < 0.0001 ? all : k;
+        }
 
         // The same without a look at the marks.
         TabletKind Any(ulong has, bool magic)
@@ -420,7 +433,7 @@ namespace AutoCraft
             Dictionary<ulong, TabletKind> known = kinds[magic ? 1 : 0];
             if (known.TryGetValue(has, out k)) return k;
             k = new TabletKind { Has = has, Magic = magic, Mods = Named(has) };
-            int own = -1, low = -1, high = -1, near = -1; // near: the one with the most modifiers of those it contains
+            int own = -1, low = -1, above = -1, near = -1; // near: the one with the most modifiers of those it contains
             for (int i = 0; i < need.Length; i++)
             {
                 bool inside = (need[i] & has) == need[i];
@@ -432,16 +445,17 @@ namespace AutoCraft
                     if (low < 0) low = i;
                     if (near < 0 || Many(need[i]) > Many(need[near])) near = i;
                 }
-                else if ((need[i] & has) == has && need[i] != has && Prices[i].Magic == magic) high = i;
+                else if ((need[i] & has) == has && need[i] != has && Prices[i].Magic == magic) above = i;
             }
             double v = near < 0 ? NothingWorth > 0 ? NothingWorth : 1 : worth[near];
             ulong more = near < 0 ? has : has & ~need[near];
             for (int i = 0; i < hits.Count; i++) if ((more >> i & 1) != 0) v *= hits[i].Min > 0 ? 1.1 : level[i] == 0 ? 1 : level[i] == TabletMark.Top ? 8 : level[i] == TabletMark.Good ? 2 : 1.5;
-            if (high >= 0) v = Math.Min(v, worth[high]);
+            if (above >= 0) v = Math.Min(v, worth[above]);
             if (low >= 0) v = Math.Max(v, worth[low]);
             if (own >= 0) v = worth[own];
-            k.Own = own < 0 ? null : Prices[own]; k.Low = low < 0 ? null : Prices[low]; k.High = high < 0 || low >= 0 && worth[high] < worth[low] ? null : Prices[high];
+            k.Own = own < 0 ? null : Prices[own]; k.Low = low < 0 ? null : Prices[low]; k.High = above < 0 || low >= 0 && worth[above] < worth[low] ? null : Prices[above];
             k.Worth = v; k.Sure = own >= 0 ? v : low >= 0 ? worth[low] : 0;
+            if (own >= 0 && (has & high) == 0) k.Same = Prices.Where((p, i) => i != own && p.Magic == magic && need[i] != has && (need[i] & ~high) == has && Math.Abs(worth[i] - v) < 0.0001).ToList();
             return known[has] = k;
         }
 
