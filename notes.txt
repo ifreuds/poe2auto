@@ -2,3 +2,10 @@ Stash search (Regex) is much faster.
 Quick wheel: it is in the menu now, any shortcut can have its own key, for example for /hideout, and deleted searches leave the wheel.
 Stash search: old examples that nobody changed are replaced by one T15+ search with 120% drop chance.
 Crafting log: modifiers show their value with catalyst quality, like the game does (+3 melee skills with 35% attack quality is +4).
+The app is much faster: it no longer writes all files at every click, long lists fill in while you look, and it starts quicker.
+New menu: every section has its colour, Settings has a gear and its own place at the bottom, and the button next to AutoCraft hides the menu.
+Waystones and Tablets have new first pages. Waystones shows the steps of a run and where your stones go.
+The price check page now shows the key, how it works and an example you can click.
+Pages change softly, and heavy pages show their outline first.
+A click on a number selects all of it, so you can type the new one at once. Enter finishes. Search boxes do the same.
+Gear rolling is now called Chaos rolling.
