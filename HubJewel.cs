@@ -116,7 +116,7 @@ namespace AutoCraft
                 Ui.Seg(jewel.Limit, v => { jewel.Limit = v; Changed(); }, 20, "20", 100, "100", 500, "500", 0, "No limit"),
                 Ui.Hint(jewel.Limit == 0 ? "It rolls until it hits or the orbs are out." : jewel.Rate() > 0 ? jewel.Limit + " orbs cost about " + Money(jewel.Limit / jewel.Rate()) + "." : jewel.Limit + " orbs at most, then it asks you.").At(6, 6, 0, 16));
             List<string> missing = JewelMissing();
-            Button start = missing.Count == 0 ? Ui.Primary("Start (F8)", StartJewel) : Ui.Primary(missing[0], () => JewelFix(missing[0]));
+            Button start = missing.Count == 0 ? Ui.Primary("Start (" + K("start") + ")", StartJewel) : Ui.Primary(missing[0], () => JewelFix(missing[0]));
             start.HorizontalAlignment = HorizontalAlignment.Stretch;
             left.Children.Add(start);
             left.Children.Add(Ui.Hint("Put " + jewelMods.Kind(jewel.Kind).Phrase() + " in the middle slot of the currency tab first. It must be rare.").At(6, 10));
@@ -129,7 +129,7 @@ namespace AutoCraft
         FrameworkElement StartPage()
         {
             Func<string, string, FrameworkElement> step = (n, s) => Ui.Columns(new double[] { 30, 0 }, Ui.Text(n, 18, Ui.Ember, true), Ui.Text(s, 16)).At(0, 0, 0, 14);
-            var steps = Ui.Col(step("1", "Open the currency tab in the game"), step("2", "Put your item in the middle slot"), step("3", "Click here or press F8"));
+            var steps = Ui.Col(step("1", "Open the currency tab in the game"), step("2", "Put your item in the middle slot"), step("3", "Click here or press " + K("start")));
             steps.VerticalAlignment = VerticalAlignment.Center;
             FrameworkElement how = Ui.Columns(new double[] { 256, 20, 0 }, Icons.Own("currency-tab.jpg", 256), null, steps).At(28, 28, 20);
             how.VerticalAlignment = VerticalAlignment.Top;
@@ -588,7 +588,7 @@ namespace AutoCraft
         {
             if (running || demo) return;
             // never put chaos orbs on an item that is being crafted by hand
-            if (jewelView == "craft") { Flash("Open Gear rolling first, then press F8 to roll.", "", Ui.Amber); return; }
+            if (jewelView == "craft") { Flash("Open Gear rolling first, then press " + K("start") + " to roll.", "", Ui.Amber); return; }
             if (jewelView != "log" && jewelPick == "start") { ReadItem(); return; }
             Save();
             List<string> missing = JewelMissing();
@@ -619,7 +619,7 @@ namespace AutoCraft
                     rolls = n;
                     count();
                     double cost = run.Rate() > 0 ? n / run.Rate() : 0;
-                    if (strip != null) strip.Say(n + (run.Limit > 0 ? " of " + run.Limit : "") + " orbs" + (cost > 0 ? ", " + Money(cost) : ""), "F9 stops", run.Orb, run.Limit > 0 ? n / (double)run.Limit : 0);
+                    if (strip != null) strip.Say(n + (run.Limit > 0 ? " of " + run.Limit : "") + " orbs" + (cost > 0 ? ", " + Money(cost) : ""), K("stop") + " stops", run.Orb, run.Limit > 0 ? n / (double)run.Limit : 0);
                     if (WindowState != WindowState.Minimized) Render();
                 });
                 x.Run();
@@ -644,7 +644,7 @@ namespace AutoCraft
         FrameworkElement Rolling()
         {
             var p = Ui.Col(Icons.Art(BaseNow(jewel.Kind).Art, 96, true), Ui.Text("Rolling", 18, Ui.Ember, true).Center().At(0, 14), Ui.Text(rolls.ToString(), 72, null, true).Center(),
-                Ui.Text(jewel.Limit > 0 ? "of " + jewel.Limit + " orbs" : "orbs", 16, Ui.Dim).Center(), runOdds != null && runOdds.Known ? Ui.Hint("Expected: about " + Math.Round(runOdds.Rolls)).Center().At(0, 4) : null, Ui.Second("Stop (F9)", () => stopFlag = true).Center().At(0, 30));
+                Ui.Text(jewel.Limit > 0 ? "of " + jewel.Limit + " orbs" : "orbs", 16, Ui.Dim).Center(), runOdds != null && runOdds.Known ? Ui.Hint("Expected: about " + Math.Round(runOdds.Rolls)).Center().At(0, 4) : null, Ui.Second("Stop (" + K("stop") + ")", () => stopFlag = true).Center().At(0, 30));
             p.VerticalAlignment = VerticalAlignment.Center;
             return p;
         }
@@ -657,12 +657,12 @@ namespace AutoCraft
             if (hit)
             {
                 p.Children.Add(Ui.Columns(new double[] { 120, 0 }, Icons.Art(ArtOf(r), 100, true).At(-8), Ui.Col(Ui.Text("Hit after " + r.Spent + " " + OrbName(r.Orb, r.Spent), 32, null, true), Ui.Text(r.Hit, 20, Ui.Ember, true).At(0, 6))));
-                p.Children.Add(Ui.Row(Ui.Primary("Roll the next one (F8)", StartJewel), Ui.Second("Change what to stop on", LeaveResult).At(12)).At(0, 24, 0, 4));
+                p.Children.Add(Ui.Row(Ui.Primary("Roll the next one (" + K("start") + ")", StartJewel), Ui.Second("Change what to stop on", LeaveResult).At(12)).At(0, 24, 0, 4));
                 p.Children.Add(Ui.Hint("Take this one out and put the next one in the middle slot first.").At(2, 6, 0, 22));
             }
             else
             {
-                p.Children.Add(Message(Ui.Amber, resultText, r != null ? "Continue goes on with the same item and the same entry in the log." : "", Ui.Primary(r != null ? "Continue (F8)" : "Try again (F8)", StartJewel).At(24)).At(0, 0, 0, 14));
+                p.Children.Add(Message(Ui.Amber, resultText, r != null ? "Continue goes on with the same item and the same entry in the log." : "", Ui.Primary((r != null ? "Continue (" : "Try again (") + K("start") + ")", StartJewel).At(24)).At(0, 0, 0, 14));
                 p.Children.Add(Ui.Ghost("Change what to stop on", LeaveResult).At(0, 0, 0, 14));
             }
             if (r != null) p.Children.Add(RecordView(r, false));

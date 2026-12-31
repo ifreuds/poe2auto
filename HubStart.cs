@@ -104,6 +104,7 @@ namespace AutoCraft
             take("10-settings-checked");
             settingsAt = "bag"; take("11-settings-bag");
             settingsAt = "keys"; take("12-settings-keys");
+            app.Keys["price"] = "Ctrl+D"; app.Keys["item"] = "Ctrl+Shift+F7"; keyAsk = "start"; take("12-settings-keys-asking"); keyAsk = null; app.Keys.Clear();
             settingsAt = "league"; take("12-settings-league");
             newest = new Release { Version = Version }; settingsAt = "update"; take("12-settings-updated");
             newest = new Release { Version = "99.0", Notes = new List<string> { "Updates inside the app, no more unzipping.", "Rules can be dragged." } }; take("12-settings-update");
@@ -163,6 +164,7 @@ namespace AutoCraft
             Action<string, bool, double, string> price = (mods, magic, amount, coin) =>
             {
                 foreach (string m in mods.Split('|')) { Press(this, tabMods.Get(m).Short); draft.Mods.Last().Min = m == omens ? 60 : m == again ? 2 : 0; }
+                if (mods == again + "|" + omens) { draft.Magic = magic; Render(); UpdateLayout(); take("22-tab-prices-look"); }
                 draft.Magic = magic; draft.Price = amount; draft.Coin = coin;
                 if (mods == again + "|" + omens) { take("22-tab-prices-ticked"); }
                 Render(); UpdateLayout();
@@ -175,13 +177,14 @@ namespace AutoCraft
             Press(this, "Confirm the list");
             if (view != "plan") throw new Exception("confirming opens " + view);
             take("23-tab-plan");
+            planOpen = MakePlan(tab).Rows[0].Key; take("23-tab-plan-why"); planAll = true; planOpen = null; take("23-tab-plan-all"); root.Width = 1920; root.Height = 1010; take("23-tab-plan-big"); view = "prices"; take("22-tab-prices-big"); view = "plan"; root.Width = MenuWidth + PageWidth; root.Height = 740; planAll = false; Render(); UpdateLayout();
             tab.List.StopMagic = true; take("23-tab-plan-magic"); tab.List.StopMagic = false;
             TabletOdds keepOdds = tabOdds; tabOdds = null; take("23-tab-plan-guess"); tabOdds = keepOdds; Render(); UpdateLayout();
             Press(this, "Looks good, craft");
             if (view != "craft" || tab.List.Seen != tab.List.Stamp()) throw new Exception("accepting the plan opens " + view);
             take("24-tab-craft-setup");
             foreach (Spot s in Spots().Where(x => !x.Ok).ToList()) s.Tab.Tab = new Pt(740, 300);
-            tab.ChangeGridSize(12); take("24-tab-craft");
+            tab.ChangeGridSize(12); take("24-tab-craft"); tab.List.Gaps = TabletLayout.Scroll; take("24-tab-craft-scroll"); tab.List.Gaps = TabletLayout.Auto;
             running = true; now = Step.Of("Regal Orb: 12 of 38", true); take("24-tab-running"); running = false;
             TabletPlan plan = MakePlan(tab);
             var o = new TabletOutcome { When = DateTime.Now.ToString("yyyy-MM-ddTHH:mm:ss"), Time = "15 min", Crafted = 130, Normal = 390, Orbs = 12, Expected = 130 * plan.CraftWorth, Rows = 12 };
@@ -362,7 +365,16 @@ namespace AutoCraft
             press("Armour"); take("97-market-unique-armour");
             press("Tablets"); if (mktKind != MarketList.Uniques && mktKind != MarketList.Tablets) throw new Exception("the wrong list opened");
             mktKind = "Uniques"; mktSub = ""; press("Chaos"); mktFind = "exalted"; take("98-market-search"); mktFind = "no such thing"; take("98-market-nothing"); mktFind = "";
+            app.Pins.AddRange(new[] { "Mirror of Kalandra", "Hinekora's Lock", "Temporalis" }.Select(n => Prices().Items.First(i => i.Name == n).Id));
             press("Pinned"); take("98-market-pinned");
+            string moved = app.Pins[3]; MovePin(moved, app.Pins[0]); if (app.Pins[0] != moved || app.Pins.Count != 6) throw new Exception("a pin does not move");
+            root.Width = FoldedWidth + SmallPage; take("98-market-pinned-narrow"); root.Width = MenuWidth + PageWidth; Render(); UpdateLayout(); // the menu draws the page again when the width changes
+            FrameworkElement units = UnitChoices(app.Pins[2], () => { });
+            units.HorizontalAlignment = HorizontalAlignment.Left; units.VerticalAlignment = VerticalAlignment.Top;
+            body.Child = units; body.UpdateLayout(); asIs("98-market-units");
+            Buttons(units).First(b => Texts(b).Any(t => t.Text == "Exalted")).RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent));
+            if (app.PinUnits[app.Pins[2]] != MarketList.Exalted) throw new Exception("a pin does not keep its currency");
+            Render(); UpdateLayout();
             Inside<MarketLine>(this).Last().Show(3); asIs("99-market-line");
             foreach (bool thin in new[] { false, true })
             {

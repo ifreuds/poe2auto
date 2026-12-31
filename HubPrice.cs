@@ -1,4 +1,4 @@
-// Price check in the hub: F10 reads the item under the mouse, a small window shows its modifiers,
+// Price check in the hub: a key (F10) reads the item under the mouse, a small window shows its modifiers,
 // and one click opens the search in the browser. The search itself is in Price.cs.
 //
 // C# 5 only: build.bat uses the compiler that ships with Windows.
@@ -252,25 +252,31 @@ namespace AutoCraft
             var at = new System.Drawing.Point(c.X, c.Y);
             new Thread(() =>
             {
-                string text = null, problem = null;
+                string text = null, problem = null, how = "";
                 Inp.Humanize = false;
                 try
                 {
                     var game = new RealGame(cfg, () => false);
                     game.Attach(at, second, own);
-                    text = game.Read(at, ReadMode.Normal) ?? game.Read(at, ReadMode.Normal);
+                    text = game.ReadOne(at, out how);
                 }
                 catch (StopRun) { problem = "Hover the item in the game, then press " + key; }
                 catch (Exception ex) { problem = "Could not read the item: " + ex.Message; }
-                OnUi(delegate { snapping = false; then(text, problem, at); });
+                OnUi(delegate { snapping = false; LogRead(problem ?? (string.IsNullOrEmpty(text) ? "Nothing copied at " + at.X + ", " + at.Y : "Read with " + how)); then(text, problem, at); });
             }) { IsBackground = true }.Start();
         }
 
-        void PriceCheck() { ReadUnderMouse("F10", ShowPrice); }
+        // How the game answered, to find out why an item was not read. The item itself is not in it.
+        void LogRead(string s)
+        {
+            try { System.IO.File.AppendAllText(FilePath("read.log"), DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss ") + s + Environment.NewLine); } catch { }
+        }
+
+        void PriceCheck() { ReadUnderMouse(K("price"), ShowPrice); }
 
         void ShowPrice(string text, string problem, System.Drawing.Point at)
         {
-            if (problem == null && string.IsNullOrEmpty(text)) problem = "No item under the mouse";
+            if (problem == null && string.IsNullOrEmpty(text)) problem = "The game copied no item. Point at it and press " + K("price") + " again";
             PriceSearch s = null;
             if (problem == null)
             {
@@ -331,8 +337,8 @@ namespace AutoCraft
             Func<string, string, FrameworkElement> step = (n, s) => Ui.Columns(new double[] { 34, 0 }, Ui.Text(n, 16, Ui.Ember, true).Top(), Ui.Text(s)).At(0, 0, 0, 14);
             Button league = Ui.Second(app.League.Length > 0 ? app.League : "Choose your league", () => { settingsAt = "league"; Go("settings"); });
             var how = Ui.Box(Ui.Col(Ui.Text("Check an item", 20, null, true).At(0, 0, 0, 18),
-                step("1", "Hover the item in the game and press F10."), step("2", "Tick what makes it valuable."), step("3", "Open the search, it is filled in for you."), step("4", "Type the price you found, to see it next time."),
-                Ui.Hint("Your browser must be signed in on the trade site.").At(0, 4, 0, 20), Ui.Hint("League").At(0, 0, 0, 6), league), 24).Top();
+                step("1", "Hover the item in the game and press " + K("price") + "."), step("2", "Tick what makes it valuable."), step("3", "Open the search, it is filled in for you."), step("4", "Type the price you found, to see it next time."),
+                Ui.Hint("Your browser must be signed in on the trade site.").At(0, 4, 0, 20), Ui.Hint("League").At(0, 0, 0, 6), league, Ui.Hint("Key").At(0, 16, 0, 6), Ui.Second(K("price"), () => { settingsAt = "keys"; Go("settings"); })), 24).Top();
             FrameworkElement saved;
             if (priceNotes.Count == 0) saved = Ui.Text("No saved prices yet.", 16, Ui.Dim);
             else

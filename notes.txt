@@ -1,7 +1,7 @@
-New home page and a menu on the left of every page. "Hide menu" folds it to small pictures.
-Tablets are new from the ground up: one list for each kind of tablet, prices for 1 to 4 modifiers, and the app works out whether regal and exalt or alchemy pays more.
-Tablets are crafted and sorted inside one tab now, the best price first with space between the groups. Afterwards you see if it was better than selling them as normal. Your old prices are taken over.
-New mod book: pick any item as a picture and see all its modifiers with chances, tiers and item levels.
-New price check: hover an item, press F10, and open a filled-in search on the trade site.
-New market prices: everything on the currency exchange, uniques and tablets. Pin your favourites and their prices stay in the menu.
-Gear rolling and the crafting log have their own pages. "Your bag" in Settings is called Inventory and shows a picture.
+Tablets: modifiers are small labels now, and the whole list fits in one view. The next button to press is highlighted, magic is blue and rare is yellow.
+Tablets: the plan shows your own prices next to the averages, and the arrow of each row shows how the number is made.
+Tablets: new option "Scroll of Wisdom" puts one scroll between the groups and sorts through your inventory. Try it with a few tablets first.
+Pinned prices: drag them into your own order, and choose the currency for each one.
+Settings: choose your own key for every action, the price check too.
+Price check: should now also read the gear you wear.
+Mod book: one short line per modifier, so most fit on the screen. Item pictures lie on carved stone instead of a plain colour fade.

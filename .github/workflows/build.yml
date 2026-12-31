@@ -26,7 +26,7 @@ jobs:
         shell: cmd
         run: |
           set FW=%WINDIR%\Microsoft.NET\Framework64\v4.0.30319
-          set SRC=AutoCraft.cs Waystone.cs WaystoneForm.cs Tablet.cs TabletPlan.cs Jewel.cs Odds.cs Book.cs Setup.cs Market.cs Ui.cs Hub.cs HubHome.cs HubRun.cs HubPick.cs HubTablet.cs HubOdds.cs Rolls.cs LogFile.cs HubJewel.cs HubMods.cs Craft.cs Fit.cs HubCraft.cs HubGuide.cs HubStart.cs Update.cs HubUpdate.cs Price.cs HubPrice.cs MarketList.cs HubMarket.cs
+          set SRC=AutoCraft.cs Waystone.cs WaystoneForm.cs Tablet.cs TabletPlan.cs Jewel.cs Odds.cs Book.cs Keys.cs Setup.cs Market.cs Ui.cs Hub.cs HubHome.cs HubRun.cs HubPick.cs HubTablet.cs HubOdds.cs Rolls.cs LogFile.cs HubJewel.cs HubMods.cs Craft.cs Fit.cs HubCraft.cs HubGuide.cs HubKeys.cs HubStart.cs Update.cs HubUpdate.cs Price.cs HubPrice.cs MarketList.cs HubMarket.cs
           set REF=/lib:"%FW%\WPF" /r:System.Web.Extensions.dll /r:System.IO.Compression.dll /r:PresentationFramework.dll /r:PresentationCore.dll /r:WindowsBase.dll /r:System.Xaml.dll
           for %%T in (Waystone Tablet Jewel Craft Price Setup Update Market) do (
             %FW%\csc.exe /nologo /target:exe /main:AutoCraft.%%TTest /out:%%TTest.exe %REF% %SRC% Test%%T.cs || exit /b 1
@@ -39,6 +39,10 @@ jobs:
           Set-Content waystone.json $old
           foreach ($mode in '', '/gear', '/old') {
             $p = if ($mode) { Start-Process .\AutoCraft.exe $mode -PassThru } else { Start-Process .\AutoCraft.exe -PassThru }
+            # a slow machine can need more than 5 seconds to show the window, and only a shown window can be closed
+            $w = [Diagnostics.Stopwatch]::StartNew()
+            while (-not $p.HasExited -and $w.Elapsed.TotalSeconds -lt 40) { $p.Refresh(); if ($p.MainWindowHandle -ne 0) { break }; Start-Sleep -Milliseconds 200 }
+            Write-Host "AutoCraft.exe $mode shows its window after $($w.ElapsedMilliseconds) ms"
             Start-Sleep 5
             if ($p.HasExited) { Get-Content error.log -ErrorAction Ignore; throw "AutoCraft.exe $mode closed by itself" }
             $p.CloseMainWindow() | Out-Null

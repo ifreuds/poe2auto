@@ -279,15 +279,27 @@ namespace AutoCraft
 
         void Hotkeys(bool on)
         {
+            RealGame.StopKey = KeyAction.KeyOf(app.Keys, "stop");
             if (handle == IntPtr.Zero) return;
+            for (int i = 0; i < HotkeyIds.Length; i++) Native.UnregisterHotKey(handle, i + 1);
+            if (!on) return;
             string taken = "";
-            for (int i = 1; i <= 5; i++) // F6, F8, F9, F7, F10
+            for (int i = 0; i < HotkeyIds.Length; i++)
             {
-                uint key = i == 1 ? 0x75u : i == 2 ? 0x77u : i == 3 ? 0x78u : i == 4 ? 0x76u : 0x79u;
-                Native.UnregisterHotKey(handle, i);
-                if (on && !Native.RegisterHotKey(handle, i, 0, key)) taken += (taken.Length > 0 ? ", " : "") + "F" + (key - 0x6F);
+                HotKey k = KeyAction.KeyOf(app.Keys, HotkeyIds[i]);
+                if (!Native.RegisterHotKey(handle, i + 1, k.Mods, (uint)k.Vk)) taken += (taken.Length > 0 ? ", " : "") + k;
             }
-            if (taken.Length > 0) Toast("Another program already uses " + taken + ". Close it, then start AutoCraft again.", null, null);
+            if (taken.Length > 0) Toast("Another program already uses " + taken + ".", "Choose another key", () => { settingsAt = "keys"; Go("settings"); });
+        }
+
+        static readonly string[] HotkeyIds = { "save", "start", "stop", "item", "price" }; // the place + 1 is the id in Hook
+
+        // No other program has this key. Only while the own keys are off.
+        bool Free(HotKey k)
+        {
+            if (handle == IntPtr.Zero || !Native.RegisterHotKey(handle, 99, k.Mods, (uint)k.Vk)) return false;
+            Native.UnregisterHotKey(handle, 99);
+            return true;
         }
 
         IntPtr Hook(IntPtr h, int msg, IntPtr w, IntPtr l, ref bool handled)
@@ -402,7 +414,8 @@ namespace AutoCraft
             }, (end, error, time) =>
             {
                 r.End = end ?? "All done"; r.Finished = end == null; r.Error = error; r.Time = Duration(time);
-                if (tr != null && tr.Holding) r.End += (r.End.EndsWith(".") ? "" : ".") + " Your cursor may hold a tablet: put it in an empty slot of the tab.";
+                if (tr != null && tr.Holding) r.End += (r.End.EndsWith(".") ? "" : ".") + " Your cursor may hold a tablet or scrolls: put what it holds in an empty slot.";
+                if (tr != null && !r.Finished && tr.InInventory > 0) r.End += (r.End.EndsWith(".") ? "" : ".") + " " + Many(tr.InInventory, "tablet") + (tr.InInventory == 1 ? " is" : " are") + " in your inventory: put " + (tr.InInventory == 1 ? "it" : "them") + " back in the tab.";
                 if (tr != null && r.Finished) list.Last = r.Outcome = Outcome((TabletConfig)run, tr, cost, r.Time);
                 last = r;
                 if (r.Count > 0) { app.LastRun = r.Text(); app.LastAt = tablets ? "tab" : "way"; }
@@ -440,7 +453,7 @@ namespace AutoCraft
             CloseStrip();
             Render();
             strip = new Strip(GameScreen());
-            strip.Say("Starting in " + wait, "F9 cancels");
+            strip.Say("Starting in " + wait, K("stop") + " cancels");
             strip.Show();
             WindowState = WindowState.Minimized;
             IntPtr own = handle;
@@ -455,7 +468,7 @@ namespace AutoCraft
                 try
                 {
                     try { period = Native.timeBeginPeriod(1) == 0; } catch { }
-                    for (int i = wait; i >= 1; i--) { int n = i; OnUi(delegate { if (strip != null) strip.Say("Starting in " + n, "F9 cancels"); }); game.Pause(1000); }
+                    for (int i = wait; i >= 1; i--) { int n = i; OnUi(delegate { if (strip != null) strip.Say("Starting in " + n, K("stop") + " cancels"); }); game.Pause(1000); }
                     watch.Restart();
                     game.Attach(aim, own, own);
                     work(game);
@@ -489,7 +502,7 @@ namespace AutoCraft
             {
                 if (!running) return;
                 now = x;
-                if (strip != null) strip.Say(x.Total > 0 ? x.Title + ", " + x.Done + " of " + x.Total : x.Title, "F9 stops", x.Icon, x.Total > 0 ? x.Done / (double)x.Total : 0);
+                if (strip != null) strip.Say(x.Total > 0 ? x.Title + ", " + x.Done + " of " + x.Total : x.Title, K("stop") + " stops", x.Icon, x.Total > 0 ? x.Done / (double)x.Total : 0);
                 if (WindowState != WindowState.Minimized) Render();
             });
         }

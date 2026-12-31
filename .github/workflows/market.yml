@@ -4,7 +4,8 @@ name: Market prices
 # The app only reads that file, so it never asks poe.ninja for anything itself.
 on:
   schedule:
-    - cron: "12 * * * *"
+    # GitHub starts planned runs late or not at all when it is busy, so there are three tries an hour. Only the first one with new trades does the work.
+    - cron: "7,27,47 * * * *"
   workflow_dispatch:
   push:
     branches: [main, "claude/**"]
@@ -24,19 +25,32 @@ jobs:
       contents: write
     steps:
       - uses: actions/checkout@v4
+      - name: Is there a new hour of trades?
+        id: need
+        run: |
+          curl -sfL --retry 2 "https://raw.githubusercontent.com/${{ github.repository }}/market-data/market.json.gz" -o last.gz || true
+          python3 - >> "$GITHUB_OUTPUT" <<'PY'
+          import gzip, json, time
+          try: age = time.time() - json.loads(gzip.open("last.gz").read())["Time"]
+          except Exception: age = 1e9
+          print("run=" + ("yes" if "${{ github.event_name }}" != "schedule" or age > 3900 else "no"))
+          PY
       - uses: actions/cache@v4
+        if: steps.need.outputs.run == 'yes'
         with:
           path: hours
           key: hours-${{ github.run_id }}
           restore-keys: hours-
       - run: python3 tools/make-market.py market.json.gz hours
+        if: steps.need.outputs.run == 'yes'
       - uses: actions/upload-artifact@v4
+        if: steps.need.outputs.run == 'yes'
         with:
           name: market
           path: market.json.gz
           retention-days: 1
       - name: Hand out
-        if: github.ref == 'refs/heads/main'
+        if: github.ref == 'refs/heads/main' && steps.need.outputs.run == 'yes'
         run: |
           mkdir out && cp market.json.gz out/ && cd out
           echo "Price list of AutoCraft, made every hour by .github/workflows/market.yml. Prices: GGG's public currency exchange history and poe.ninja. Not affiliated with or endorsed by Grinding Gear Games." > README.md

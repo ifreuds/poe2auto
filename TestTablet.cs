@@ -44,6 +44,7 @@ namespace AutoCraft
         public readonly Dictionary<string, Item> Bank = new Dictionary<string, Item>();
         public string Open = "source", HeldOrb; public bool Shift, StaleHover;
         public int LoseEvery, LoseMovesEvery, Clicks, StopAtClick = int.MaxValue, MaxPerAffix = 2, FullAfter = int.MaxValue;
+        public bool WholeStack; // Shift+click puts the whole stack down
         public readonly List<string> Order = new List<string>();
         public Item OnCursor; public bool Closing; public int MoveMs, LoseClosing; // Closing: item clicks are allowed
         int uses, moves; Point hover; long now, lastMove = -9999;
@@ -123,6 +124,17 @@ namespace AutoCraft
             }
             if (k == ClickKind.Left)
             {
+                if (HeldOrb == null && Closing && (box == Inv || Open == "source" && box != null) && (OnCursor != null && OnCursor.Orb != null || it != null && it.Orb == Orbs.Wisdom))
+                {
+                    // a stack of scrolls
+                    if (LoseClosing > 0 && ++moves % LoseClosing == 0) return;
+                    if (OnCursor == null) { box[idx] = null; OnCursor = it; return; }
+                    if (it != null) { if (it.Orb == OnCursor.Orb && !Shift) { it.Count += OnCursor.Count; OnCursor = null; return; } if (Shift) return; box[idx] = OnCursor; OnCursor = it; return; }
+                    if (Shift && !WholeStack && OnCursor.Count > 1) { box[idx] = new Item { Orb = OnCursor.Orb, Count = 1 }; OnCursor.Count--; return; }
+                    box[idx] = OnCursor; OnCursor = null;
+                    return;
+                }
+                if (HeldOrb == null && Closing && (Shift || box == Inv) && OnCursor == null && it == null) return;
                 if (HeldOrb == null && Closing && Open == "source" && box != Inv && box != null)
                 {
                     // moving an item: pick up, put down or swap
@@ -140,9 +152,23 @@ namespace AutoCraft
                 if (--Bank[HeldOrb].Count == 0) { Bank.Remove(HeldOrb); HeldOrb = null; }
                 return;
             }
-            if (HeldOrb != null) throw new Exception("moved an item with a currency on the cursor");
+            if (HeldOrb != null || OnCursor != null) throw new Exception("moved an item with something on the cursor");
             if (it == null) return;
             if (LoseMovesEvery > 0 && ++moves % LoseMovesEvery == 0) return;
+            if (it.Orb == Orbs.Wisdom)
+            {
+                if (Open == "currency" && box == Inv) { if (!Bank.ContainsKey(it.Orb)) Bank[it.Orb] = new Item { Orb = it.Orb }; Bank[it.Orb].Count += it.Count; Inv[idx] = null; return; }
+                if (box == Inv) throw new Exception("the scrolls went into the tab");
+                int n = Math.Min(40, it.Count);
+                Item stack = Inv.FirstOrDefault(x => x != null && x.Orb == it.Orb && x.Count + n <= 40);
+                int free = Array.IndexOf(Inv, null);
+                if (stack == null && free < 0) return;
+                if (stack != null) stack.Count += n; else Inv[free] = new Item { Orb = it.Orb, Count = n };
+                it.Count -= n;
+                if (box != null) box[idx] = null; else if (it.Count == 0) Bank.Remove(it.Orb);
+                return;
+            }
+            if (Open == "currency") throw new Exception("moved something else in the currency tab");
             if (box == Inv)
             {
                 if (it.Orb != null || it.Id >= 90000) throw new Exception("moved something of the player");
@@ -245,10 +271,10 @@ namespace AutoCraft
         static TabletItem Parsed(FakeTabletGame.Item x) { return TabletItem.Parse(x.Text(), mods); }
 
         // Everything that must hold after a finished craft and sort.
-        static string Wrong(TabletConfig c, FakeTabletGame g, int count, bool sorted = true)
+        static string Wrong(TabletConfig c, FakeTabletGame g, int count, bool sorted = true, int things = 13)
         {
             FakeTabletGame.Item[] tab = g.Tabs["source"];
-            var all = tab.Where(x => x != null).ToList();
+            var all = tab.Where(x => x != null && x.Orb == null).ToList();
             if (all.Count != count || all.Distinct().Count() != count) return "tablets lost: " + all.Count;
             foreach (FakeTabletGame.Item x in all)
             {
@@ -276,7 +302,7 @@ namespace AutoCraft
                 if (Enumerable.Range(1, 142).Any(i => tab[i] == null && tab[i - 1] == null && tab.Skip(i).Any(x => x != null)) && c.List.Gaps != TabletLayout.Auto) return "a wide gap";
             }
             for (int i = 0; i < 12; i++) if (g.Inv[i * 4] == null || g.Inv[i * 4].Id != 90000 + i) return "inventory touched";
-            if (g.Inv.Count(x => x != null) != 13) return "something was left in the inventory";
+            if (g.Inv.Count(x => x != null) != things) return "something was left in the inventory";
             if (g.OnCursor != null) return "a tablet is still on the cursor";
             return g.HeldOrb == null && !g.Shift ? "" : "currency still held";
         }
@@ -284,7 +310,7 @@ namespace AutoCraft
         static TabletRunner Runner(TabletConfig c, FakeTabletGame g, Action<string> log = null)
         {
             var r = new TabletRunner(c, mods, g, log ?? delegate { });
-            r.OnProgress = p => g.Closing = p.StartsWith("Moving");
+            r.OnProgress = p => g.Closing = p.StartsWith("Moving") || p.StartsWith("Placing");
             return r;
         }
 
@@ -314,6 +340,7 @@ namespace AutoCraft
                 Check(Math.Abs(p.Rows.Sum(r => r.Share) - 1) < 0.02, l.Type + ": the magic results add up to " + p.Rows.Sum(r => r.Share).ToString("0.000"));
                 foreach (TabletPlan.Row row in p.Rows.Where(r => r.Share > 0.04).Take(4))
                 {
+                    Check(Math.Abs(row.Ends.Values.Sum() - 1) < 0.0001 && Math.Abs(row.Ends.Sum(e => e.Value * p.PriceAt(e.Key)) - p.Cost(TabletOrbs.Regal) - p.Cost(Orbs.Exalted) - row.Worth[TabletPlan.Regal]) < 0.0001, l.Type + ": the shown results add up to the average");
                     double got = 0; int m = 0;
                     TabletPlan q = cut.Plan;
                     TabletPlan.Row same = q.Rows.First(r => r.Key == row.Key);
@@ -456,6 +483,8 @@ namespace AutoCraft
             Check(starts(new[] { 1, 2, 5, 122 }, TabletLayout.Auto) == "0,2,5,11" && starts(new[] { 1, 2, 5, 30 }, TabletLayout.One) == "0,2,5,11", "layout: one empty slot when it is tight");
             Check(starts(new[] { 1, 2, 5, 135 }, TabletLayout.Auto) == "0,2,4,9" && starts(new[] { 4, 140 }, TabletLayout.Auto) == "0,4" && starts(new[] { 4, 4 }, TabletLayout.None) == "0,4", "layout: the cheapest groups lose their gap first");
 
+            Check(string.Join(",", TabletLayout.Between(new[] { 1, 0, 3, 5 }, TabletLayout.Starts(new[] { 1, 0, 3, 5 }, 144, 12, TabletLayout.Scroll))) == "1,5" && TabletLayout.Between(new[] { 1, 2, 5 }, TabletLayout.Starts(new[] { 1, 2, 5 }, 144, 12, TabletLayout.Scroll, 1)).Count == 1, "layout: the gaps for the scrolls");
+
             // files from before 1.11
             var old = new TabletConfig { Version = 2, StoneLimit = 5 };
             old.Filters.Add(new TabletFilter { Type = "Abyss", Target = "a", Need = 2, Price = 50, Coin = TabletConfig.Chaos, PriceDate = "2026-12-29", League = "L", Wanted = { W(Champions, 3), W(Depths, 15) } });
@@ -515,6 +544,76 @@ namespace AutoCraft
                 string end = Try(r, true, true), bad = Wrong(c, g, 100, false);
                 Check(bad == "" && (ms == 200 ? end == "" : end.StartsWith("Some tablets did not move")), "the game needs " + ms + " ms between two clicks: " + end + bad);
             }
+
+            // the other way: through the inventory, with scrolls between the groups
+            int before = fails;
+            Func<FakeTabletGame, int> scrollsIn = g => g.Tabs["source"].Count(x => x != null && x.Orb != null);
+            for (int seed = 0; seed < 60; seed++)
+            {
+                int count = new[] { 130, 60, 144, 140, 143 }[seed % 5];
+                c = Config(Abyss()); c.List.Gaps = TabletLayout.Scroll;
+                FakeTabletGame g = Game(c, count, seed); g.StaleHover = seed % 2 == 1;
+                if (seed >= 20) g.LoseMovesEvery = 7 + seed;
+                if (seed >= 40) g.LoseClosing = 2 + seed % 9;
+                if (seed % 7 == 3) for (int i = 5; i < 60; i++) if (g.Inv.Count(x => x == null) > 6 && g.Inv[i] == null) g.Inv[i] = new FakeTabletGame.Item { Id = 95000 + i, Rarity = "Rare" };
+                int things = g.Inv.Count(x => x != null);
+                var lines = new List<string>();
+                TabletRunner r = Runner(c, g, lines.Add);
+                long t0 = 0; Action<string> on = r.OnProgress; r.OnProgress = p => { if (t0 == 0 && p.StartsWith("Looking")) t0 = g.NowMs; on(p); };
+                string end = Try(r, true, true), bad = end == "" ? Wrong(c, g, count, true, things) : g.Tabs["source"].Concat(g.Inv).Concat(new[] { g.OnCursor }).Count(x => x != null && x.Orb == null && x.Id < 90000) == count ? "" : "tablets lost";
+                int want = Math.Min(144 - count, r.Groups.Count(x => x.Count > 0) - 1);
+                if (end == "" && r.Note == "" && scrollsIn(g) != want) bad += " " + scrollsIn(g) + " scrolls, not " + want;
+                if (end != "" && (seed < 40 || !end.StartsWith("Some tablets did not move") && !end.Contains("cursor may hold")) || bad != "" && !end.Contains("cursor may hold")) { Check(false, "scrolls, seed " + seed + ": " + end + " " + bad); foreach (string line in lines.Skip(lines.Count - 6)) Console.WriteLine("        " + line); }
+                if (seed < 5) Console.WriteLine("      scrolls, " + count + " tablets: " + (g.NowMs - t0) / 1000 + " simulated s to sort");
+                if (seed < 5)
+                {
+                    TabletConfig c2 = Config(Abyss()); c2.List.Gaps = TabletLayout.One;
+                    FakeTabletGame g2 = Game(c2, count, seed); g2.StaleHover = seed % 2 == 1;
+                    TabletRunner r2 = Runner(c2, g2); long t2 = 0; Action<string> on2 = r2.OnProgress; r2.OnProgress = p => { if (t2 == 0 && p.StartsWith("Moving")) t2 = g2.NowMs; on2(p); };
+                    Try(r2, true, true); Console.WriteLine("      with the cursor: " + (g2.NowMs - t2) / 1000 + " simulated s");
+                }
+                if (seed % 6 != 0 || end != "" || seed >= 40) continue;
+                // sorted again, once with scrolls and once with the cursor
+                g.LoseMovesEvery = 0;
+                end = Try(Runner(c, g), true, true); bad = Wrong(c, g, count, true, things);
+                if (end != "" || bad != "" || scrollsIn(g) != want) Check(false, "scrolls again, seed " + seed + ": " + end + " " + bad);
+                c.List.Gaps = TabletLayout.One;
+                end = Try(Runner(c, g), true, true); bad = Wrong(c, g, count, true, things);
+                if (end != "" || bad != "" || scrollsIn(g) != 0) Check(false, "from scrolls to empty slots, seed " + seed + ": " + end + " " + bad);
+            }
+            Check(fails == before, "60 runs with scrolls: all in order, one scroll in each gap, nothing left in the inventory");
+            c = Config(Abyss()); c.List.Gaps = TabletLayout.Scroll;
+            FakeTabletGame w = Game(c, 100, 2); w.WholeStack = true;
+            TabletRunner wr = Runner(c, w);
+            string wEnd = Try(wr, true, true), wBad = Wrong(c, w, 100);
+            Check(wEnd == "" && wBad == "" && wr.Note.Contains("cursor") && scrollsIn(w) == 0, "Shift+click puts the whole stack down: sorted with the cursor instead. " + wEnd + wBad);
+            c = Config(Abyss()); c.List.Gaps = TabletLayout.Scroll;
+            w = Game(c, 100, 4); w.Bank[Orbs.Wisdom].Count = 60; w.Inv[1] = new FakeTabletGame.Item { Orb = Orbs.Wisdom, Count = 5 };
+            wEnd = Try(wr = Runner(c, w), true, true); wBad = Wrong(c, w, 100);
+            Check(wEnd == "" && wBad == "", "scrolls of the player stay in the inventory: " + wEnd + wBad + " " + wr.Note);
+            c = Config(Abyss()); c.List.Gaps = TabletLayout.Scroll;
+            w = Game(c, 100, 4); Try(Runner(c, w), true, false); w.Bank.Remove(Orbs.Wisdom);
+            wEnd = Try(wr = Runner(c, w), false, true); wBad = w.Tabs["source"].Count(x => x != null) == 100 && w.Inv.Count(x => x != null) == 13 ? "" : "tablets lost";
+            Check(wEnd == "" && wBad == "" && wr.Note.Contains("0 of"), "without scrolls the groups have no gap: " + wEnd + wBad + " " + wr.Note);
+            int stops = 0, onTheWay = 0;
+            for (int stop = 200; stop < 1500; stop += 7)
+            {
+                c = Config(Abyss()); c.List.Gaps = TabletLayout.Scroll;
+                FakeTabletGame g = Game(c, 90, 6); g.StopAtClick = stop;
+                TabletRunner r = Runner(c, g);
+                if (Try(r, true, true) == "") break;
+                int mine = g.Inv.Count(x => x != null && x.Orb == null && x.Id < 90000);
+                stops++; if (mine > 0) onTheWay++;
+                if (g.Shift || mine > 0 && r.InInventory == 0) Check(false, "scrolls, stopped at " + stop + ": " + mine + " tablets in the inventory, said " + r.InInventory);
+                g.StopAtClick = int.MaxValue; g.HeldOrb = null; g.Closing = false; g.Open = "source";
+                // the player puts everything back
+                FakeTabletGame.Item[] s = g.Tabs["source"];
+                if (g.OnCursor != null) { if (g.OnCursor.Orb == null) s[Array.IndexOf(s, null)] = g.OnCursor; g.OnCursor = null; }
+                for (int i = 0; i < 60; i++) if (g.Inv[i] != null && (g.Inv[i].Orb == Orbs.Wisdom || g.Inv[i].Orb == null && g.Inv[i].Id < 90000)) { if (g.Inv[i].Orb == null) s[Array.IndexOf(s, null)] = g.Inv[i]; g.Inv[i] = null; }
+                string end = Try(Runner(c, g), true, true), bad = Wrong(c, g, 90);
+                if (end != "" || bad != "") Check(false, "scrolls, restart after click " + stop + ": " + end + " " + bad);
+            }
+            Check(fails == before, "a sort with scrolls can be stopped and started again: " + stops + " stops, " + onTheWay + " with tablets in the inventory");
 
             // stopped anywhere, then started again
             for (int stop = 20; stop < 700; stop += 23)

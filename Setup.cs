@@ -120,6 +120,7 @@ namespace AutoCraft
         public Pt BagLast { get; set; }
         public string DepositClick { get; set; }
         public string CopyHotkey { get; set; }
+        public Dictionary<string, string> Keys { get; set; } // action -> key, only the changed ones, see Keys.cs
         public int ActionDelayMs { get; set; }
         public int TabWaitMs { get; set; }
         public bool OnTop { get; set; }
@@ -132,6 +133,7 @@ namespace AutoCraft
         public bool InChaos { get; set; }                  // show prices in Chaos Orbs instead of Divine Orbs; everything is saved in Divine Orbs
         public string PriceUnit { get; set; }              // of the market page: chaos, divine or exalted
         public List<string> Pins { get; set; }             // items of the market page whose prices stay in the menu
+        public Dictionary<string, string> PinUnits { get; set; } // the price unit of a pin, only if the player chose one
         public List<string> Leagues { get; set; }          // from the currency exchange feed
         public string BookView { get; set; }              // the mod book: list, tiers or levels
         public bool BookSide { get; set; }                // the mod book: tiers on the side instead of in the list
@@ -150,8 +152,8 @@ namespace AutoCraft
             DepositClick = d.DepositClick; CopyHotkey = d.CopyHotkey;
             ActionDelayMs = d.ActionDelayMs; TabWaitMs = d.TabWaitMs;
             LookForUpdates = true; LastRun = ""; LastAt = ""; Runs = new List<RunNote>(); League = ""; Leagues = new List<string>(); BookView = "list"; BookLevel = 82; PriceExact = new List<string>(); PriceTotal = true; PriceImplicit = true;
-            PriceUnit = "chaos"; Pins = new List<string> { "Currency/CurrencyModValues", "Currency/CurrencyAddModToRare" };
-            Seen = new List<string>();
+            PriceUnit = "chaos"; Pins = new List<string> { "Currency/CurrencyModValues", "Currency/CurrencyAddModToRare" }; PinUnits = new Dictionary<string, string>();
+            Seen = new List<string>(); Keys = new Dictionary<string, string>();
         }
 
         public bool ByHand(string currency) { Pt p; return Slots.TryGetValue(currency, out p) && p.Set; }
