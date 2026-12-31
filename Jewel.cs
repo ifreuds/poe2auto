@@ -184,7 +184,7 @@ namespace AutoCraft
         }
 
         // The tier whose ranges hold these numbers, or 0.
-        static int TierByValue(JewelMod m, string text)
+        internal static int TierByValue(JewelMod m, string text)
         {
             const string number = "\\d+(?:\\.\\d+)?";
             Func<string, double> num = s => double.Parse(s, CultureInfo.InvariantCulture);

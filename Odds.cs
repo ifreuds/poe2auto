@@ -58,10 +58,23 @@ namespace AutoCraft
         // The modifier of another way that an item has: an essence, a desecrated one, ...
         public LibraryMod Find(string kind, JewelRoll r)
         {
-            Func<string, string> key = s => string.Join("/", s.Split(new[] { " / " }, StringSplitOptions.None).Select(l => CraftParser.Normalize(Regex.Replace(l, "\\((-?[\\d.]+)-[\\d.]+\\)", "$1"))).OrderBy(l => l, StringComparer.Ordinal).ToArray());
-            string mine = key(r.Text);
-            return For(kind).FirstOrDefault(e => e.Affix == (r.IsPrefix ? "prefix" : "suffix") && key(e.Text) == mine);
+            string mine = Key(r.Text);
+            return For(kind).FirstOrDefault(e => e.Affix == (r.IsPrefix ? "prefix" : "suffix") && Key(e.Text) == mine);
         }
+
+        // The level of a modifier: the item level that its tier needs. 0 = unknown.
+        public int LevelOf(string kind, JewelRoll r, JewelMods mods)
+        {
+            JewelMod m = r.Mod ?? mods.For(kind).FirstOrDefault(x => x.IsPrefix() == r.IsPrefix && Key(x.Text) == Key(r.Text));
+            if (m != null && r.Tier > 0 && r.Tier <= m.Tiers.Count) return m.Tiers[r.Tier - 1].Level;
+            string mine = Key(r.Text);
+            List<LibraryMod> l = For(kind).Where(e => e.Affix == (r.IsPrefix ? "prefix" : "suffix") && Key(e.Text) == mine).ToList();
+            if (l.Count == 0) return 0;
+            int at = JewelMods.TierByValue(new JewelMod { Tiers = l.Select(e => new JewelTier { Text = e.Text }).ToList() }, r.Text);
+            return at > 0 ? l[at - 1].Level : l.All(e => e.Level == l[0].Level) ? l[0].Level : 0;
+        }
+
+        static string Key(string s) { return string.Join("/", s.Split(new[] { " / " }, StringSplitOptions.None).Select(l => CraftParser.Normalize(Regex.Replace(l, "\\((-?[\\d.]+)-[\\d.]+\\)", "$1"))).OrderBy(l => l, StringComparer.Ordinal).ToArray()); }
 
         public List<LibraryMod> For(string kind) { List<int> l; return Lists.TryGetValue(kind, out l) ? l.Select(i => Extras[i]).ToList() : new List<LibraryMod>(); }
     }

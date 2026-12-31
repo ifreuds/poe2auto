@@ -250,6 +250,7 @@ namespace AutoCraft
             if (jewelMods.Kind(jewel.Kind) == null) jewel.Kind = "Amulet";
             rolled = Read<List<JewelRecord>>("jewel-log.json", ref problem) ?? rolled;
             crafts = Read<List<CraftRecord>>("craft-log.json", ref problem) ?? crafts;
+            craftFolders = Read<List<CraftFolder>>("craft-folders.json", ref problem) ?? craftFolders;
             prices = Read<PriceBook>("prices.json", ref problem) ?? prices;
             var old = new List<WaystoneConfig>();
             WaystoneConfig w = Read<WaystoneConfig>("waystone.json", ref problem);
@@ -344,6 +345,7 @@ namespace AutoCraft
             SaveRolls(); yield return 0;
             Write("jewel.json", jewel); yield return 0;
             if (prices.Time.Length > 0) Write("prices.json", prices);
+            if (craftFolders.Count > 0) Write("craft-folders.json", craftFolders);
             foreach (int i in WriteList("jewel-log.json", rolled)) yield return i;
             foreach (int i in WriteList("craft-log.json", crafts)) yield return i;
         }

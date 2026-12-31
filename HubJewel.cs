@@ -316,7 +316,10 @@ namespace AutoCraft
             return Ui.Box(Ui.Col(Ui.Columns(new double[] { 166, 0 }, Icons.Art(b.Art, 150, true).At(-10), head), line2, Ui.Columns(new double[] { 0, 24, 0 }, side(true), null, side(false))), 20, Ui.Raised, 14).At(0, 0, 0, 24);
         }
 
-        static FrameworkElement SheetRow(JewelRoll r)
+        const double LevelWidth = 56;
+
+        // level: the modifier level in front of the tier, 0 = unknown, -1 = not shown
+        static FrameworkElement SheetRow(JewelRoll r, int level = -1)
         {
             var tier = Ui.Text(r.Tier > 0 ? "T" + r.Tier : "T?", 14, r.Tier == 1 ? Ui.Amber : Ui.Ink, true).Center();
             var badge = new Border { Background = Ui.Picked, CornerRadius = new CornerRadius(6), Width = 36, Height = 24, Child = tier, HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Top };
@@ -327,7 +330,10 @@ namespace AutoCraft
             if (kind.Length > 0) words.Children.Add(Ui.Text(kind, 14, r.Kind.Contains("fractured") ? Ui.Amber : r.Kind.Contains("desecrated") ? Green : Ice, true));
             if (r.Range.Length > 0) words.Children.Add(Ui.Hint("Can be " + r.Range));
             if (r.Mod != null && r.Mod.Tags.Count > 0) words.Children.Add(Ui.Wrap(r.Mod.Tags.Select(t => (UIElement)ModTags.Chip(t)).ToArray()).At(0, 2));
-            return Ui.Columns(new double[] { 0, 44 }, words, badge).At(0, 6, 0, 8);
+            if (level < 0) return Ui.Columns(new double[] { 0, 44 }, words, badge).At(0, 6, 0, 8);
+            var needs = Ui.Text(level > 0 ? level.ToString() : "?", 18, level > 0 ? Ui.Ink : Ui.Quiet, true).Center().Top();
+            needs.ToolTip = level > 0 ? "Modifier level " + level : "The level of this modifier is not in the game data";
+            return Ui.Columns(new double[] { 0, LevelWidth, 44 }, words, needs, badge).At(0, 6, 0, 8);
         }
 
         // The base that was picked or rolled last, or else a common ring, amulet or belt, and the best normal base of the other types.

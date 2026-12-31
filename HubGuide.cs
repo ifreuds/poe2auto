@@ -47,7 +47,7 @@ namespace AutoCraft
             { "log", new[] {
                 new Slide("log.jpg", "Every rolled item is here", "Type the base cost and the price when you know them. Items without prices wait and do not count yet.") } },
             { "craft", new[] {
-                new Slide("craft-list.jpg", "Start with an item", "Make a new one, or go on with an item you rolled. Its cost comes along."),
+                new Slide("craft-list.jpg", "Start with an item", "Make a new one, or go on with an item you rolled. Drag items onto a folder to sort them by session or league."),
                 new Slide("craft-key.jpg", "Use a currency, then press {item}", "Hover the item in the game and press {item}. The app saves the item and compares it with the step before."),
                 new Slide("craft-guess.jpg", "Click what you used", "Only what can make this change is listed. You can also skip it and choose later."),
                 new Slide("craft-many.jpg", "Many orbs can be one step", "Rolled 150 Chaos Orbs? Type 150. Omens that fit are below, one click adds them."),
