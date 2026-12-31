@@ -57,7 +57,7 @@ namespace AutoCraft
 
     public partial class Hub : Window
     {
-        public const string Version = "1.22"; // raise with every build that is handed out
+        public const string Version = "1.23"; // raise with every build that is handed out
 
         string page = "home", kind = "way", view = "craft"; // page: home / craft / jewel / mods / price / market / search / wheel / settings, see PlaceNow()
         int mode;          // 0 craft and sort, 1 craft only, 2 sort only
@@ -148,6 +148,7 @@ namespace AutoCraft
             commitName = null;
             if (keyAsk != null && (page != "settings" || settingsAt != "keys") && page != "wheel") EndKeyAsk(null);
             int mine = ++drawn;
+            shownPlace = PlaceNow();
             string key = PageKey();
             bool fresh = key != shownPage && IsLoaded && !demo;
             var w = System.Diagnostics.Stopwatch.StartNew();
@@ -230,6 +231,7 @@ namespace AutoCraft
 
         void Go(string page, string view = null)
         {
+            Leave();
             Save();
             this.page = page;
             if (view != null) this.view = view;
