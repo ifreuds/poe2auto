@@ -89,12 +89,56 @@ namespace AutoCraft
             return search.Split(new[] { ' ' }, StringSplitOptions.RemoveEmptyEntries).All(w => all.IndexOf(w, StringComparison.OrdinalIgnoreCase) >= 0);
         }
 
+        // ---------- one line of words ----------
+
+        static readonly Dictionary<string, double> wordWidths = new Dictionary<string, double>();
+
+        static double WidthOf(string s, double size)
+        {
+            string key = size + s;
+            double w;
+            if (wordWidths.TryGetValue(key, out w)) return w;
+            var t = new TextBlock { Text = s, FontSize = size, FontFamily = Ui.Font };
+            t.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
+            return wordWidths[key] = t.DesiredSize.Width;
+        }
+
+        // A name with small coloured words behind it, on one line if at all possible. The first "must" words are always there, on a second line if needed; the others only while they fit.
+        static TextBlock OneLine(string name, double size, Brush color, double room, int must, IEnumerable<KeyValuePair<string, Brush>> words)
+        {
+            var t = new TextBlock { TextWrapping = TextWrapping.Wrap, VerticalAlignment = VerticalAlignment.Center, FontSize = size, Foreground = color };
+            t.Inlines.Add(new Run(name));
+            double left = room - WidthOf(name, size) - 2;
+            int at = 0;
+            foreach (KeyValuePair<string, Brush> w in words)
+            {
+                double wide = WidthOf(w.Key, 12) + 9;
+                if (wide > left && at >= must) break;
+                t.Inlines.Add(new Run("\u2002" + w.Key) { Foreground = w.Value, FontSize = 12 });
+                left -= wide; at++;
+            }
+            return t;
+        }
+
+        static KeyValuePair<string, Brush> Word(string s, Brush b) { return new KeyValuePair<string, Brush>(s, b); }
+
+        // A modifier with what is special about it on this item, then its tags.
+        static TextBlock LineName(ModLine l, double room, bool picked = false)
+        {
+            var must = new List<KeyValuePair<string, Brush>>();
+            if (l.On.Length > 0) must.Add(Word(l.On.Replace("On the item: ", "has "), Ui.Ember));
+            if (l.Off) must.Add(Word(l.Why.Replace("Can't roll: ", "").Split(',')[0], Ui.Amber));
+            return OneLine((picked ? "\u2713 " : "") + l.Name, 14, l.Off ? Muted : Ui.Ink, room, must.Count, must.Concat(l.Mod.Tags.Select(s => Word(s, l.Off ? Ui.Quiet : ModTags.Color(s)))));
+        }
+
+        static string Tip(ModLine l) { return l.Mod.Text + (l.Mod.Tags.Count > 0 ? "\n" + string.Join(", ", l.Mod.Tags.ToArray()) : "") + (l.Off ? "\n" + l.Why : "") + (l.On.Length > 0 ? "\n" + l.On : ""); }
+
         // ---------- the list: prefixes left, suffixes right, tiers open below a line ----------
 
         // Widths of a line: arrow, name, best roll, weight, % of its side, % of all.
         static double[] ListCells(double wide, bool side)
         {
-            return side ? new double[] { 0.01, 0, wide > 520 ? 130 : 108, 0.01, 58, 48 } : wide > 620 ? new double[] { 26, 0, 156, 74, 78, 60 } : wide > 500 ? new double[] { 24, 0, 126, 60, 64, 50 } : new double[] { 24, 0, 104, 0.01, 60, 48 };
+            return side ? new double[] { 0.01, 0, wide > 520 ? 130 : 100, 0.01, 52, 44 } : wide > 620 ? new double[] { 22, 0, 156, 74, 72, 60 } : wide > 500 ? new double[] { 20, 0, 114, 54, 56, 46 } : new double[] { 20, 0, 108, 0.01, 54, 44 };
         }
 
         static TextBlock Num(string s, Brush color, double size = 14, bool bold = false)
@@ -126,46 +170,41 @@ namespace AutoCraft
             double[] w = ListCells(wide, show != null);
             double before = pick != null ? 44 : 10; // the arrows stand before the lines
             if (pick != null) w[0] = 0.01;
-            Grid head = Ui.Columns(w, null, Ui.Text(side, 20, SideColor(prefix), true), Words("Best roll", 13, Ui.Dim), w[3] < 1 ? null : Words("Weight", 13, Ui.Dim), Words(side + " %", 13, Ui.Dim), Words("All %", 13, Ui.Dim));
+            Grid head = Ui.Columns(w, null, Ui.Text(side, 18, SideColor(prefix), true), Words("Best roll", 13, Ui.Dim), w[3] < 1 ? null : Words("Weight", 13, Ui.Dim), Words(side + " %", 13, Ui.Dim), Words("All %", 13, Ui.Dim));
             string[] tips = { "", "", "The best roll this item can get", "How often it comes, next to the others", "Its part of all " + (prefix ? "prefixes" : "suffixes"), "Its part of prefixes and suffixes together" };
             foreach (FrameworkElement e in head.Children) e.ToolTip = tips[Grid.GetColumn(e)].Length > 0 ? tips[Grid.GetColumn(e)] : null;
             var rows = new StackPanel();
             double top = set.Top(prefix);
             foreach (IGrouping<int, ModLine> g in set.Themes(prefix))
             {
-                rows.Children.Add(Ui.Text(Book.Themes[g.Key], 13, Ui.Dim).At(10, rows.Children.Count > 0 ? 14 : 8, 0, 3));
-                foreach (ModLine l in g) rows.Children.Add(ModRow(l, set, w, top, isOn, pick, show));
+                if (rows.Children.Count > 0) rows.Children.Add(new Border { Height = 1, Background = Ui.Raised }.At(10, 3, 14, 3)); // the themes are only kept apart, a headline for each would cost too much room
+                foreach (ModLine l in g) rows.Children.Add(ModRow(l, set, w, wide - 16 - w.Sum(), top, isOn, pick, show));
             }
             if (rows.Children.Count == 0) rows.Children.Add(Ui.Hint(find.Length > 0 ? "Nothing found on this side." : "None").At(10, 14));
-            ScrollViewer s = Keep("mods-" + side, rows.At(0, 0, 0, 10));
-            Action edge = () => head.Margin = new Thickness(before, 12, s.ComputedVerticalScrollBarVisibility == Visibility.Visible ? 20 : 10, 9);
+            ScrollViewer s = Keep("mods-" + side, rows.At(0, 3, 0, 4));
+            Action edge = () => head.Margin = new Thickness(before, 6, s.ComputedVerticalScrollBarVisibility == Visibility.Visible ? 26 : 16, 4);
             edge(); s.ScrollChanged += delegate { edge(); };
             return Page(new Border { BorderBrush = Ui.Hover, BorderThickness = new Thickness(0, 0, 0, 1), Child = head }, s);
         }
 
-        FrameworkElement ModRow(ModLine l, ModSet set, double[] w, double top, Func<JewelMod, bool> isOn, Action<JewelMod> pick, Action<JewelMod> show)
+        FrameworkElement ModRow(ModLine l, ModSet set, double[] w, double room, double top, Func<JewelMod, bool> isOn, Action<JewelMod> pick, Action<JewelMod> show)
         {
             string key = l.Mod.Id();
             bool picked = isOn != null && isOn(l.Mod), chosen = show != null && bookMod == key;
             Brush color = SideColor(l.Mod.IsPrefix());
-            var arrow = new RotateTransform(0, 9, 9);
-            var turn = new Grid { Width = 18, Height = 18, HorizontalAlignment = HorizontalAlignment.Left, RenderTransform = arrow };
-            turn.Children.Add(Ui.Line(Ui.Next, 18, Ui.Dim));
-            // the chance as a number with a bar under it, next to the most likely one
-            var chance = Ui.Col(Words(l.SidePart, 15, l.Known ? Ui.Ink : Muted, l.Known));
-            chance.VerticalAlignment = VerticalAlignment.Center;
-            if (l.Known && !l.Off)
-            {
-                double full = w[4] - 8;
-                var bar = new Grid { Width = full, Height = 4, HorizontalAlignment = HorizontalAlignment.Right, Margin = new Thickness(0, 3, 0, 0) };
-                bar.Children.Add(new Border { Background = Ui.Hover, CornerRadius = new CornerRadius(2) });
-                bar.Children.Add(new Border { Background = color, CornerRadius = new CornerRadius(2), HorizontalAlignment = HorizontalAlignment.Right, Width = Math.Max(3, full * l.Sum / top) });
-                chance.Children.Add(bar);
-            }
-            Grid line = Ui.Columns(w, pick != null || show != null ? null : turn, NameOf((picked ? "\u2713 " : "") + l.Name, l.Mod.Tags, l.Off, l.On, l.Why).At(0, 0, 4), Num(l.Best.Replace("-", "\u2011"), l.Off ? Muted : Soft), w[3] < 1 ? null : Words(l.Weight, 14, Ui.Dim), chance, Words(l.AllPart, 14, Soft));
+            var arrow = new RotateTransform(0, 8, 8);
+            var turn = new Grid { Width = 16, Height = 16, HorizontalAlignment = HorizontalAlignment.Left, RenderTransform = arrow };
+            turn.Children.Add(Ui.Line(Ui.Next, 16, Ui.Dim));
+            // the chance as a number on a bar, next to the most likely one
+            var chance = new Grid { Height = 18, VerticalAlignment = VerticalAlignment.Center };
+            if (l.Known && !l.Off) chance.Children.Add(new Border { Background = color, Opacity = 0.3, CornerRadius = new CornerRadius(4), HorizontalAlignment = HorizontalAlignment.Right, Width = Math.Max(3, (w[4] - 6) * l.Sum / top) });
+            chance.Children.Add(Words(l.SidePart, l.Known ? 14 : 12.5, l.Known ? Ui.Ink : Muted, l.Known).At(0, 0, l.Known ? 4 : 0));
+            TextBlock best = Num(l.Best.Replace("-", "\u2011"), l.Off ? Muted : Soft, 13);
+            if (WidthOf(l.Best, 13) <= w[2] - 7) best.TextWrapping = TextWrapping.NoWrap;
+            Grid line = Ui.Columns(w, pick != null || show != null ? null : turn, LineName(l, room, picked).At(0, 0, 4), best, w[3] < 1 ? null : Words(l.Weight, 13, Ui.Dim), chance, Words(l.AllPart, 13, Soft));
             ((FrameworkElement)line.Children[line.Children.Count - 2]).ToolTip = !l.Known && !l.Off ? "Nobody has published a weight for all of its tiers." : l.Borrowed && !l.Off ? "An estimate, taken from a similar item type" : null;
-            var box = new Grid { MinHeight = 46 };
-            box.Children.Add(line.At(0, 5, 0, 6));
+            var box = new Grid { MinHeight = 20 };
+            box.Children.Add(line.At(0, 1, 0, 1));
             var edge = new Border { BorderBrush = Ui.None, BorderThickness = new Thickness(3, 0, 0, 0), Padding = new Thickness(7, 0, 10, 0), Child = box };
             var tiers = new ContentControl { Focusable = false };
             Button b = null;
@@ -178,15 +217,15 @@ namespace AutoCraft
                 if (b != null) b.Background = open || chosen || picked ? Ui.Raised : Ui.None;
             };
             Action flip = () => { if (!modsOpen.Remove(key)) modsOpen.Add(key); see(); };
-            b = Ui.Raw(edge, () => { if (pick != null) { if (!l.Off || picked) pick(l.Mod); } else if (show != null) show(l.Mod); else flip(); }, Ui.None, Ui.Hover, Ui.Picked, 8, 46, 0);
+            b = Ui.Raw(edge, () => { if (pick != null) { if (!l.Off || picked) pick(l.Mod); } else if (show != null) show(l.Mod); else flip(); }, Ui.None, Ui.Hover, Ui.Picked, 6, 24, 0);
             b.HorizontalAlignment = HorizontalAlignment.Stretch; b.HorizontalContentAlignment = HorizontalAlignment.Stretch;
-            b.ToolTip = l.Mod.Text;
+            b.ToolTip = Tip(l);
             System.Windows.Automation.AutomationProperties.SetName(b, l.Name + (pick == null ? ", show tiers" : picked ? ", picked" : ""));
             see();
             FrameworkElement row = b;
             if (pick != null)
             {
-                Button more = Ui.Raw(turn, flip, Ui.None, Ui.Hover, Ui.Picked, 8, 46, 7);
+                Button more = Ui.Raw(turn, flip, Ui.None, Ui.Hover, Ui.Picked, 6, 24, 7);
                 more.ToolTip = "Show or hide the tiers"; more.Width = 34;
                 System.Windows.Automation.AutomationProperties.SetName(more, "Tiers of " + l.Name);
                 DockPanel.SetDock(more, Dock.Left);
@@ -208,16 +247,16 @@ namespace AutoCraft
                 bool comes = !l.Off && l.Can.Contains(i + 1), high = set.Level > 0 && t.Level > set.Level;
                 Brush c = comes ? Ui.Ink : Muted;
                 string mark = x < 0 ? "~" : "", roll = Book.Roll(l.Mod.Text, t.Text);
-                var words = new TextBlock { FontSize = 14, Foreground = c, VerticalAlignment = VerticalAlignment.Center, TextTrimming = TextTrimming.CharacterEllipsis };
+                var words = new TextBlock { FontSize = 13, Foreground = c, VerticalAlignment = VerticalAlignment.Center, TextTrimming = TextTrimming.CharacterEllipsis };
                 words.Inlines.Add(new Run("T" + (i + 1)) { FontWeight = FontWeights.SemiBold });
                 words.Inlines.Add(new Run((w[2] < 100 ? "  lvl " + t.Level : "   " + Needs(t))) { Foreground = high ? Ui.Amber : comes ? Ui.Dim : Muted });
-                Grid line = Ui.Columns(w, null, words, Num((roll.Length > 0 ? roll : "yes").Replace("-", "\u2011"), c, 14, true), w[3] < 1 ? null : Words(x == 0 ? "" : mark + Weigh(x), 14, Ui.Dim), Words(comes && x != 0 ? mark + Book.Percent(Math.Abs(x) / l.Side) : comes ? "no data" : "", 14, c), Words(comes && x != 0 ? mark + Book.Percent(Math.Abs(x) / l.All) : "", 14, comes ? Soft : Muted));
+                Grid line = Ui.Columns(w, null, words, Num((roll.Length > 0 ? roll : "yes").Replace("-", "\u2011"), c, 13, true), w[3] < 1 ? null : Words(x == 0 ? "" : mark + Weigh(x), 13, Ui.Dim), Words(comes && x != 0 ? mark + Book.Percent(Math.Abs(x) / l.Side) : comes ? "no data" : "", 13, c), Words(comes && x != 0 ? mark + Book.Percent(Math.Abs(x) / l.All) : "", 13, comes ? Soft : Muted));
                 line.ToolTip = t.Name.Length > 0 ? t.Text + "\n\"" + t.Name + "\"" : t.Text;
-                p.Children.Add(line.At(0, 4, 0, 4));
+                p.Children.Add(line.At(0, 1, 0, 1));
             }
             FrameworkElement ways = AlsoFrom(l.Mod, set.Kind);
-            if (ways != null) p.Children.Add(ways.At(w[0] < 1 ? 0 : w[0], 6, 0, 4));
-            return new Border { BorderBrush = SideColor(l.Mod.IsPrefix()), BorderThickness = new Thickness(3, 0, 0, 0), Background = Ui.Bg, CornerRadius = new CornerRadius(0, 0, 8, 8), Padding = new Thickness(indent, 5, 12, 6), Margin = new Thickness(0, 0, 0, 6), Child = p };
+            if (ways != null) p.Children.Add(ways.At(w[0] < 1 ? 0 : w[0], 2, 0, 1));
+            return new Border { BorderBrush = SideColor(l.Mod.IsPrefix()), BorderThickness = new Thickness(3, 0, 0, 0), Background = Ui.Bg, CornerRadius = new CornerRadius(0, 0, 8, 8), Padding = new Thickness(indent, 2, 12, 3), Margin = new Thickness(0, 0, 0, 3), Child = p };
         }
 
         // Essences and other ways that give the same modifier for certain.
@@ -439,7 +478,7 @@ namespace AutoCraft
                     }
                 everyMod = all.Values.OrderByDescending(h => h.On.Count).ToList();
             }
-            const int Most = 15;
+            const int Most = 20;
             List<Hit> hits = everyMod.Where(h => Fits(find, h.Mod.Text, Book.Plain(h.Mod.Text), string.Join(" ", h.Mod.Tags.ToArray()))).ToList();
             var p = new StackPanel();
             foreach (Hit h in hits.Take(Most))
@@ -449,13 +488,13 @@ namespace AutoCraft
                 foreach (IGrouping<string, GearKind> g in h.On.GroupBy(k => k.Type))
                 {
                     GearKind first = g.First();
-                    Button b = Ui.Raw(Icons.Gear(Book.Face(jewelMods, first.Id).Art, first.Type, 36), () => { string keep = find; BookType(first.Id); find = keep; Render(); }, Ui.Raised, Ui.Hover, Ui.Picked, 9, 46, 0);
-                    b.Width = 52;
+                    Button b = Ui.Raw(Icons.Gear(Book.Face(jewelMods, first.Id).Art, first.Type, 27), () => { string keep = find; BookType(first.Id); find = keep; Render(); }, Ui.Raised, Ui.Hover, Ui.Picked, 8, 34, 0);
+                    b.Width = 42;
                     b.ToolTip = Book.Many(g.Key) + (g.Count() > 1 ? ": " + string.Join(", ", g.Select(k => k.Part()).ToArray()) : "");
                     System.Windows.Automation.AutomationProperties.SetName(b, Book.Many(g.Key));
-                    on.Children.Add(b.At(0, 2, 4, 2));
+                    on.Children.Add(b.At(0, 1, 3, 1));
                 }
-                p.Children.Add(new Border { BorderBrush = Ui.Raised, BorderThickness = new Thickness(0, 0, 0, 1), Child = Ui.Columns(new double[] { bookWide * 0.32, 80, 0 }, NameOf(Book.Plain(h.Mod.Text), h.Mod.Tags, false, "", "", 16).At(0, 0, 12), Ui.Text(h.Mod.IsPrefix() ? "Prefix" : "Suffix", 15, SideColor(h.Mod.IsPrefix())), on).At(16, 8, 10, 8) });
+                p.Children.Add(new Border { BorderBrush = Ui.Raised, BorderThickness = new Thickness(0, 0, 0, 1), Child = Ui.Columns(new double[] { bookWide * 0.32, 80, 0 }, NameOf(Book.Plain(h.Mod.Text), h.Mod.Tags, false, "", "", 14).At(0, 0, 12), Ui.Text(h.Mod.IsPrefix() ? "Prefix" : "Suffix", 15, SideColor(h.Mod.IsPrefix())), on).At(16, 3, 10, 3) });
             }
             p.Children.Add(Ui.Hint(hits.Count == 0 ? "Nothing found. Try a shorter word, or a tag like life or speed." : hits.Count > Most ? (hits.Count - Most) + " more. Type more words to find them." : "Click an item to open its modifiers.").At(16, 12, 0, 12));
             return new Border { Background = Ui.Panel, CornerRadius = new CornerRadius(16), Child = p, VerticalAlignment = VerticalAlignment.Top };
@@ -473,10 +512,10 @@ namespace AutoCraft
             Action again = () => fill(body);
 
             // the type, and the ones next to it
-            Button all = Ui.Raw(Ui.Row(Ui.Line(Ui.Back, 18).At(0, 0, 6), Ui.Text("All items", 15)), () => { BookType(""); find = ""; Render(); }, Ui.Raised, Ui.Hover, Ui.Picked, 12, 44, 12);
+            Button all = Ui.Raw(Ui.Row(Ui.Line(Ui.Back, 18).At(0, 0, 6), Ui.Text("All items", 15)), () => { BookType(""); find = ""; Render(); }, Ui.Raised, Ui.Hover, Ui.Picked, 12, 38, 12);
             GearBase face = bookBase ?? Book.Face(jewelMods, k.Id);
-            Image pic = Icons.Gear(face.Art, k.Type, 48);
-            var name = Ui.Col(Ui.Text(Book.Name(k), 22, null, true), bookBase == null ? null : Ui.Text(face.Name + (bookItem != null ? ", your item" : ""), 14, Ui.Dim));
+            Image pic = Icons.Gear(face.Art, k.Type, 38);
+            var name = Ui.Col(Ui.Text(Book.Name(k), 20, null, true), bookBase == null ? null : Ui.Text(face.Name + (bookItem != null ? ", your item" : ""), 12, Ui.Dim));
             name.VerticalAlignment = VerticalAlignment.Center;
             var near = new WrapPanel { HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Center };
             bool wide = bookWide > 1400, parts = k.Variant.Length > 0 && k.Group != "Jewellery" && k.Group != "Off-hand";
@@ -487,7 +526,7 @@ namespace AutoCraft
                 string say = parts ? (o.Variant == "Any" ? "Any" : o.Part()) : Book.Short(o.Type);
                 Image small = parts && !wide ? null : Icons.Gear(Book.Face(jewelMods, id).Art, o.Type, 30);
                 TextBlock words = small != null && !wide ? null : Ui.Text(say, 14, on ? Brushes.White : Ui.Dim).At(small == null ? 0 : 6);
-                Button b = Ui.Raw(Ui.Row(small, words), () => { string keep = find; BookType(id); find = keep; }, on ? Ui.Picked : Ui.None, on ? Ui.Picked : Ui.Hover, Ui.Picked, 10, 40, 9);
+                Button b = Ui.Raw(Ui.Row(small, words), () => { string keep = find; BookType(id); find = keep; }, on ? Ui.Picked : Ui.None, on ? Ui.Picked : Ui.Hover, Ui.Picked, 10, 36, 9);
                 b.ToolTip = Book.Name(o);
                 System.Windows.Automation.AutomationProperties.SetName(b, Book.Name(o) + (on ? ", selected" : ""));
                 near.Children.Add(b.At(1, 0, 1));
@@ -522,7 +561,7 @@ namespace AutoCraft
             Action<int, string, int> tab = (at, say, n) =>
             {
                 bool on = at == bookSection;
-                Button b = Ui.Raw(Ui.Row(SectionIcon(at, 22).At(0, 0, 6), Ui.Text(say, 14, on ? Brushes.White : Soft), Ui.Text(n.ToString(), 12, Ui.Dim).At(6)), () => { bookSection = at; Render(); }, on ? Ui.Picked : Ui.Panel, on ? Ui.Picked : Ui.Hover, Ui.Picked, 11, 38, 9);
+                Button b = Ui.Raw(Ui.Row(SectionIcon(at, 20).At(0, 0, 6), Ui.Text(say, 14, on ? Brushes.White : Soft), Ui.Text(n.ToString(), 12, Ui.Dim).At(6)), () => { bookSection = at; Render(); }, on ? Ui.Picked : Ui.Panel, on ? Ui.Picked : Ui.Hover, Ui.Picked, 10, 32, 8);
                 System.Windows.Automation.AutomationProperties.SetName(b, say + ", " + n + (on ? ", selected" : ""));
                 tabs.Children.Add(b.At(0, 0, 5, 5));
             };
@@ -531,7 +570,7 @@ namespace AutoCraft
 
             string from, note = bookSection >= 0 ? "A yellow level is too high for this item." : jewelMods.For(k.Id).Any(m => library.Weight(k.Id, m, 1) < 0) ? "~ is an estimate from similar items. A yellow level is too high for this item." : "Prefix % and Suffix % count one side, All % counts both. A yellow level is too high.";
             if (bookSection >= 0 && library.Borrowed.TryGetValue(k.Id, out from)) note = "There is no list for exactly this type, so it is the one of similar items. A few may not fit.";
-            return Page(Ui.Col(head.At(0, 0, 0, 10), tools.At(0, 0, 0, 10), tabs.At(0, 0, 0, 5)), WithFoot(body, BookFoot(note)));
+            return Page(Ui.Col(head.At(0, 0, 0, 6), tools.At(0, 0, 0, 7), tabs.At(0, 0, 0, 3)), WithFoot(body, BookFoot(note)));
         }
 
         FrameworkElement BookLevel(Action again)
@@ -624,15 +663,16 @@ namespace AutoCraft
             {
                 List<ModLine> l = set.Themes(prefix).SelectMany(g => g).ToList();
                 if (l.Count == 0) continue;
-                p.Children.Add(Ui.Text(prefix ? "Prefix" : "Suffix", 19, SideColor(prefix), true).At(10, 12, 0, 2));
+                p.Children.Add(Ui.Text(prefix ? "Prefix" : "Suffix", 17, SideColor(prefix), true).At(10, 6, 0, 1));
                 foreach (ModLine x in l)
                 {
                     var cells = new UIElement[w.Length];
-                    cells[0] = NameOf(x.Name, x.Mod.Tags, x.Off, x.On, x.Why).At(0, 0, 6);
-                    cells[1] = Words(x.SidePart, 15, x.Known ? Ui.Ink : Muted, x.Known).At(0, 0, 6);
-                    cells[2] = Words(x.AllPart, 14, Soft).At(0, 0, 6);
+                    TextBlock name = LineName(x, w[0] - 8); name.ToolTip = Tip(x);
+                    cells[0] = name.At(0, 0, 6);
+                    cells[1] = Words(x.SidePart, 14, x.Known ? Ui.Ink : Muted, x.Known).At(0, 0, 6);
+                    cells[2] = Words(x.AllPart, 13, Soft).At(0, 0, 6);
                     for (int i = 3; i < w.Length; i++) cells[i] = cell(x, i - 3);
-                    p.Children.Add(new Border { BorderBrush = Rule, BorderThickness = new Thickness(0, 0, 0, 1), Child = Ui.Columns(w, cells).At(10, 5, 8, 5) });
+                    p.Children.Add(new Border { BorderBrush = Rule, BorderThickness = new Thickness(0, 0, 0, 1), Child = Ui.Columns(w, cells).At(10, 2, 8, 2) });
                 }
             }
             if (p.Children.Count == 0) p.Children.Add(Ui.Hint("Nothing found").At(10, 14));
@@ -650,10 +690,10 @@ namespace AutoCraft
 
         FrameworkElement TierTable(ModSet set)
         {
-            double name = bookWide > 1300 ? 330 : 230;
-            int most = set.Lines.Select(l => l.Mod.Tiers.Count).DefaultIfEmpty(1).Max(), n = Math.Max(1, Math.Min(most, (int)((bookWide - name - 160) / 88)));
+            double name = bookWide > 1300 ? 380 : 236;
+            int most = set.Lines.Select(l => l.Mod.Tiers.Count).DefaultIfEmpty(1).Max(), n = Math.Max(1, Math.Min(most, (int)((bookWide - name - 160) / 106)));
             double[] w = new[] { name, 74, 58.0 }.Concat(Enumerable.Repeat(0.0, n)).ToArray();
-            UIElement[] head = TableHead("Best tier first, with the item level it needs", n);
+            UIElement[] head = TableHead("Best tier first. The small number\nis the item level it needs.", n);
             for (int i = 0; i < n; i++) head[i + 3] = Num("T" + (i + 1), Ui.Dim, 14, true);
             return Table("book-tiers", Ui.Columns(w, head), TableRows(set, w, (l, i) =>
             {
@@ -661,8 +701,10 @@ namespace AutoCraft
                 JewelTier t = l.Mod.Tiers[i];
                 bool ok = !l.Off && l.Can.Contains(i + 1), high = set.Level > 0 && t.Level > set.Level;
                 int rest = i == n - 1 ? l.Mod.Tiers.Count - n : 0;
-                FrameworkElement c = Ui.Col(Num(Broken(Book.Roll(l.Mod.Text, t.Text)), ok ? Ui.Ink : Muted), Num("level " + t.Level + (rest > 0 ? ", +" + rest : ""), high ? Ui.Amber : ok ? Ui.Dim : Muted, 12));
-                c.ToolTip = t.Text + (rest > 0 ? "\n" + rest + " lower tiers are in the view List." : "");
+                string roll = Book.Roll(l.Mod.Text, t.Text);
+                TextBlock c = Num((roll.Length > 0 ? roll : "yes").Replace("-", "\u2011"), ok ? Ui.Ink : Muted, 13);
+                c.Inlines.Add(new Run("\u2002" + t.Level + (rest > 0 ? " +" + rest : "")) { FontSize = 11.5, Foreground = high ? Ui.Amber : ok ? Ui.Dim : Muted });
+                c.ToolTip = t.Text + "\n" + Needs(t) + (rest > 0 ? "\n" + rest + " lower tiers are in the view List." : "");
                 return c;
             }));
         }
@@ -673,12 +715,12 @@ namespace AutoCraft
         {
             const int From = 65; // nobody looks for a base below this
             List<int> cuts = jewelMods.For(set.Kind).SelectMany(m => m.Tiers).Select(t => t.Level).Where(l => l >= From).Distinct().OrderBy(l => l).ToList();
-            double name = bookWide > 1300 ? 292 : 206;
+            double name = bookWide > 1300 ? 340 : 216;
             int room = Math.Max(3, (int)((bookWide - name - 150) / 62)) - 1;
             if (cuts.Count > room) cuts = cuts.Skip(cuts.Count - room).ToList(); // the highest ones matter most
             int from = cuts.Count > 0 && cuts[0] > From ? cuts[0] : From, here = cuts.Where(l => l <= set.Level).DefaultIfEmpty(0).Last();
             double[] w = new[] { name, 74, 54.0 }.Concat(Enumerable.Repeat(0.0, cuts.Count + 1)).ToArray();
-            UIElement[] head = TableHead("Click a level to set it.\nBoxes are new tiers at that level.", cuts.Count + 1);
+            UIElement[] head = TableHead("Click a level to set it. Boxes are\nnew tiers, coloured = the best.", cuts.Count + 1);
             Func<int, string, string, Button> level = (at, big, small) =>
             {
                 bool on = at == here && at > 0, reach = set.Level == 0 || at <= set.Level;
@@ -696,8 +738,12 @@ namespace AutoCraft
                 JewelTier tier = l.Mod.Tiers[at];
                 bool ok = !l.Off && l.Can.Contains(at + 1), best = at == 0;
                 Brush c = SideColor(l.Mod.IsPrefix());
-                TextBlock n = Ui.Text("T" + (at + 1), 12, ok ? (best ? c : Ui.Dim) : Muted, true).Center(), r = Ui.Text(Broken(Book.Roll(l.Mod.Text, tier.Text)), 13, ok ? Ui.Ink : Muted).Center();
-                return new Border { Background = i == 0 ? Ui.None : !ok ? TileBack : best ? (l.Mod.IsPrefix() ? WarmBox : CoolBox) : Ui.Hover, CornerRadius = new CornerRadius(7), Margin = new Thickness(2, 0, 2, 0), Padding = new Thickness(1, 3, 1, 4), Child = Ui.Col(n, r), ToolTip = tier.Text + "\n" + Needs(tier) };
+                string roll = Book.Roll(l.Mod.Text, tier.Text);
+                bool wide = (bookWide - name - 150) / (cuts.Count + 1) > 118; // then the tier and both numbers of a damage range fit on one line
+                TextBlock x = Ui.Text(wide ? (roll.Length > 0 ? roll : "yes").Replace("-", "\u2011") : Broken(roll), 12.5, ok ? Ui.Ink : Muted).Center();
+                if (wide) x.Inlines.InsertBefore(x.Inlines.FirstInline, new Run("T" + (at + 1) + "\u2002") { FontSize = 11.5, Foreground = ok ? (best ? c : Ui.Dim) : Muted });
+                if (best && ok && i == 0) x.Foreground = c;
+                return new Border { Background = i == 0 ? Ui.None : !ok ? TileBack : best ? (l.Mod.IsPrefix() ? WarmBox : CoolBox) : Ui.Hover, CornerRadius = new CornerRadius(5), Margin = new Thickness(2, 0, 2, 0), Padding = new Thickness(1, 1, 1, 1), Child = x, ToolTip = "T" + (at + 1) + ": " + tier.Text + "\n" + Needs(tier) };
             }));
         }
 
@@ -709,14 +755,14 @@ namespace AutoCraft
             string search = find.Trim().Length > 1 ? find : "";
             foreach (IGrouping<int, LibraryMod> g in extras.Where(e => BookSectionOf(e) == bookSection && Fits(search, e.Text, Book.Plain(e.Text), e.Name, string.Join(" ", e.Tags.ToArray()))).GroupBy(e => e.Section).OrderBy(g => g.Key))
             {
-                p.Children.Add(Ui.Text(library.Sections[g.Key].Name, 18, null, true).At(0, p.Children.Count > 0 ? 18 : 4, 0, 2));
+                p.Children.Add(Ui.Text(library.Sections[g.Key].Name, 16, null, true).At(0, p.Children.Count > 0 ? 12 : 0, 0, 0));
                 p.Children.Add(Ui.Hint(library.Sections[g.Key].How).At(0, 0, 0, 6));
                 List<LibraryMod> l = g.ToList(), a = l.Where(e => e.Affix == "prefix").ToList(), b = l.Where(e => e.Affix != "prefix").ToList();
                 if (a.Count == 0 && b.All(e => e.Affix.Length == 0)) { int half = (l.Count + 1) / 2; a = l.Take(half).ToList(); b = l.Skip(half).ToList(); }
                 p.Children.Add(Ui.Columns(new double[] { 0, 32, 0 }, Ui.Col(a.Select(ExtraRow).ToArray()).Top(), null, Ui.Col(b.Select(ExtraRow).ToArray()).Top()));
             }
             if (p.Children.Count == 0) p.Children.Add(Ui.Hint("Nothing found in this list."));
-            return p.At(18, 12, 14, 14);
+            return p.At(18, 8, 14, 8);
         }
 
         // What stands for a way to get modifiers, by the place of its section. -1 = the normal ones.
@@ -733,12 +779,10 @@ namespace AutoCraft
         UIElement ExtraRow(LibraryMod e)
         {
             bool low = app.BookLevel > 0 && e.Level > app.BookLevel;
-            var t = new TextBlock { TextWrapping = TextWrapping.Wrap, FontSize = 15, Foreground = low ? Muted : Ui.Ink };
-            t.Inlines.Add(new Run(e.Text)); t.Inlines.Add(new LineBreak());
-            t.Inlines.Add(new Run(e.Name + "   ") { FontSize = 12.5, Foreground = low ? Muted : Soft });
-            foreach (string s in e.Tags) t.Inlines.Add(new Run(s + "   ") { FontSize = 12.5, Foreground = low ? Ui.Quiet : ModTags.Color(s) });
+            double room = (bookWide - 32 - 32 - 32) / 2 - 104;
+            TextBlock t = OneLine(e.Text, 14, low ? Muted : Ui.Ink, room, 1, new[] { Word(e.Name, low ? Muted : Soft) }.Concat(e.Tags.Select(s => Word(s, low ? Ui.Quiet : ModTags.Color(s)))));
             bool prefix = e.Affix == "prefix";
-            return new Border { BorderBrush = Ui.Raised, BorderThickness = new Thickness(0, 0, 0, 1), Child = Ui.Columns(new double[] { 0, 52, 62 }, t, e.Affix.Length == 0 ? null : Words(prefix ? "Prefix" : "Suffix", 13, SideColor(prefix)), Words(e.Level > 1 ? "level " + e.Level : "", 13, low ? Ui.Amber : Ui.Dim)).At(0, 6, 0, 7) };
+            return new Border { BorderBrush = Ui.Raised, BorderThickness = new Thickness(0, 0, 0, 1), Child = Ui.Columns(new double[] { 0, 46, 58 }, t, e.Affix.Length == 0 ? null : Words(prefix ? "Prefix" : "Suffix", 13, SideColor(prefix)), Words(e.Level > 1 ? "level " + e.Level : "", 13, low ? Ui.Amber : Ui.Dim)).At(0, 2, 0, 2) };
         }
     }
 
