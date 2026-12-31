@@ -318,8 +318,8 @@ namespace AutoCraft
 
         const double LevelWidth = 56;
 
-        // level: the modifier level in front of the tier, 0 = unknown, -1 = not shown
-        static FrameworkElement SheetRow(JewelRoll r, int level = -1)
+        // level: the modifier level in front of the tier, 0 = unknown, -1 = not shown. whittled: what an Omen of Whittling does with it
+        static FrameworkElement SheetRow(JewelRoll r, int level = -1, string whittled = "")
         {
             var tier = Ui.Text(r.Tier > 0 ? "T" + r.Tier : "T?", 14, r.Tier == 1 ? Ui.Amber : Ui.Ink, true).Center();
             var badge = new Border { Background = Ui.Picked, CornerRadius = new CornerRadius(6), Width = 36, Height = 24, Child = tier, HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Top };
@@ -331,7 +331,9 @@ namespace AutoCraft
             if (r.Range.Length > 0) words.Children.Add(Ui.Hint("Can be " + r.Range));
             if (r.Mod != null && r.Mod.Tags.Count > 0) words.Children.Add(Ui.Wrap(r.Mod.Tags.Select(t => (UIElement)ModTags.Chip(t)).ToArray()).At(0, 2));
             if (level < 0) return Ui.Columns(new double[] { 0, 44 }, words, badge).At(0, 6, 0, 8);
-            var needs = Ui.Text(level > 0 ? level.ToString() : "?", 18, level > 0 ? Ui.Ink : Ui.Quiet, true).Center().Top();
+            bool low = whittled.Length > 0;
+            if (low) words.Children.Add(Ui.Row(Icons.Get("Omen of Whittling", 20).At(0, 0, 6), Ui.Text(whittled, 14, Ui.Hex("#ff9a85"), true)).At(0, 3, 0, 1));
+            var needs = new Border { Width = 40, Height = 26, CornerRadius = new CornerRadius(7), VerticalAlignment = VerticalAlignment.Top, Background = low ? Ui.Hex("#5a2219") : Ui.None, Child = Ui.Text(level > 0 ? level.ToString() : "?", 18, low ? Ui.Hex("#ffb3a3") : level > 0 ? Ui.Ink : Ui.Quiet, true).Center() };
             needs.ToolTip = level > 0 ? "Modifier level " + level : "The level of this modifier is not in the game data";
             return Ui.Columns(new double[] { 0, LevelWidth, 44 }, words, needs, badge).At(0, 6, 0, 8);
         }

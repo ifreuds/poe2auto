@@ -206,6 +206,7 @@ namespace AutoCraft
             var came = fit == null || fit.Before == null ? new List<string>() : fit.Came.Select(l => l.Source).ToList();
             var gone = fit == null ? new List<string>() : fit.Gone.Select(l => l.Source).ToList();
             GearBase b = jewelMods.Base(shot.Base);
+            List<JewelRoll> low = shot.Rarity != "Rare" || shot.Corrupted ? new List<JewelRoll>() : library.Whittled(shot.Kind, now, jewelMods); // Chaos Orbs need a rare item
             foreach (bool prefix in new[] { true, false })
             {
                 List<JewelRoll> l = now.Where(x => x.IsPrefix == prefix).ToList();
@@ -217,11 +218,12 @@ namespace AutoCraft
                     string id = Source(x);
                     CraftFit.Line was = null;
                     if (fit != null) fit.Was.TryGetValue(id, out was);
-                    p.Children.Add(Marked(SheetRow(x, library.LevelOf(shot.Kind, x, jewelMods)), came.Remove(id) ? "New" : was != null ? "Was " + (old.Where(o => Source(o) == was.Source).Select(o => o.Seen).FirstOrDefault() ?? was.Text) : "", came.Count >= 0 && was != null ? Ui.Amber : Green));
+                    p.Children.Add(Marked(SheetRow(x, library.LevelOf(shot.Kind, x, jewelMods), low == null || !low.Contains(x) ? "" : low.Count == 1 ? "Whittling removes this" : "Whittling removes one of " + low.Count), came.Remove(id) ? "New" : was != null ? "Was " + (old.Where(o => Source(o) == was.Source).Select(o => o.Seen).FirstOrDefault() ?? was.Text) : "", came.Count >= 0 && was != null ? Ui.Amber : Green));
                 }
                 foreach (JewelRoll x in old.Where(x => x.IsPrefix == prefix)) if (gone.Remove(Source(x))) { FrameworkElement e = Marked(SheetRow(x, library.LevelOf(shot.Kind, x, jewelMods)), "Gone", Lost); e.Opacity = 0.65; p.Children.Add(e); }
                 if (l.Count == 0) p.Children.Add(Ui.Text("None", 16, Ui.Quiet).At(0, 2, 0, 4));
             }
+            if (low == null && now.Count > 0) p.Children.Add(Ui.Hint("A level is unknown here, so the modifier that Whittling removes is not marked.").At(0, 10));
             return p;
         }
 
