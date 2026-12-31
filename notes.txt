@@ -1,3 +1,5 @@
 Every section reopens where you left it, with the item, search, open lines and scroll position. This lasts until you close the app.
 Click the open menu entry again to go to the first page of that section.
+Mod book: modifiers read like on an item in the game, every second line has a lighter background, no tag is left out, and open lines show the item level of each tier. Each side has a total.
+Mod book: the item level goes up to 100, and every click in the field selects the number.
 New app icon: a gold ring, on the window, in the taskbar and on the file.
