@@ -136,9 +136,10 @@ namespace AutoCraft
             if (tags.Count == 0 || room < 230) return all;
             var words = (l.On.Length > 0 ? 1 : 0) + (l.Off ? 1 : 0);
             while (all.Inlines.Count > 1 + words) all.Inlines.Remove(all.Inlines.LastInline);
+            all.FontFamily = Ui.Font; // it is not on the page yet, so it does not know the font
             all.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
             double chips = tags.Sum(t => WidthOf(t, 11) + 14), name = all.DesiredSize.Width;
-            all.MaxWidth = name + chips <= room ? name + 1 : Math.Min(name + 1, Math.Max(room * 0.6, room - chips));
+            if (name + chips > room) all.MaxWidth = Math.Min(name + 3, Math.Max(room * 0.6, room - chips));
             var right = new WrapPanel { HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Center };
             foreach (string t in tags) { Border c = ModTags.Chip(t, l.Off); c.Margin = new Thickness(4, 0, 0, 0); right.Children.Add(c); }
             var g = new Grid();
