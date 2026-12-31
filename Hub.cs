@@ -166,6 +166,7 @@ namespace AutoCraft
             }), DispatcherPriority.Input);
         }
 
+        bool moveAlways;         // for the measurement, where Windows has animations off
         int drawn;               // goes up with every Render
         string shownPage = "";
         readonly Dictionary<string, double> needed = new Dictionary<string, double>(); // milliseconds of every page on this PC
@@ -198,7 +199,7 @@ namespace AutoCraft
             if (!fresh || first) return;
             Dispatcher.BeginInvoke((Action)(() => needed[key] = w.Elapsed.TotalMilliseconds), DispatcherPriority.Loaded);
             // the page comes in softly; it can be clicked from the first moment
-            if (!SystemParameters.ClientAreaAnimation || RenderCapability.Tier >> 16 == 0) return;
+            if (!moveAlways && (!SystemParameters.ClientAreaAnimation || RenderCapability.Tier >> 16 == 0)) return;
             var now = (UIElement)frame.Children[1];
             var move = new TranslateTransform();
             now.RenderTransform = move;
