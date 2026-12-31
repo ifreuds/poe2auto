@@ -34,7 +34,7 @@ namespace AutoCraft
         {
             this.items = items; this.hint = hint;
             int n = items.Count;
-            double R = WheelShape.Outer(n), r = WheelShape.Inner, mid = (R + r) / 2;
+            double R = WheelShape.Outer(n), r = WheelShape.Inner;
             Radius = R + 8;
             Width = Height = 2 * Radius;
             var back = new Ellipse { Width = 2 * Radius, Height = 2 * Radius, Fill = Ui.Hex("#f20b0a0b") };
@@ -47,31 +47,28 @@ namespace AutoCraft
                 if (click != null) { p.Cursor = System.Windows.Input.Cursors.Hand; p.MouseLeftButtonUp += delegate { click(at); }; }
                 slices.Add(p);
                 Children.Add(p);
-                // the room for the name: along the slice at the sides, across it at the top and the bottom
-                double across = n < 3 ? 2 * mid : 2 * mid * Math.Sin(Math.PI / n), side = Math.Abs(Math.Sin(turn)), up = Math.Abs(Math.Cos(turn));
-                double wide = Math.Min(170, side * (R - r) + up * across) - 14, high = up * (R - r) + side * across - 10;
-                double size = Math.Max(20, Math.Min(36, Math.Min(wide, high) * 0.42));
                 TextBlock name = Ui.Text(items[i].Name, 14, Name_);
-                name.FontWeight = FontWeights.Medium; name.TextTrimming = TextTrimming.CharacterEllipsis;
-                name.LineHeight = 17; name.LineStackingStrategy = LineStackingStrategy.BlockLineHeight;
+                name.FontWeight = FontWeights.Medium; name.LineHeight = 17; name.LineStackingStrategy = LineStackingStrategy.BlockLineHeight;
+                name.TextTrimming = TextTrimming.CharacterEllipsis; name.TextAlignment = TextAlignment.Center;
                 names.Add(name);
-                FrameworkElement picture = icon(items[i], size), label = picture;
-                picture.HorizontalAlignment = HorizontalAlignment.Center;
-                if (high >= size + 21 && wide >= 44)
+                // with many names they stand further out, where a slice is wider
+                double far = r + (R - r) * (n <= 8 ? 0.5 : 0.58), across = n < 3 ? 2 * far : 2 * far * Math.Sin(Math.PI / n) - 8, along = 2 * Math.Min(far - r, R - far) - 12, side = Math.Abs(Math.Sin(turn)), up = Math.Abs(Math.Cos(turn));
+                // how wide a box of this height can be without leaving the slice
+                Func<double, double> room = h => Math.Min(170, Math.Min(up < 0.01 ? 999 : (across - h * side) / up, side < 0.01 ? 999 : (along - h * up) / side));
+                double size = 22, wide = 0; int lines = 0;
+                foreach (double s in new double[] { 36, 28, 22 })
                 {
-                    name.TextAlignment = TextAlignment.Center; name.MaxWidth = wide;
-                    name.MaxHeight = 17 * Math.Max(1, Math.Min(3, Math.Floor((high - size - 4) / 17)));
-                    label = Ui.Col(picture, name.At(0, 4));
+                    for (int l = 1; l <= 3 && lines == 0; l++) { double w = room(s + 4 + 17 * l); if (w >= Need(items[i].Name, l)) { size = s; wide = w; lines = l; } }
+                    if (lines > 0) break;
                 }
-                else if (wide >= size + 40)
-                {
-                    name.TextWrapping = TextWrapping.NoWrap; name.MaxWidth = wide - size - 6; name.VerticalAlignment = VerticalAlignment.Center;
-                    label = Ui.Row(picture, name.At(6));
-                }
-                label.VerticalAlignment = VerticalAlignment.Center; label.HorizontalAlignment = HorizontalAlignment.Center;
-                var box = new Grid { Width = Math.Max(20, wide), Height = Math.Max(20, high), IsHitTestVisible = false };
+                if (lines == 0) { wide = room(size + 21); lines = wide >= 40 ? 1 : 0; if (lines > 0) name.TextWrapping = TextWrapping.NoWrap; } // the name is cut
+                FrameworkElement label = icon(items[i], size);
+                label.HorizontalAlignment = HorizontalAlignment.Center;
+                if (lines > 0) { name.MaxWidth = wide; name.MaxHeight = 17 * lines; name.HorizontalAlignment = HorizontalAlignment.Center; label = Ui.Col(label, name.At(0, 4)); }
+                label.VerticalAlignment = VerticalAlignment.Center;
+                var box = new Grid { Width = 180, Height = 140, IsHitTestVisible = false };
                 box.Children.Add(label);
-                SetLeft(box, Radius + mid * Math.Sin(turn) - box.Width / 2); SetTop(box, Radius - mid * Math.Cos(turn) - box.Height / 2);
+                SetLeft(box, Radius + far * Math.Sin(turn) - box.Width / 2); SetTop(box, Radius - far * Math.Cos(turn) - box.Height / 2);
                 Children.Add(box);
             }
             var middle = new Border { Width = 2 * r - 32, Height = 2 * r - 32, CornerRadius = new CornerRadius(r), Background = Ui.Panel, Padding = new Thickness(16, 0, 16, 0), IsHitTestVisible = false };
@@ -81,6 +78,26 @@ namespace AutoCraft
             SetLeft(middle, Radius - middle.Width / 2); SetTop(middle, Radius - middle.Height / 2);
             Children.Add(middle);
             Light(-1, null);
+        }
+
+        static double Wide(string s) { TextBlock t = Ui.Text(s, 14); t.FontFamily = Ui.Font; t.FontWeight = FontWeights.Medium; t.TextWrapping = TextWrapping.NoWrap; t.Measure(new Size(9999, 9999)); return Math.Ceiling(t.DesiredSize.Width) + 1; }
+
+        // The width that a name needs on this many lines, broken between its words.
+        static double Need(string name, int lines)
+        {
+            string[] words = name.Split(new[] { ' ' }, StringSplitOptions.RemoveEmptyEntries);
+            if (words.Length == 0) return 0;
+            foreach (double w in Enumerable.Range(0, words.Length).SelectMany(a => Enumerable.Range(1, words.Length - a).Select(c => Wide(string.Join(" ", words, a, c)))).Distinct().OrderBy(x => x))
+            {
+                int used = 1; string line = "";
+                foreach (string x in words)
+                {
+                    string more = line.Length == 0 ? x : line + " " + x;
+                    if (Wide(more) <= w) line = more; else if (line.Length == 0) { used = 99; break; } else { used++; line = x; if (Wide(x) > w) { used = 99; break; } }
+                }
+                if (used <= lines) return w;
+            }
+            return 9999;
         }
 
         // One part of the ring. The gaps have the same width inside and outside.
@@ -334,7 +351,7 @@ namespace AutoCraft
             Button saved = null;
             saved = Ui.Add("Saved search", () => SearchMenu(saved, add));
             saved.IsEnabled = searches.Any(s => !InWheel(s));
-            var left = Page(Ui.Hint("The first one is at the top. Drag a row to move it.").At(14, 6, 0, 10), Keep("wheel", Draggable(list, rows, (from, to) =>
+            var left = Page(Ui.Hint("The first one is at the top. Drag to move.").At(14, 6, 0, 10), Keep("wheel", Draggable(list, rows, (from, to) =>
             {
                 WheelItem x = items[from]; items.RemoveAt(from); items.Insert(to, x); wheelAt = to; Changed();
             })));
@@ -359,7 +376,7 @@ namespace AutoCraft
         {
             Func<string, UIElement, FrameworkElement> field = (name, what) => Ui.Col(Ui.Hint(name).At(4, 0, 0, 5), what).At(0, 0, 0, 14);
             TextBox name_ = Ui.Input(x.Name, s => { x.Name = s; draw(); });
-            name_.MaxLength = 60;
+            name_.MaxLength = 40;
             AutomationProperties.SetName(name_, "Nickname");
             name_.LostFocus += delegate { Save(); };
             FrameworkElement does;

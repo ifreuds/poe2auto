@@ -83,7 +83,7 @@ namespace AutoCraft
         internal void Demo(Action<string, Window> shot)
         {
             Action<string> take = n => { Render(); shot(n, this); };
-            app = new AppSettings { LastRun = "545 waystones in 19 min", LastAt = "way" };
+            app = new AppSettings { LastRun = "545 waystones in 19 min", LastAt = "way" }; FirstWheel();
             way = new WaystoneConfig { Rules = WaystoneConfig.DefaultRules() };
             tab = new TabletConfig { League = "Standard" };
             app.League = "Conquerors of Wraeclast"; app.Leagues = new List<string> { "Conquerors of Wraeclast", "HC Conquerors of Wraeclast", "Early Access", "Standard" };
