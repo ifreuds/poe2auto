@@ -243,6 +243,19 @@ namespace AutoCraft
             Button cell = Buttons(this).First(x => System.Windows.Automation.AutomationProperties.GetName(x).StartsWith("Price alone, ") && (x.ToolTip + "").Contains("alone on a magic"));
             if (tab.List.Normal.Price != 14 || !(cell.ToolTip + "").Contains("not more than")) throw new Exception("the base price: " + tab.List.Normal.Price + ", " + cell.ToolTip);
             tab.List.Normal.Price = 3;
+            // a combination of modifiers that were never marked
+            int prices = tab.List.Prices.Count;
+            List<TabletMod> free = tabMods.For("Ritual").Where(m => tab.List.LevelOf(m.Text) == 0).ToList();
+            TabletMod one = free.First(m => m.IsPrefix), two = free.First(m => !m.IsPrefix && m.HasRange);
+            Press(this, "Add a combination");
+            Press(this, "Pick " + one.Short); Press(this, "Pick " + two.Short);
+            TextBox sum2 = Inside<TextBox>(this).First(x => System.Windows.Automation.AutomationProperties.GetName(x) == "Price of a combination");
+            sum2.Text = "90"; take("22-tab-marks-add");
+            sum2 = Inside<TextBox>(this).First(x => System.Windows.Automation.AutomationProperties.GetName(x) == "Price of a combination"); if (sum2.Text != "90") throw new Exception("the price is lost");
+            Press(this, "Add it");
+            if (tab.List.Prices.Count != prices + 1 || !MakePlan(tab).Prices.Any(x => x.ByHand && x.Mods.Count == 2)) throw new Exception("the combination is not used");
+            take("22-tab-marks-added"); toast.Child = null; view = "plan"; take("23-tab-plan-added"); view = "prices";
+            tab.List.Prices.RemoveAll(x => x.ByHand);
             view = "worth"; take("25-tab-result");
             var clock2 = System.Diagnostics.Stopwatch.StartNew(); for (int i = 0; i < 10; i++) MakePlan(tab); Console.WriteLine("a tablet plan takes " + clock2.ElapsedMilliseconds / 10.0 + " ms");
             view = "craft"; take("25-tab-where");

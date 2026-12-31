@@ -21,6 +21,7 @@ namespace AutoCraft
         public string Coin { get; set; }
         public string Date { get; set; }     // yyyy-MM-dd
         public string League { get; set; }
+        public bool ByHand { get; set; }     // a combination the player added without crafting it. It counts without marks
 
         public TabletPrice() { Mods = new List<WantedMod>(); Coin = TabletConfig.Chaos; Date = ""; League = ""; }
 
@@ -198,8 +199,8 @@ namespace AutoCraft
 
         public TabletList() { Name = ""; Type = "Ritual"; Marks = new List<TabletMark>(); Prices = new List<TabletPrice>(); Alone = new List<TabletPrice>(); Normal = new TabletPrice(); Nothing = new TabletPrice(); Magic = new TabletPrice(); Own = new Dictionary<string, string>(); Gaps = TabletLayout.Auto; ShowIn = ""; }
 
-        // Something to look for: a modifier that is good without another one.
-        public bool Ready { get { return Marks.Any(m => m.Level >= TabletMark.Good); } }
+        // Something to look for: a modifier that is good without another one, or a combination of the player.
+        public bool Ready { get { return Marks.Any(m => m.Level >= TabletMark.Good) || Prices.Any(p => p.ByHand && p.Price > 0); } }
 
         public int LevelOf(string mod) { TabletMark m = Marks.FirstOrDefault(x => x.Mod == mod); return m == null ? 0 : m.Level; }
 
@@ -280,15 +281,23 @@ namespace AutoCraft
         {
             this.list = list; this.mods = mods; this.chaos = chaos; this.cost = cost ?? OrbCost();
             List<TabletMark> marks = list.Marks.Where(m => m.Level > 0 && mods.Get(m.Mod) != null).ToList();
-            List<TabletPrice> can = list.Prices.Where(p => p.Price > 0 && p.Mods.Count > 0 && p.Mods.All(w => marks.Any(m => m.Mod == w.Mod))).OrderByDescending(p => chaos(p)).ThenByDescending(p => p.Mods.Count).ToList();
+            NormalWorth = list.Normal.Price > 0 ? chaos(list.Normal) : 0;
+            // a price counts when its modifiers are marked, or when it pays: then marks are not needed
+            List<TabletPrice> known = list.Prices.Where(p => p.Price > 0 && p.Mods.Count > 0 && p.Mods.All(w => mods.Get(w.Mod) != null)).ToList();
+            var named = new HashSet<string>(marks.Select(m => m.Mod).Concat(known.Where(Pays).SelectMany(p => p.Mods).Select(w => w.Mod)));
+            List<TabletPrice> can = known.Where(p => p.Mods.All(w => named.Contains(w.Mod))).OrderByDescending(p => chaos(p)).ThenByDescending(p => p.Mods.Count).ToList();
             hits = marks.Select(m => new WantedMod { Mod = m.Mod }).Concat(marks.Select(m => new WantedMod { Mod = m.Mod, Min = m.High })).Concat(can.SelectMany(p => p.Mods))
                 .Select(w => new WantedMod { Mod = w.Mod, Min = Least(w) }).GroupBy(w => w.Mod + ">" + w.Min).Select(g => g.First()).Take(64).ToList();
-            level = hits.Select(h => marks.First(m => m.Mod == h.Mod).Level).ToArray();
-            for (int i = 0; i < hits.Count; i++) if (level[i] >= TabletMark.Good) good |= 1ul << i;
+            level = hits.Select(h => list.LevelOf(h.Mod)).ToArray();
+            for (int i = 0; i < hits.Count; i++)
+            {
+                TabletMark m = marks.FirstOrDefault(x => x.Mod == hits[i].Mod);
+                if (level[i] >= TabletMark.Good) good |= 1ul << i;
+                if (m == null || hits[i].Min > 0 && hits[i].Min != Least(new WantedMod { Mod = m.Mod, Min = m.High })) extra |= 1ul << i;
+            }
             Prices = can.Where(p => p.Mods.All(w => hits.Any(h => h.Mod == w.Mod && h.Min == Least(w)))).ToList();
             need = Prices.Select(p => p.Mods.Aggregate(0ul, (all, w) => all | Bits(w))).ToArray();
             worth = Prices.Select(p => chaos(p)).ToArray();
-            NormalWorth = list.Normal.Price > 0 ? chaos(list.Normal) : 0;
             MagicWorth = list.Magic.Price > 0 ? chaos(list.Magic) : 0;
             NothingWorth = list.Nothing.Price > 0 ? chaos(list.Nothing) : 0;
             nothing = new TabletKind { Worth = NothingWorth, Sure = NothingWorth };
@@ -314,6 +323,18 @@ namespace AutoCraft
 
         readonly ulong good;                       // the hits that make a tablet good without another one
         readonly TabletKind nothing;
+        readonly ulong extra;                      // hits that only a price asks for, not a mark: they count when the whole combination is there
+
+        bool Pays(TabletPrice p) { return NormalWorth > 0 ? chaos(p) > NormalWorth : p.ByHand; }
+
+        // Without the parts of combinations that are not complete, so they make no groups of their own.
+        ulong Clean(ulong has)
+        {
+            if ((has & extra) == 0) return has;
+            ulong whole = 0;
+            foreach (ulong n in need) if ((n & has) == n) whole |= n;
+            return has & (~extra | whole);
+        }
 
         int Least(WantedMod w) { return w.Min <= mods.Get(w.Mod).Lowest ? 0 : w.Min; }
 
@@ -385,12 +406,12 @@ namespace AutoCraft
         bool IsGood(ulong has, bool magic)
         {
             if ((has & good) != 0) return true;
-            if (NormalWorth > 0) for (int i = 0; i < need.Length; i++) if (worth[i] > NormalWorth && (need[i] & has) == need[i] && (!magic || Prices[i].Magic)) return true;
+            for (int i = 0; i < need.Length; i++) if (Pays(Prices[i]) && (need[i] & has) == need[i] && (!magic || Prices[i].Magic)) return true;
             return false;
         }
 
         // The group of a finished tablet and what it is worth.
-        TabletKind KindOf(ulong has, bool magic) { return IsGood(has, magic) ? Any(has, magic) : nothing; }
+        TabletKind KindOf(ulong has, bool magic) { has = Clean(has); return IsGood(has, magic) ? Any(has, magic) : nothing; }
 
         // The same without a look at the marks.
         TabletKind Any(ulong has, bool magic)
@@ -415,7 +436,7 @@ namespace AutoCraft
             }
             double v = near < 0 ? NothingWorth > 0 ? NothingWorth : 1 : worth[near];
             ulong more = near < 0 ? has : has & ~need[near];
-            for (int i = 0; i < hits.Count; i++) if ((more >> i & 1) != 0) v *= hits[i].Min > 0 ? 1.1 : level[i] == TabletMark.Top ? 8 : level[i] == TabletMark.Good ? 2 : 1.5;
+            for (int i = 0; i < hits.Count; i++) if ((more >> i & 1) != 0) v *= hits[i].Min > 0 ? 1.1 : level[i] == 0 ? 1 : level[i] == TabletMark.Top ? 8 : level[i] == TabletMark.Good ? 2 : 1.5;
             if (high >= 0) v = Math.Min(v, worth[high]);
             if (low >= 0) v = Math.Max(v, worth[low]);
             if (own >= 0) v = worth[own];
@@ -431,7 +452,7 @@ namespace AutoCraft
         {
             bool magic = it.Rarity == "Magic";
             double floor = magic ? MagicWorth : NothingWorth;
-            ulong has = Has(it);
+            ulong has = Clean(Has(it));
             if (has == 0) return floor;
             TabletKind k = Any(has, magic);
             return k.Own != null ? k.Sure : Math.Max(k.Sure, floor);
@@ -470,7 +491,7 @@ namespace AutoCraft
             var l = new List<TabletAdvice>();
             if (NormalWorth <= 0) return l;
             List<int> all = Enumerable.Range(0, Prices.Count).Where(i => !Prices[i].Magic && use(Prices[i])).ToList();
-            List<ulong> has = seen.Where(t => t.Rarity == "Rare").Select(t => Has(t)).ToList();
+            List<ulong> has = seen.Where(t => t.Rarity == "Rare").Select(t => Clean(Has(t))).ToList();
             foreach (TabletMark mark in list.Marks.Where(m => m.Level > 0))
             {
                 List<int> mine = all.Where(i => Prices[i].Mods.Any(w => w.Mod == mark.Mod)).ToList();
@@ -564,7 +585,7 @@ namespace AutoCraft
         // The currency this tablet needs next, or null when it is done.
         public string Next(TabletItem it)
         {
-            if (it.Type != list.Type || it.Corrupted || good == 0) return null;
+            if (it.Type != list.Type || it.Corrupted || good == 0 && !Prices.Any(Pays)) return null;
             if (it.Unidentified) return Orbs.Wisdom;
             if (it.Rarity == "Normal") return TransmuteWorth >= AlchemyWorth ? TabletOrbs.Transmute : Orbs.Alchemy;
             ulong has = Has(it);

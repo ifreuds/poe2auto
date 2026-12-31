@@ -441,6 +441,17 @@ namespace AutoCraft
             l.Alone.Add(P(30, true, W(four, 0))); l.Alone.Add(P(2, true, W(depths, 0))); Plan(c);
             a = c.Plan.Advice(new TabletItem[0], p => true);
             Check(a.Count == 1 && a[0].Mod == four && a[0].To == TabletMark.Top && a[0].Magic && !a[0].Few, "one that sells alone on a magic tablet becomes a top one, a low price alone takes nothing away");
+            // a combination by hand, nothing in it is marked
+            TabletMod wide = suf.First(m => m.Text != pits && m.Text != four && m.HasRange && m.Highest > m.Lowest + 1 && (m.Group.Length == 0 || m.Group != mods.Get(pits).Group));
+            Func<int, string[], TabletItem> roll = (r, texts) => { var x = new FakeTabletGame.Item { Rarity = "Rare", Type = "Abyss" }; foreach (string t in texts) { x.Mods.Add(mods.Get(t)); x.Rolls.Add(t == wide.Text ? r : mods.Get(t).Highest); } return Parsed(x); };
+            l = new TabletList { Type = "Abyss", Normal = P(7, false), Nothing = P(3, false) }; l.Mark(depths, TabletMark.Top);
+            TabletPrice own = P(90, false, W(arm, 0), W(wide.Text, wide.Highest)); own.ByHand = true; l.Put(own); c = Config(l);
+            TabletKind whole = c.Plan.Kind(roll(wide.Highest, new[] { arm, wide.Text })), low = c.Plan.Kind(roll(wide.Lowest, new[] { arm, wide.Text }));
+            Check(whole.Good && whole.Own == own && !low.Good && !c.Plan.Kind(rare(new[] { arm })).Good, "a combination by hand counts without marks, and only with its rolls");
+            Check(c.Plan.Kind(rare(new[] { arm, depths })) == c.Plan.Kind(rare(new[] { depths })) && c.Plan.Kind(roll(wide.Highest, new[] { arm, wide.Text, depths })).Low == own, "its parts make no groups of their own");
+            own.Price = 5; Plan(c); Check(c.Plan.Prices.Count == 0 && !c.Plan.Kind(roll(wide.Highest, new[] { arm, wide.Text })).Good, "below a normal tablet it needs marks");
+            own.Price = 90; l.Marks.Clear(); Plan(c);
+            Check(l.Ready && c.Next(new TabletItem { IsTablet = true, Type = "Abyss", Rarity = "Normal", UsesLeft = 10 }, mods) != null, "one combination is enough to craft");
             l = new TabletList { Type = "Abyss", Normal = P(7, false) }; l.Mark(me, TabletMark.Good); l.Put(P(3, false, W(me, 0))); l.Put(P(3, false, W(me, 0), W(pits, 0))); c = Config(l);
             Check(c.Plan.Advice(new TabletItem[0], p => true).Count == 0, "the last good mark is never taken away");
         }
