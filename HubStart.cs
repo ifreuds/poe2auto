@@ -176,13 +176,14 @@ namespace AutoCraft
             Press(this, "Confirm the list");
             if (view != "plan") throw new Exception("confirming opens " + view);
             take("23-tab-plan");
+            planOpen = MakePlan(tab).Rows[0].Key; take("23-tab-plan-why"); planAll = true; planOpen = null; take("23-tab-plan-all"); planAll = false;
             tab.List.StopMagic = true; take("23-tab-plan-magic"); tab.List.StopMagic = false;
             TabletOdds keepOdds = tabOdds; tabOdds = null; take("23-tab-plan-guess"); tabOdds = keepOdds; Render(); UpdateLayout();
             Press(this, "Looks good, craft");
             if (view != "craft" || tab.List.Seen != tab.List.Stamp()) throw new Exception("accepting the plan opens " + view);
             take("24-tab-craft-setup");
             foreach (Spot s in Spots().Where(x => !x.Ok).ToList()) s.Tab.Tab = new Pt(740, 300);
-            tab.ChangeGridSize(12); take("24-tab-craft");
+            tab.ChangeGridSize(12); take("24-tab-craft"); tab.List.Gaps = TabletLayout.Scroll; take("24-tab-craft-scroll"); tab.List.Gaps = TabletLayout.Auto;
             running = true; now = Step.Of("Regal Orb: 12 of 38", true); take("24-tab-running"); running = false;
             TabletPlan plan = MakePlan(tab);
             var o = new TabletOutcome { When = DateTime.Now.ToString("yyyy-MM-ddTHH:mm:ss"), Time = "15 min", Crafted = 130, Normal = 390, Orbs = 12, Expected = 130 * plan.CraftWorth, Rows = 12 };
