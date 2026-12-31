@@ -59,7 +59,7 @@ namespace AutoCraft
     {
         public const string Version = "1.13"; // raise with every build that is handed out
 
-        string page = "home", kind = "way", view = "craft"; // page: home / craft / jewel / mods / price / market / settings, see PlaceNow()
+        string page = "home", kind = "way", view = "craft"; // page: home / craft / jewel / mods / price / market / search / settings, see PlaceNow()
         int mode;          // 0 craft and sort, 1 craft only, 2 sort only
         int picked;        // rule or filter
         bool more, details;
@@ -140,7 +140,7 @@ namespace AutoCraft
             CommitName();
             commitName = null;
             if (keyAsk != null && (page != "settings" || settingsAt != "keys")) EndKeyAsk(null);
-            body.Child = WithMenu(page == "home" ? Home() : page == "settings" ? Settings() : page == "jewel" ? Gear() : page == "mods" ? Page(TopBar("Mod book", null, null), ModBook()) : page == "price" ? Page(TopBar("Price check", null, null), PricePage()) : page == "market" ? Page(TopBar("Market prices", null, null), MarketPage()) : Crafter());
+            body.Child = WithMenu(page == "home" ? Home() : page == "settings" ? Settings() : page == "jewel" ? Gear() : page == "mods" ? Page(TopBar("Mod book", null, null), ModBook()) : page == "price" ? Page(TopBar("Price check", null, null), PricePage()) : page == "market" ? Page(TopBar("Market prices", null, null), MarketPage()) : page == "search" ? Page(TopBar("Stash search", SearchTop(), null), SearchPage()) : Crafter());
             if (loaded && !demo) Dispatcher.BeginInvoke((Action)GuideFirstTime, DispatcherPriority.Background);
         }
 

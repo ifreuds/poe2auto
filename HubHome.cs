@@ -49,7 +49,8 @@ namespace AutoCraft
                 new Place { Id = "log", Group = "Track", Name = "Crafting log", Icon = LogIcon, Open = () => OpenLog(), Line = LogLine, Picture = () => ArtOfBase("Gold Amulet", 108) },
                 new Place { Id = "odds", Group = "Track", Name = "Tablet chances", Icon = OddsIcon, Open = () => OpenCrafter("tab", "odds"), Line = () => { int n = tabRolls.Used.Sum(o => o.Count); return n == 0 ? "What tablets really roll" : n.ToString("N0", CultureInfo.InvariantCulture) + " rolls counted"; }, Picture = () => Icons.Get("Breach Tablet", 104, true) },
                 new Place { Id = "price", Group = "Market", Name = "Price check", Icon = PriceIcon, Open = () => Go("price"), Line = () => priceNotes.Count == 0 ? "Hover an item, press " + K("price") : priceNotes.Count + (priceNotes.Count == 1 ? " price" : " prices") + " saved", Picture = () => ArtOfBase("Gold Ring", 92) },
-                new Place { Id = "market", Group = "Market", Name = "Market prices", Icon = MarketIcon, Open = () => Go("market"), Line = () => "Currency, uniques and more", Picture = () => Icons.Get("Divine Orb", 96, true) }
+                new Place { Id = "market", Group = "Market", Name = "Market prices", Icon = MarketIcon, Open = () => Go("market"), Line = () => "Currency, uniques and more", Picture = () => Icons.Get("Divine Orb", 96, true) },
+                new Place { Id = "search", Group = "Market", Name = "Stash search", Icon = SearchIcon, Open = () => Go("search"), Line = () => searches.Count == 0 ? "Find items in your stash" : searches.Count + (searches.Count == 1 ? " search" : " searches") + " saved", Picture = () => new Border() }
             };
         }
 

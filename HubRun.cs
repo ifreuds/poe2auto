@@ -207,6 +207,7 @@ namespace AutoCraft
             Dictionary<string, string> ts = Read<Dictionary<string, string>>("trade-stats.json", ref problem);
             if (ts != null) tradeStats = new TradeStats(ts);
             else if (problem == null) problem = "trade-stats.json is missing. Keep the .json files next to AutoCraft.exe.";
+            LoadSearches(ref problem);
             if (demo) return problem;
             priceNotes = Read<List<PriceNote>>("price-notes.json", ref problem) ?? priceNotes;
             JewelConfig jc = Read<JewelConfig>("jewel.json", ref problem);

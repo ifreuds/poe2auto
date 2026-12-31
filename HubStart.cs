@@ -325,6 +325,7 @@ namespace AutoCraft
             DemoCraft(take);
             DemoPrice(take, shot, sword);
             DemoMarket(take, shotAsIs);
+            DemoSearch(take);
             foreach (string id in Guide.Pages.Keys) for (int i = 0; i < Guide.Pages[id].Length; i++) { guideAt = id; slide = i; ShowSlide(); take("90-guide-" + id + "-" + (i + 1)); }
             CloseGuide();
             jewelView = "roll";
