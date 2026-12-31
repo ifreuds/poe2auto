@@ -333,7 +333,7 @@ namespace AutoCraft
             root.Width = 1920; root.Height = 1009; take("67-search-big");
             foreach (string k in kinds) { press(k); take("67-search-" + k.ToLowerInvariant() + "-big"); }
             root.Width = MenuWidth + PageWidth; root.Height = 740;
-            press("Gear"); SearchNow().Type = "Rings"; press("Want: +# to maximum Life");
+            SearchNow().Type = "Rings"; press("Want: +# to maximum Life");
             if (SearchNow().Build(searchBook) != "\"s: rings\" \"o maximum lif\"") throw new Exception("Want gives " + SearchNow().Build(searchBook));
             TextBox low = Inside<TextBox>(this).First(b => AutomationProperties.GetName(b) == "Lowest roll for +# to maximum Life");
             low.Text = "8a0";
@@ -347,7 +347,7 @@ namespace AutoCraft
             take("68-search-copied");
             press("Don't want: +# to maximum Life"); press("Save"); hit("Keep");
             if (searches.Count != before + 1 || searches.Last().Avoid.Count != 1) throw new Exception("the same name does not change the search");
-            press("Waystones"); foreach (SearchMod m in searchBook.Way) SearchNow().Pick(m.Text, false); take("68-search-too-long");
+            press("Waystones"); press("Clear"); foreach (SearchMod m in searchBook.Way) SearchNow().Pick(m.Text, false); take("68-search-too-long");
             press("Clear"); take("68-search-empty");
             press("Delete Rings with 80 life"); if (searches.Count != before) throw new Exception("not deleted");
             toast.Child = null;
