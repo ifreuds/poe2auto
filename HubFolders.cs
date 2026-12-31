@@ -33,6 +33,13 @@ namespace AutoCraft
 
         CraftFolder FolderOf(CraftRecord r) { return CraftFolder.Of(r, craftFolders); }
 
+        // Without the empty folders of other leagues.
+        List<CraftFolder> Folders()
+        {
+            var used = new HashSet<CraftFolder>(crafts.Select(FolderOf));
+            return CraftFolder.Sorted(craftFolders, app.League).Where(f => !f.IsHome() || f.League == app.League || used.Contains(f)).ToList();
+        }
+
         // A new item goes into the open folder, but never into the one of another league by itself.
         void PutAway(CraftRecord r)
         {
@@ -104,8 +111,7 @@ namespace AutoCraft
 
         FrameworkElement CraftList()
         {
-            foreach (CraftRecord r in crafts) FolderOf(r);
-            CraftFolder.Of(app.League, craftFolders);
+            CraftFolder.Of(app.League, craftFolders); // also there without an item
             CraftFolder now = FolderNow();
             List<CraftRecord> mine = now == null ? crafts : crafts.Where(r => FolderOf(r) == now).ToList();
             if (craftFilter != null && !mine.Any(r => r.Status == craftFilter)) craftFilter = null;
@@ -115,7 +121,7 @@ namespace AutoCraft
 
             // left: the folders
             var left = Ui.Col(FolderRow(null, now == null, crafts, targets));
-            foreach (CraftFolder f in CraftFolder.Sorted(craftFolders, app.League)) { CraftFolder x = f; left.Children.Add(FolderRow(x, now == x, crafts.Where(r => FolderOf(r) == x).ToList(), targets)); }
+            foreach (CraftFolder f in Folders()) { CraftFolder x = f; left.Children.Add(FolderRow(x, now == x, crafts.Where(r => FolderOf(r) == x).ToList(), targets)); }
             left.Children.Add(new Border { Height = 1, Background = Ui.Track, Opacity = 0.6 }.At(14, 12, 14, 8));
             left.Children.Add(Ui.Ghost("Open a shared craft", OpenShared));
             left.Children.Add(Ui.Hint("The log is only on this PC, in craft-log.json next to AutoCraft.exe.").At(14, 6, 8, 8));
@@ -156,9 +162,9 @@ namespace AutoCraft
             var gain = f != null && t.SpentDone > 0 ? Ui.Text(Money(t.Profit, true), 14, Gain(t.Profit), true) : null;
             if (gain != null) gain.TextWrapping = TextWrapping.NoWrap;
             string count = items.Count + (items.Count == 1 ? " item" : " items") + (f != null && f.League != app.League ? ", old league" : "");
-            var words = Ui.Col(Ui.Limit(Ui.Text(name, 16, null, true), 190), Ui.Split(Ui.Hint(count), gain));
+            var words = Ui.Col(Ui.Limit(Ui.Text(name, 15, null, true), 202), Ui.Split(Ui.Hint(count), gain));
             Brush back = on ? new LinearGradientBrush((Color)ColorConverter.ConvertFromString("#30efb955"), (Color)ColorConverter.ConvertFromString("#0defb955"), 0) : Ui.None;
-            Button b = Ui.Raw(Ui.Columns(new double[] { 38, 0 }, Ui.Line(f == null ? GridShape : FolderShape, 21, on ? Ui.Amber : Ui.Dim).At(-14), words), () => OpenFolder(f == null ? AllItems : f.Id), back, on ? back : Ui.Panel, Ui.Hover, 14, 62, 14);
+            Button b = Ui.Raw(Ui.Columns(new double[] { 34, 0 }, Ui.Line(f == null ? GridShape : FolderShape, 21, on ? Ui.Amber : Ui.Dim).At(-14), words), () => OpenFolder(f == null ? AllItems : f.Id), back, on ? back : Ui.Panel, Ui.Hover, 14, 62, 12);
             b.HorizontalAlignment = HorizontalAlignment.Stretch; b.HorizontalContentAlignment = HorizontalAlignment.Stretch;
             AutomationProperties.SetName(b, "Folder " + name + (on ? ", selected" : ""));
             var g = new Grid();
@@ -265,7 +271,7 @@ namespace AutoCraft
 
         void MoveMenu(Button at, CraftRecord r)
         {
-            List<CraftFolder> to = CraftFolder.Sorted(craftFolders, app.League).Where(f => f != FolderOf(r)).ToList();
+            List<CraftFolder> to = Folders().Where(f => f != FolderOf(r)).ToList();
             PopupList(at, to.Select(f => f.Name).Concat(new[] { "New folder" }).ToList(), -1, i => { if (i < to.Count) MoveItem(r, to[i]); else ShowFolder(null, r); });
         }
 
@@ -379,7 +385,7 @@ namespace AutoCraft
 
             FrameworkElement bin = null;
             int inside = f == null ? 0 : crafts.Count(r => FolderOf(r) == f);
-            if (f != null && (!f.IsHome() || inside == 0 && f.League != app.League))
+            if (f != null && !f.IsHome())
             {
                 bin = Ui.Ghost("Delete folder", () =>
                 {
@@ -420,16 +426,16 @@ namespace AutoCraft
             Action<bool, string> must = (ok, what) => { if (!ok) throw new Exception("crafting log folders: " + what); };
             CraftRecord belt = crafts.First(r => OwnName(r) == "Storm Lash"), clasp = crafts.First(r => OwnName(r) == "Kraken Clasp");
             app.CraftFolder = ""; take("90-folders");
-            must(craftFolders.Count == 2 && FolderOf(belt).Name == app.League && FolderOf(crafts.First(r => r.League == old)).Name == old, "the items are not in the folder of their league");
+            must(Folders().Count == 2 && FolderOf(belt).Name == app.League && FolderOf(crafts.First(r => r.League == old)).Name == old, "the items are not in the folder of their league");
             press("New folder"); take("91-folder-new"); press("Session " + DateTime.Now.ToString("d MMM", CultureInfo.InvariantCulture)); press("Create folder");
             CraftFolder made = FolderNow();
-            must(craftFolders.Count == 3 && made != null && !made.IsHome(), "the new folder is not open"); take("91-folder-empty");
+            must(Folders().Count == 3 && made != null && !made.IsHome(), "the new folder is not open"); take("91-folder-empty");
             NewCraft(); must(FolderOf(craftAt) == made, "a new item is not in the open folder"); take("92-item-in-folder"); crafts.Remove(craftAt); craftAt = null; Render();
             MoveItem(belt, made); must(FolderOf(belt) == made, "an item did not move"); press("Undo"); must(FolderOf(belt).IsHome(), "Undo did not bring the item back");
             MoveItem(belt, made); OpenCraft(clasp); must(FolderNow() == FolderOf(clasp), "going back from an item leads to another folder"); take("92-item-levels"); press("Back to the list"); toast.Child = null;
             press("Folder All items"); must(FolderNow() == null, "All items did not open"); take("93-folders-all"); press("Sold"); must(craftFilter == CraftRecord.Sold, "the filter did not work"); take("93-folders-sold"); press("All");
             root.Width = 1920; root.Height = 1009; OpenFolder(""); take("94-folders-big"); take("94-folders-big"); root.Width = FoldedWidth + SmallPage; root.Height = 600; take("94-folders-small"); root.Width = MenuWidth + PageWidth; root.Height = 740;
-            OpenFolder(made.Id); ShowFolder(made); take("95-folder-change"); press("Delete folder"); must(craftFolders.Count == 2 && FolderOf(belt).IsHome(), "deleting a folder lost an item"); press("Undo"); must(FolderOf(belt) == made, "Undo did not bring the folder back"); toast.Child = null;
+            OpenFolder(made.Id); ShowFolder(made); take("95-folder-change"); press("Delete folder"); must(Folders().Count == 2 && FolderOf(belt).IsHome(), "deleting a folder lost an item"); press("Undo"); must(FolderOf(belt) == made, "Undo did not bring the folder back"); toast.Child = null;
             if (Rolled().Count > 0) { ShowRolled(); take("95-folder-rolled"); CloseFinish(); }
             OpenFolder(""); Render(); UpdateLayout();
             if (Environment.GetEnvironmentVariable("GITHUB_ACTIONS") != "true") return;
