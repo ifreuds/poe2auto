@@ -1,3 +1,2 @@
-Tablets: some unidentified tablets don't say so in the text the game copies. The app now notices that and identifies them first. Before, the run stopped at the Orb of Augmentation.
-Tablets: reading ends a few empty slots after the last tablet, not after a whole column, and the strip over the game says when it looks at empty slots.
-Tablets: when a currency does nothing, the app picks it up again and tries once more before it stops. The message says what the app read on the tablet.
+Tablets: every rare tablet now ends with 4 modifiers. Before, it stayed at 3 when no price could be reached any more. Tablets left at 3 get their Exalted Orb in the next run.
+Price check: a fractured or desecrated resistance no longer counts twice, and chaos resistance counts double in the total.
