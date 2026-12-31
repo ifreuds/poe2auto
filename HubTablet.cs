@@ -298,7 +298,7 @@ namespace AutoCraft
                     least.Width = 46; least.MaxLength = 3; least.TextAlignment = TextAlignment.Center;
                     least.ToolTip = "Leave it empty for any roll, " + m.Lowest + "-" + m.Highest;
                     AutomationProperties.SetName(least, "Lowest roll of " + m.Short);
-                    parts.Children.Add(Ui.Hint("from").At(0, 8, 6)); parts.Children.Add(least);
+                    parts.Children.Add(Ui.Hint("lowest roll").At(0, 8, 6)); parts.Children.Add(least);
                 }
                 Button off = Ui.Raw(Ui.Line("M7 7l10 10M17 7l-10 10", 14, Ui.Dim), () => { mix.Mods.Remove(w); all(); }, Ui.None, Ui.Hover, Ui.Picked, 8, 28, 6);
                 off.VerticalAlignment = VerticalAlignment.Center; off.ToolTip = "Take it out";
@@ -313,7 +313,7 @@ namespace AutoCraft
             Button ok = null;
             Action can = () => ok.Opacity = enough && mix.Price > 0 ? 1 : 0.5;
             FrameworkElement price = PriceField(look, "combination", mix, () => can(), () => { });
-            price.Width = 268;
+            price.Width = 268; price.HorizontalAlignment = HorizontalAlignment.Left;
             ok = Ui.Primary("Add it", () =>
             {
                 if (!enough || mix.Price <= 0) { Toast(enough ? "Type its price first." : "Pick at least 2 modifiers first.", null, null); return; }
