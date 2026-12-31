@@ -73,14 +73,18 @@ namespace AutoCraft
         {
             Item = i; Unit = unit;
             Hours = i.Exchange ? MarketList.Step : 24;
-            Now = i.Price * l.Rate(unit, 0);
+            bool per = unit == MarketList.PerDivine; // turned round: how many of it for 1 Divine Orb
+            Now = per ? (i.Price > 0 ? 1 / i.Price : 0) : i.Price * l.Rate(unit, 0);
             int n = i.Days.Count, each = Hours / MarketList.Step, day = 24 / Hours;
-            Days = i.Days.Select((v, k) => v.HasValue ? v.Value * l.Rate(unit, (n - 1 - k) * each) : (double?)null).ToArray();
-            bool same = i.Id == "Currency/" + (unit == MarketList.Divine ? "CurrencyModValues" : unit == MarketList.Chaos ? "CurrencyRerollRare" : "CurrencyAddModToRare");
+            Days = i.Days.Select((v, k) => per ? (v > 0 ? 1 / v : null) : v.HasValue ? v.Value * l.Rate(unit, (n - 1 - k) * each) : (double?)null).ToArray();
+            bool same = i.Id == "Currency/" + (unit == MarketList.Divine || per ? "CurrencyModValues" : unit == MarketList.Chaos ? "CurrencyRerollRare" : "CurrencyAddModToRare");
             if (!same && n > day && Days[n - 1 - day].HasValue && Days[n - 1 - day].Value > 0) Change = Now / Days[n - 1 - day].Value - 1;
         }
 
-        public string Price { get { return MarketList.Number(Now) + " " + MarketList.Short(Unit); } }
+        public string Price { get { return MarketList.Number(Now) + MarketList.After(Unit); } }
+
+        // for the narrow menu: 3.7k div
+        public string Tiny { get { return (Now >= 1e6 ? (Now / 1e6).ToString("0.0", CultureInfo.InvariantCulture) + "M" : Now >= 9999.5 ? (Now / 1e3).ToString("0", CultureInfo.InvariantCulture) + "k" : Now >= 999.5 ? (Now / 1e3).ToString("0.0", CultureInfo.InvariantCulture) + "k" : MarketList.Number(Now)) + MarketList.After(Unit); } }
 
         public string Moved
         {
@@ -99,6 +103,7 @@ namespace AutoCraft
     {
         public const string Chaos = "chaos", Divine = "divine", Exalted = "exalted", File = "market.json.gz", Uniques = "Uniques", Tablets = "Tablets";
         public const string Url = "https://raw.githubusercontent.com/ifreuds/poe2auto/market-data/" + File;
+        public const string PerDivine = "per"; // only for pins: how many for 1 Divine Orb
         public const int Step = 6; // hours between two points
         public static readonly string[] Units = { Chaos, Divine, Exalted };
 
@@ -127,6 +132,23 @@ namespace AutoCraft
         public bool Old(DateTime utc) { return (utc - Until()).TotalMinutes > 80; }
 
         public static string Short(string unit) { return unit == Divine ? "div" : unit == Exalted ? "ex" : "c"; }
+
+        public static string After(string unit) { return unit == PerDivine ? "/div" : " " + Short(unit); }
+
+        // The unit of a pin nobody chose one for: Divine Orbs in chaos, small change as how many for 1 divine, expensive things in divine.
+        public static string AutoUnit(MarketItem i)
+        {
+            return i.Id == "Currency/CurrencyModValues" ? Chaos : i.Id == "Currency/CurrencyAddModToRare" || i.Id == "Currency/CurrencyRerollRare" ? PerDivine : i.Price >= 1 ? Divine : Chaos;
+        }
+
+        // Puts a pin in the place of another one. Pins without a price in this league are not on the screen, but keep their place.
+        public static void Move(List<string> pins, string id, string to)
+        {
+            int a = pins.IndexOf(id), b = pins.IndexOf(to);
+            if (a < 0 || b < 0 || a == b) return;
+            pins.RemoveAt(a);
+            pins.Insert(b, id);
+        }
 
         public static string Number(double v)
         {
