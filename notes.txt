@@ -4,3 +4,6 @@ Sort the tab again with the new prices, without using orbs.
 Every combination of marked modifiers is a group of its own in the tab. High rolls of one modifier can get their own group.
 Your old prices are kept. The app made the first marks from them, so look at them once.
 Sorting gives up later when the game misses clicks.
+Crafting log: folders for leagues and sessions. Drag an item onto a folder, or use its folder button. Your items are sorted by league already.
+Crafting log: the list shows the name, state, modifiers, cost and price of each item, and totals for each league.
+Crafting log: every modifier shows its level in front of the tier, and the one that an Omen of Whittling removes is marked.
