@@ -216,7 +216,8 @@ namespace AutoCraft
 
         public CraftRecord() { Start = ""; Name = ""; Kind = ""; League = ""; RolledStart = ""; RollOrb = ""; Status = ""; Note = ""; Steps = new List<CraftStep>(); }
 
-        public double Spent() { return Cost + RollCost + Steps.Sum(s => s.Cost()); }
+        public double StepCost() { return RollCost + Steps.Sum(s => s.Cost()); } // everything but the item itself
+        public double Spent() { return Cost + StepCost(); }
         public double Profit() { return Status == Failed ? -Spent() : Worth - Spent(); }
         public bool Done() { return Status == Failed || Status == Sold && Worth > 0; } // counts for the profit
         public int NoPrice() { return Steps.Sum(s => s.Uses.Count(u => u.Each <= 0 && !u.Free)); }
@@ -320,7 +321,7 @@ namespace AutoCraft
     public class CraftTotals
     {
         public int Items, Sold, Failed, Open, ForSale, Kept, NoWorth;
-        public double SpentDone, Earned, SpentOpen, Asking;
+        public double SpentDone, Earned, SpentOpen, Asking, Hope; // Hope: the profit when everything for sale sells at its price
         public double Profit { get { return Earned - SpentDone; } }
 
         public static CraftTotals Of(IEnumerable<CraftRecord> l)
@@ -330,7 +331,7 @@ namespace AutoCraft
             {
                 t.Items++;
                 if (r.Status == CraftRecord.Crafting) t.Open++;
-                else if (r.Status == CraftRecord.ForSale) { t.ForSale++; t.Asking += r.Worth; }
+                else if (r.Status == CraftRecord.ForSale) { t.ForSale++; t.Asking += r.Worth; if (r.Worth > 0) t.Hope += r.Profit(); }
                 else if (r.Status == CraftRecord.Kept) t.Kept++;
                 else if (r.Status == CraftRecord.Failed) t.Failed++;
                 else { t.Sold++; if (r.Worth <= 0) t.NoWorth++; }

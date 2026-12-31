@@ -99,6 +99,7 @@ namespace AutoCraft
             if (Fractured) l.Add("fractured");
             if (l.Count == 0 && Values > 0) l.Add("new values");
             if (After != null && After.Corrupted && (Before == null || !Before.Corrupted)) l.Add("corrupted");
+            if (l.Count == 0 && Before != null && Quality(Before) != Quality(After)) l.Add("quality " + Regex.Match(Quality(After), "\\+?\\d+%").Value);
             return l.Count == 0 ? "changed" : string.Join(", ", l.ToArray());
         }
 

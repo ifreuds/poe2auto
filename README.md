@@ -153,7 +153,7 @@ Gear rolling > Crafting log keeps what happens to an item after rolling. Start a
 - The app then lists only what can make that change. A magic item that goes from one to two modifiers gets the augmentation orbs, never a Regal Orb. If only one material fits, it is filled in. You can also choose later.
 - A step can hold many orbs, for example 150 Chaos Orbs. Omens that fit the change are one click away.
 - Everything also works by hand: the last combinations with one click, or "All materials" with a search. "Other cost" is for everything else.
-- Prices come from the in-game currency exchange when a step is logged, and can be typed over. The bar at the bottom adds up the item, the rolling and all steps. Set the price and the status (for sale, sold, kept, failed) to see the profit.
+- Prices come from the in-game currency exchange when a step is logged, and can be typed over. The bar at the bottom adds up the item, the rolling and all steps. **Done** asks what happens with the item (for sale, sold, kept, failed) and for how much, and shows the profit. An item for sale has a **Sold** button for later.
 
 The rules for what fits are in `Fit.cs`. The ? next to a page's title opens a short guide.
 
@@ -193,7 +193,7 @@ Prices of everything on the currency exchange, plus uniques and tablets, in chao
 - The list is new every hour. The last one is kept as `market.json.gz`, so it also opens without internet.
 - Exchange prices are what players really paid, from GGG's public trade history. Prices of uniques and tablets are asking prices from [poe.ninja](https://poe.ninja). A price with few trades or few items on sale is marked, because it can be off.
 - Rare gear and waystones have no price here, because each one is different.
-- `.github/workflows/market.yml` makes the list on GitHub once an hour and puts it on the branch `market-data`. The app only reads that one file.
+- `.github/workflows/market.yml` makes the list on GitHub once an hour and puts it on the branch `market-data`. GitHub often skips planned runs, so the app also reads the newest hours of GGG's feed itself when the file is old. It never asks poe.ninja.
 
 ## Rebuilding from source
 

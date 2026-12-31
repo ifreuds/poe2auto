@@ -436,7 +436,9 @@ namespace AutoCraft
             matGroup = "Omens"; take("77-craft-group-omens"); matGroup = "Orbs";
             EditStep(craftAt.Steps[1]); take("78-craft-edit"); press("Cancel"); stepAt = null; adding = true; Render();
             press("Other cost"); tray[0].Name = "Bought the base again"; press("Mirror of Kalandra"); app.InChaos = true; take("79-craft-other-cost"); tray.Clear(); adding = false; take("80-craft-in-chaos"); app.InChaos = false;
-            craftAt.Worth = 20; craftAt.Status = CraftRecord.ForSale; take("80-craft-for-sale");
+            press("Done"); take("80-finish-no-price"); finishWorth = 20; ShowFinish(); take("80-finish"); press("Save");
+            if (craftAt != null || crafts[0].Status != CraftRecord.ForSale || crafts[0].Worth != 20) throw new Exception("Done did not finish the item");
+            take("80-finish-saved"); toast.Child = null; OpenCraft(crafts[0]); take("80-craft-for-sale"); press("Sold"); take("81-finish-sold"); CloseFinish(); OpenFinish(craftAt, CraftRecord.Failed); take("81-finish-failed"); CloseFinish();
             craftAt.Status = CraftRecord.Sold;
             take("81-craft-sold");
             // a magic item from one to two modifiers: a Regal Orb is impossible

@@ -85,8 +85,7 @@ namespace AutoCraft
             foreach (CraftRecord x in Enumerable.Reverse(crafts).Take(200))
             {
                 CraftRecord r = x;
-                bool open = r.Status == CraftRecord.Crafting;
-                var words = Ui.Col(Ui.Limit(Ui.Text(CraftName(r), 16, null, true), 160), Ui.Hint(StatusName(r.Status) + ", " + r.Steps.Count + (r.Steps.Count == 1 ? " step" : " steps")));
+                var words = Ui.Col(Ui.Limit(Ui.Text(CraftName(r), 16, null, true), 160), Ui.Hint(r.Status == CraftRecord.ForSale && r.Worth > 0 ? "For sale at " + Money(r.Worth) : StatusName(r.Status) + ", " + StepCount(r)));
                 words.VerticalAlignment = VerticalAlignment.Center;
                 var money = r.Done() ? Ui.Text(Money(r.Profit(), true), 16, Gain(r.Profit()), true) : Ui.Text(prices.Say(r.Spent()), 16, Ui.Dim, true);
                 list.Children.Add(Ui.ListRow(Ui.Split(Ui.Columns(new double[] { 46, 0 }, Icons.Gear(CraftArt(r.Name, r.Kind), TypeOf(r.Kind), 28).At(-8), words), money).At(0, 8, 0, 8), false, () => OpenCraft(r)).At(0, 0, 0, 2));
@@ -107,7 +106,7 @@ namespace AutoCraft
                     Tile(t.Profit < -0.005 ? "Loss" : "Profit", Money(t.Profit, true), "sold and failed", Gain(t.Profit)),
                     Tile("Sold", t.Sold.ToString(), "for " + Money(t.Earned)),
                     Tile("Failed", t.Failed.ToString(), "their cost counts"),
-                    Tile("For sale", t.ForSale.ToString(), "asking " + Money(t.Asking)),
+                    Tile("For sale", t.ForSale.ToString(), t.Asking > 0 ? "for " + Money(t.Asking) + ", " + Money(t.Hope, true) + " if sold" : ""),
                     Tile("Being crafted", t.Open.ToString(), "not in the profit"),
                     Tile("Not earned back", Money(t.SpentOpen), "open and for sale")));
                 if (t.NoWorth > 0) p.Children.Add(Ui.Row(Ui.Dot(Ui.Amber).At(4, 0, 12), Ui.Text(t.NoWorth + (t.NoWorth == 1 ? " sold item has" : " sold items have") + " no price yet, so " + (t.NoWorth == 1 ? "it is" : "they are") + " left out of the profit.", 14)).At(0, 6, 0, 6));
@@ -133,49 +132,45 @@ namespace AutoCraft
         {
             var spent = Ui.Text("", 20, null, true); spent.TextWrapping = TextWrapping.NoWrap;
             var gain = Ui.Text("", 20, null, true); gain.TextWrapping = TextWrapping.NoWrap;
+            var steps = Ui.Text(Money(r.StepCost()), 20, null, true); steps.TextWrapping = TextWrapping.NoWrap;
             var last = new ContentControl { Focusable = false };
             int no = r.NoPrice();
             Action see = () =>
             {
                 spent.Text = Money(r.Spent());
-                if (r.Worth > 0 || r.Status == CraftRecord.Failed)
-                {
-                    double s = r.Spent();
-                    gain.Text = Money(r.Profit(), true) + (s > 0.005 && r.Status != CraftRecord.Failed ? "  (" + (100 * r.Profit() / s).ToString("+0;-0;0", CultureInfo.InvariantCulture) + "%)" : "");
-                    gain.Foreground = r.Profit() < -0.005 ? Lost : Green;
-                    last.Content = Ui.Col(Ui.Hint(r.Profit() < -0.005 ? "Loss" : "Profit"), gain.At(0, 7));
-                    return;
-                }
-                // one click instead of typing a price
-                var row = Ui.Row();
-                double k = ChaosNow() > 0 ? ChaosNow() : 1;
-                foreach (int x in new[] { 50, 100 })
-                {
-                    double v = Nice(r.Spent() * k * (100 + x) / 100);
-                    Button b = Ui.Raw(Ui.Text("+" + x + "%  " + Div(v), 14, Ui.Ink), () => { r.Worth = v / k; Changed(); }, Ui.Raised, Ui.Hover, Ui.Picked, 8, 34, 10);
-                    System.Windows.Automation.AutomationProperties.SetName(b, "Sell for " + Div(v) + ", " + x + "% more than it cost");
-                    row.Children.Add(b.At(0, 0, 6));
-                }
-                last.Content = r.Spent() >= 0.005 ? Ui.Col(Ui.Hint("Sell it with"), row.At(0, 4)) : null;
+                if (r.Status == CraftRecord.Crafting || r.Worth <= 0 && r.Status != CraftRecord.Failed || r.Status == CraftRecord.Kept) { last.Content = null; return; }
+                gain.Text = Money(r.Profit(), true) + (r.Status == CraftRecord.Failed ? "" : Percent(r.Profit(), r.Spent()));
+                gain.Foreground = Gain(r.Profit());
+                last.Content = Ui.Col(Ui.Hint((r.Profit() < -0.005 ? "Loss" : "Profit") + (r.Status == CraftRecord.ForSale ? " if it sells" : "")), gain.At(0, 7));
             };
             see();
-            Func<string, UIElement, FrameworkElement> cell = (name, what) => Ui.Col(Ui.Hint(name), what).At(0, 0, 24);
+            Func<string, UIElement, FrameworkElement> cell = (name, what) => Ui.Col(Ui.Hint(name), what);
+            Func<string, FrameworkElement> sign = x => Ui.Text(x, 20, Ui.Dim).At(14, 26, 14);
             var item = cell("Item cost", MoneyField("Item cost", r.Cost, v => { r.Cost = v; JewelRecord from = rolled.FirstOrDefault(r.Of); if (from != null) from.Cost = v; see(); }).At(0, 2));
-            var states = new[] { CraftRecord.Crafting, CraftRecord.ForSale, CraftRecord.Sold, CraftRecord.Kept, CraftRecord.Failed };
-            var state = Ui.Seg(r.Status, x => { r.Status = x; Changed(); }, states.SelectMany(x => new object[] { x, StatusName(x) }).ToArray());
-            state.VerticalAlignment = VerticalAlignment.Center;
-            var left = Ui.Row(item, Ui.Col(no == 0 ? Ui.Hint("Spent so far") : Ui.Text("Spent, " + no + (no == 1 ? " price" : " prices") + " missing", 14, Ui.Amber), spent.At(0, 7)).At(0, 0, 24),
-                cell(r.Status == CraftRecord.Sold ? "Sold for" : "Sells for", MoneyField("Sells for", r.Worth, v => { r.Worth = v; see(); }).At(0, 2)), last);
-            var box = Ui.Box(Ui.Split(left, state), 0, null, 16);
+            var left = Ui.Row(item, sign("+"), cell(StepCount(r), steps.At(0, 7)), sign("="),
+                Ui.Col(no == 0 ? Ui.Hint("Total cost") : Ui.Text("Total, " + no + (no == 1 ? " price" : " prices") + " missing", 14, Ui.Amber), spent.At(0, 7)));
+            StackPanel right;
+            if (r.Status == CraftRecord.Crafting) right = Ui.Row(Ui.Primary("Done", () => OpenFinish(r)));
+            else
+            {
+                var worth = Ui.Text(r.Worth > 0 && r.Status != CraftRecord.Kept && r.Status != CraftRecord.Failed ? Money(r.Worth) : r.Status == CraftRecord.ForSale || r.Status == CraftRecord.Sold ? "no price" : "", 20, r.Worth > 0 ? Ui.Ink : Ui.Amber, true);
+                left.Children.Add(Ui.Col(Ui.Hint(StatusName(r.Status) + (r.Status == CraftRecord.ForSale ? " at" : r.Status == CraftRecord.Sold ? " for" : "")), worth.At(0, 7)).At(34, 0, 24));
+                left.Children.Add(last);
+                right = Ui.Row(Ui.Second("Change", () => OpenFinish(r)).At(0, 0, 8).Middle(), r.Status == CraftRecord.ForSale ? Ui.Primary("Sold", () => OpenFinish(r, CraftRecord.Sold)) : Ui.Primary("All items", ToCrafts));
+            }
+            right.VerticalAlignment = VerticalAlignment.Center;
+            var box = Ui.Box(Ui.Split(left, right), 0, null, 16);
             box.Padding = new Thickness(18, 10, 14, 12);
             return box;
         }
 
         static readonly Brush Lost = Ui.Hex("#f08a80");
 
+        void ToCrafts() { craftAt = null; tray.Clear(); ShowNewest(); Go("jewel"); }
+
         FrameworkElement StepList(CraftRecord r, CraftStep shown)
         {
-            var top = Ui.Split(Ui.Ghost("All items", () => { craftAt = null; tray.Clear(); ShowNewest(); Go("jewel"); }).At(-6), Ui.Icon(Ui.Bin, "Delete this item", () =>
+            var top = Ui.Split(Ui.Second("\u2039  All items", ToCrafts), Ui.Icon(Ui.Bin, "Delete this item", () =>
             {
                 int at = crafts.IndexOf(r);
                 crafts.Remove(r); craftAt = null; tray.Clear(); ShowNewest();
@@ -284,7 +279,7 @@ namespace AutoCraft
         static FrameworkElement Marked(FrameworkElement row, string word, Brush color)
         {
             if (word.Length == 0) return row.At(12, 5, 0, 7);
-            return new Border { BorderBrush = color, BorderThickness = new Thickness(3, 0, 0, 0), Child = Ui.Col(row.At(0, 0), Ui.Text(word, 14, color, true).At(46)).At(9) }.At(0, 5, 0, 7);
+            return new Border { BorderBrush = color, BorderThickness = new Thickness(3, 0, 0, 0), Child = Ui.Col(row.At(0, 0), Ui.Text(word, 14, color, true)).At(9) }.At(0, 5, 0, 7);
         }
 
         // ---------- what a step used ----------
@@ -581,6 +576,7 @@ namespace AutoCraft
 
         void Snapped(string text, string problem)
         {
+            CloseFinish();
             CraftShot shot = problem == null ? CraftShot.Read(text, jewelMods, DateTime.Now) : null;
             if (shot == null) { Flash(problem ?? "No item under the mouse", "", Ui.Amber); return; }
             if (shot.Mods.Count == 0 && (shot.Rarity == "Rare" || shot.Rarity == "Magic") && !text.Contains("Unidentified")) { Flash("No modifiers in the copied text", "Settings > Keys", Ui.Amber); return; }
@@ -588,7 +584,7 @@ namespace AutoCraft
             if (craftAt == null || !here && craftAt.Now() != null && !craftAt.Now().SameItem(shot))
             {
                 // another page is open: the item may already be in the log
-                CraftRecord known = crafts.LastOrDefault(x => x.Status == CraftRecord.Crafting && x.Now() != null && x.Now().SameItem(shot) && x.Now().SameState(shot));
+                CraftRecord known = crafts.LastOrDefault(x => x.Status != CraftRecord.Sold && x.Status != CraftRecord.Failed && x.Now() != null && x.Now().SameItem(shot) && x.Now().SameState(shot));
                 if (known == null) crafts.Add(known = new CraftRecord { Start = DateTime.Now.ToString("yyyy-MM-ddTHH:mm:ss"), League = app.League });
                 craftAt = known; tray.Clear();
             }

@@ -51,7 +51,7 @@ namespace AutoCraft
                 new Slide("craft-key.jpg", "Use a currency, then press {item}", "Hover the item in the game and press {item}. The app saves the item and compares it with the step before."),
                 new Slide("craft-guess.jpg", "Click what you used", "Only what can make this change is listed. You can also skip it and choose later."),
                 new Slide("craft-many.jpg", "Many orbs can be one step", "Rolled 150 Chaos Orbs? Type 150. Omens that fit are below, one click adds them."),
-                new Slide("craft-money.jpg", "See what it has to sell for", "All steps are added up. Type your price and the app shows the profit.") } },
+                new Slide("craft-money.jpg", "Press Done at the end", "Say if it is for sale, sold, kept or failed. The app adds up all steps and shows the profit at your price.") } },
             { "settings", new[] {
                 new Slide("set-currency.jpg", "One currency tab for everything", "The slots are pre-set. Check in the game shows if they fit your screen."),
                 new Slide("set-keys.jpg", "A few keys are enough", "{price} checks a price, {start} starts and {stop} stops. Click a key to change it.") } }

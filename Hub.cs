@@ -57,7 +57,7 @@ namespace AutoCraft
 
     public partial class Hub : Window
     {
-        public const string Version = "1.14"; // raise with every build that is handed out
+        public const string Version = "1.15"; // raise with every build that is handed out
 
         string page = "home", kind = "way", view = "craft"; // page: home / craft / jewel / mods / price / market / search / wheel / settings, see PlaceNow()
         int mode;          // 0 craft and sort, 1 craft only, 2 sort only
@@ -94,10 +94,11 @@ namespace AutoCraft
             root.Width = MenuWidth + PageWidth; root.Height = 740;
             root.SizeChanged += delegate { MenuFits(); };
             WindowStartupLocation = WindowStartupLocation.CenterScreen;
-            root.Children.Add(body); root.Children.Add(toast); root.Children.Add(guide);
+            root.Children.Add(body); root.Children.Add(toast); root.Children.Add(finish); root.Children.Add(guide);
             PreviewKeyDown += KeyPressed;
             PreviewMouseDown += MousePressed;
             PreviewKeyDown += GuideKeys;
+            PreviewKeyDown += FinishKeys;
             Deactivated += delegate { if (keyAsk != null) { EndKeyAsk(null); Render(); } };
             if (demo) { var free = new Canvas(); free.Children.Add(root); Content = free; } // not cut off at the edge of a small screen
             else Content = root;

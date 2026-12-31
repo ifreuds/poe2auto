@@ -1,5 +1,4 @@
-Stash search: build, save and copy search texts for waystones, tablets and gear.
-Quick wheel (F4): hold the key over the game, move to a name and let go to fill in a saved search or send a chat command.
-Every key can also be a mouse button.
-Price check: a smaller window, with each modifier's choices beside it.
-Price check: tablets, waystones, flasks, charms, relics, gems and currency.
+Crafting log: Done asks what happens with the item and for how much, and shows the profit. Items for sale get a Sold button.
+Crafting log: the cost shows item + steps = total.
+Market prices: currency, omens, runes and other exchange items are fresh again, straight from the game's trade history.
+Crafting log and market: more exact prices for materials that are traded in several currencies.

@@ -60,6 +60,19 @@ namespace AutoCraft
             Check(!list.Old(new DateTime(2026, 12, 31, 0, 10, 0, DateTimeKind.Utc)) && list.Old(new DateTime(2026, 12, 31, 0, 30, 0, DateTimeKind.Utc)), "when to look for a new list");
             Check(Fails(() => MarketList.Read(Zip("{\"Format\":2,\"Leagues\":[{\"Name\":\"x\"}]}"))) && Fails(() => MarketList.Read(Zip("{\"Format\":1,\"Leagues\":[]}"))) && Fails(() => MarketList.Read(Encoding.UTF8.GetBytes("<html>"))), "a wrong file is refused");
 
+            // between two files: GGG's feed
+            // an omen for 3 divine; one odd hour has a single trade for exalted
+            Func<string, string, double, double, string> trade = (a, b, x, y) => "{\"league\":\"Big\",\"volume_traded\":{\"Metadata/Items/Currency/" + a + "\":" + x + ",\"Metadata/Items/Currency/" + b + "\":" + y + "}}";
+            Func<string, List<Market.Rates>> hour = more => Market.Read("{\"markets\":[" + trade("CurrencyRerollRare", "CurrencyModValues", 250, 10) + "," + trade("CurrencyAddModToRare", "CurrencyModValues", 2500, 10) + "," + more + "]}");
+            var feed = new List<List<Market.Rates>> { hour(trade("A", "CurrencyModValues", 10, 25)), hour(trade("A", "CurrencyModValues", 10, 35)), hour(trade("A", "CurrencyAddModToRare", 50, 1)) };
+            MarketList soon = MarketList.Read(Zip(one)), late = MarketList.Read(Zip(one));
+            soon.Renew(feed, soon.Time + 2 * 3600); late.Renew(feed, late.Time + 12 * 3600);
+            Func<MarketList, string, string> days = (x, id) => string.Join(" ", x.For("Big").Get(id).Days.Select(d => d.HasValue ? d.Value.ToString(System.Globalization.CultureInfo.InvariantCulture) : "-").ToArray());
+            Check(soon.For("Big").Get("Currency/A").Price == 3 && days(soon, "Currency/A") == "2 - 2 2 3" && days(late, "Currency/A") == "2 2 2 - 3", "newer hours move the last point, or add points");
+            Check(Near(soon.For("Big").Rate("chaos", 0), 25) && Near(late.For("Big").Rate("chaos", 2), 20) && days(late, "Currency/B") == "- - 1 - 1" && days(late, "ninja/T") == "150 300", "rates move too; no trade keeps the price; uniques stay");
+            Check(soon.Until() == list.Until().AddHours(2) && soon.Made() == list.Until() && list.Made() == list.Until(), "both times are known");
+            soon.Renew(feed, list.Time); Check(soon.Until() == list.Until().AddHours(2), "an older hour changes nothing");
+
             MarketList real = MarketList.Read(File.ReadAllBytes("tools/market-sample.json.gz"));
             MarketLeague l = real.Leagues[0];
             var quotes = l.Items.SelectMany(i => MarketList.Units.Select(u => new Quote(l, i, u))).ToList();
