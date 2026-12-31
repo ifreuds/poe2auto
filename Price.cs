@@ -395,6 +395,9 @@ namespace AutoCraft
                 add("map_filters", "map_bonus", "Waystone drop chance", read("Waystone Drop Chance: \\+?(\\d+)%"), 10, false, true);
                 add("map_filters", "map_packsize", "Pack size", read("Pack Size: \\+?(\\d+)%"), 5, false, false);
                 add("map_filters", "map_iir", "Item rarity", read("Item Rarity: \\+?(\\d+)%"), 5, false, false);
+                // the site still has the names from before the game renamed them
+                add("map_filters", "map_magic_monsters", "Monster effectiveness", read("Monster Effectiveness: \\+?(\\d+)%"), 5, false, false);
+                add("map_filters", "map_rare_monsters", "Monster rarity", read("Monster Rarity: \\+?(\\d+)%"), 5, false, false);
             }
             else if (Item.ItemClass.EndsWith("Gems"))
             {
