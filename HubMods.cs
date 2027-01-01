@@ -661,7 +661,7 @@ namespace AutoCraft
                 if (!app.BookSide) { DockPanel.SetDock(open, Dock.Right); tools.Children.Add(open.At(8)); }
                 DockPanel.SetDock(how, Dock.Right); tools.Children.Add(how);
             }
-            Grid first = Ui.Columns(new double[] { 0, 12, 214 }, BookSearch("Search", again), null, BookLevel(again));
+            Grid first = Ui.Columns(new double[] { 0, 12, 214 }, BookSearch("Search", again), null, buying ? null : BookLevel(again));
             first.ColumnDefinitions[0].MaxWidth = 460;
             tools.Children.Add(first);
 
@@ -720,7 +720,7 @@ namespace AutoCraft
         {
             if (bookSection >= 0) return Ui.Box(Keep("book-extras-" + k.Id + bookSection + bookLord + (find.Length > 0 ? "?" : ""), BookExtras(extras)), 0, null, 16);
             string search = find.Trim().Length > 1 ? find : ""; // one letter would find nearly everything
-            ModSet set = SetOf(k.Id, app.BookLevel, bookBase, bookItem, "", search);
+            ModSet set = buying ? SetOf(k.Id, 0, null, null, "", search) : SetOf(k.Id, app.BookLevel, bookBase, bookItem, "", search); // another item can have what this one can't
             Func<UIElement, Border> box = e => { Border b = Ui.Box(e, 0, null, 16); b.Padding = new Thickness(6, 0, 4, 6); return b; };
             if (buying) return Ui.Columns(new double[] { 0, 14, 0 }, box(BuyList(true, set)), null, box(BuyList(false, set)));
             if (app.BookView == "tiers" || app.BookView == "levels") return box(app.BookView == "tiers" ? TierTable(set) : LevelTable(set));
@@ -915,7 +915,7 @@ namespace AutoCraft
             int count = 0;
             foreach (LibraryMod e in l)
             {
-                bool low = app.BookLevel > 0 && e.Level > app.BookLevel;
+                bool low = !buying && app.BookLevel > 0 && e.Level > app.BookLevel;
                 TextBlock lord = Cell(e.Lord(), 14, low ? Muted : LordColors[e.Lord()], true);
                 lord.HorizontalAlignment = HorizontalAlignment.Left; lord.Margin = new Thickness(0);
                 TextBlock t = AddTags(GameLine(e.Text, low ? Muted : GameWords, low ? Muted : Ui.Ink), TagOrder(e.Tags), low);
@@ -938,7 +938,7 @@ namespace AutoCraft
 
         UIElement ExtraRow(LibraryMod e, bool band)
         {
-            bool low = app.BookLevel > 0 && e.Level > app.BookLevel;
+            bool low = !buying && app.BookLevel > 0 && e.Level > app.BookLevel;
             TextBlock t = GameLine(e.Text, low ? Muted : GameWords, low ? Muted : Ui.Ink);
             t.Inlines.Add(new Run("\u2002" + e.Name) { Foreground = low ? Muted : Soft, FontSize = 12 });
             AddTags(t, TagOrder(e.Tags), low);

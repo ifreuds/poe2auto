@@ -294,7 +294,7 @@ namespace AutoCraft
             Action<bool, string> must = (ok, what) => { if (!ok) throw new Exception("trade search in the mod book: " + what); };
             Func<string> json = () => new System.Web.Script.Serialization.JavaScriptSerializer().Serialize(BuySearch().Query());
             string league = app.League;
-            app.League = "Standard"; bookKind = "Ring"; bookSection = -1; Render();
+            app.League = "Standard"; bookKind = "Ring"; bookSection = -1; bookItem = null; bookBase = null; Render();
             Press(this, "Find one to buy"); take("68-buy-empty");
             Press(this, "T2 of Maximum Life"); Press(this, "T2 of Adds Physical Damage to Attacks"); Press(this, "T3 of Fire Resistance"); Press(this, "Cold Resistance, pick");
             must(BuyNow().Count == 4 && BuyNow().Last().Tier == 3, "a click on the line does not take the last tier");
@@ -302,6 +302,7 @@ namespace AutoCraft
             must(json().Contains("\"value\":{\"min\":2}") && json().Contains("accessory.ring"), "two resistances: " + json());
             take("68-buy-ring");
             Press(this, "Exactly these"); must(!json().Contains("count") && buyAlike.Count == 0, "exactly these: " + json()); Press(this, "Any element");
+            UpdateLayout();
             TextBox box = Inside<TextBox>(this).First(x => System.Windows.Automation.AutomationProperties.GetName(x) == "Lowest item level");
             box.Text = "8a0"; must(buyLevel == 80 && json().Contains("\"ilvl\":{\"min\":80}"), "item level: " + json());
             Press(this, "T2 of Maximum Life"); must(BuyNow().Count == 3, "the same tier again does not take it away");
