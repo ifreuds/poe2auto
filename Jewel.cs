@@ -160,7 +160,9 @@ namespace AutoCraft
                 if (q.Percent == 0) continue;
                 bool tenths = r.Mod != null && r.Mod.Tiers.Any(t => Regex.IsMatch(t.Text, "\\d\\.\\d"));
                 string shown = string.Join(" / ", b.Lines.Select(l => q.Show(l, b.Head, r.Mod == null ? new List<string>() : r.Mod.Tags, tenths)).ToArray());
-                if (shown != r.Text) r.Shown = shown;
+                if (shown == r.Text) continue;
+                r.Shown = shown; r.Tenths = tenths;
+                r.More = q.For(b.Head, r.Mod == null ? new List<string>() : r.Mod.Tags);
             }
             return all;
         }
@@ -209,6 +211,8 @@ namespace AutoCraft
         public string Name = "", Range = ""; // "Cruel" and "135 to 154", as the game prints them
         public string Text, Kind = ""; // Kind: "fractured", "desecrated", "crafted" or ""
         public string Shown = "";      // Text with the quality of a catalyst, as the game shows it on the item; "" = the same as Text
+        public int More;               // for Shown: what the quality adds, in percent
+        public bool Tenths;            // for Shown: the game counts it in tenths
         public string Seen { get { return Shown.Length > 0 ? Shown : Text; } }
         public override string ToString() { return (Tier > 0 ? "T" + Tier + " " : "") + Text + (Kind.Length > 0 ? " (" + Kind + ")" : ""); }
     }
@@ -233,7 +237,7 @@ namespace AutoCraft
         static string Words(string s) { return " " + Regex.Replace(Regex.Replace(s.ToLowerInvariant(), "\\bdefen[cs]es?\\b", Defences), "attributes", "attribute") + " "; }
 
         // What quality adds to a modifier with this "{ ... }" line, in percent.
-        int For(string head, IEnumerable<string> tags)
+        public int For(string head, IEnumerable<string> tags)
         {
             if (Percent == 0) return 0;
             Match own = Regex.Match(head, "(\\d{1,3})% Increased\\s*\\}$");
@@ -249,7 +253,13 @@ namespace AutoCraft
             int more = CraftParser.FixedRe.IsMatch(line) ? 0 : For(head, tags);
             string clean = JewelMods.Clean(line);
             if (more == 0) return clean;
-            int scale = tenths || Regex.IsMatch(line, "\\d\\.\\d") ? 10 : 1;
+            return Raise(clean, more, tenths || Regex.IsMatch(line, "\\d\\.\\d"));
+        }
+
+        // Every number of a line with that much more, cut like in the game.
+        public static string Raise(string clean, int more, bool tenths)
+        {
+            int scale = tenths ? 10 : 1;
             return Regex.Replace(clean, "\\d+(?:\\.\\d+)?", m => (Math.Floor(decimal.Parse(m.Value, CultureInfo.InvariantCulture) * (100 + more) / 100 * scale) / scale).ToString("0.#", CultureInfo.InvariantCulture));
         }
     }

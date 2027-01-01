@@ -192,6 +192,8 @@ namespace AutoCraft
             if (Search.Unknown > 0) p.Children.Add(Ui.Text(Search.Unknown == 1 ? "1 modifier is left out: the trade site has no filter for it, or it is not revealed." : Search.Unknown + " modifiers are left out: the trade site has no filter for them, or they are not revealed.", 12, Ui.Dim).At(6, 4));
             if (Search.AnyBase && Search.BaseName.Length > 0)
                 p.Children.Add(Ui.Row(Ui.Text("Base", 13, Ui.Dim).At(6, 0, 10), Small(Search.SameBase, v => { Search.SameBase = v; Draw(); }, false, "Any " + Kind(it.ItemClass), true, Search.BaseName)).At(0, 6));
+            if (Search.HasQuality)
+                p.Children.Add(Ui.Row(Ui.Text("Catalyst quality", 13, Ui.Dim).At(6, 0, 10), Small(Search.WithQuality, v => { Search.SetQuality(v); Draw(); }, true, "Counted", false, "Left out")).At(0, 6));
             if (Search.CanCorrupt)
                 p.Children.Add(Ui.Row(Ui.Text("Corrupted", 13, Ui.Dim).At(6, 0, 10), Small(Search.SameCorrupted, v => { Search.SameCorrupted = v; Draw(); }, true, it.Corrupted ? "Yes, like this one" : "No, like this one", false, "Any")).At(0, 6));
             if (Search.Unidentified)
@@ -234,6 +236,7 @@ namespace AutoCraft
             bool chip = r.On && r.CanFracture; // the chip says it then
             string kind = chip ? r.Roll.Kind.Replace("fractured", "").Trim() : r.Roll.Kind;
             WrapPanel note = Search.Unique ? Ui.Wrap(Ui.Text(r.Note, 12, Ui.Dim)) : Ui.Wrap(Ui.Text(r.Roll.Tier > 0 ? tier : char.ToUpperInvariant(tier[0]) + tier.Substring(1), 12, Ui.Dim), kind.Length > 0 ? Ui.Text(", " + kind, 12, kind.Contains("fractured") ? Ui.Amber : Ui.Dim) : null);
+            if (r.Roll.More > 0) note.Children.Add(Ui.Text(", " + string.Join(" and ", r.Lines.Select(l => Say(Search.WithQuality ? l.Plain : l.Lifted)).ToArray()) + (Search.WithQuality ? " without quality" : " with quality"), 12, Ui.Dim));
             PriceValue inside = Search.Inside(r);
             if (inside != null) note.Children.Add(Ui.Text(", part of " + inside.Name, 12, Ui.Dim));
             else if (Search.AsElement(r)) note.Children.Add(Ui.Text(", counts for the total", 12, Ui.Dim));
@@ -252,7 +255,7 @@ namespace AutoCraft
                 ways(); typedNow[r] = ways;
                 right = Ui.Row(quick, Least(r));
             }
-            Button left = Ticked(r.On, r.Roll.Text, () => { r.On = !r.On; Draw(); });
+            Button left = Ticked(r.On, Search.WithQuality ? r.Roll.Seen : r.Roll.Text, () => { r.On = !r.On; Draw(); });
             return Line(r.On, left, note, right);
         }
 
@@ -613,13 +616,14 @@ namespace AutoCraft
             const string stone = "Item Class: Waystones\r\nRarity: Rare\r\nDread Path\r\nWaystone (Tier 15)\r\n--------\r\nPack Size: +16%\r\nItem Rarity: +14%\r\nMonster Effectiveness: +43%\r\nMonster Rarity: +22%\r\nWaystone Drop Chance: +117%\r\n--------\r\nItem Level: 80\r\n--------\r\n{ Prefix Modifier \"Infernal\" (Tier: 1) }\r\nMonsters deal 17(15-19)% of Damage as Extra Fire\r\n{ Suffix Modifier \"of Smothering\" (Tier: 1) }\r\nPlayers have 38(40-36)% less Recovery Rate of Life and Energy Shield\r\n--------\r\nCorrupted\r\n";
             const string nothing = "Item Class: Jewels\r\nRarity: Unique\r\nFrom Nothing\r\nDiamond\r\n--------\r\nLimited to: 1\r\nRadius: Small\r\n--------\r\nItem Level: 82\r\n--------\r\n{ Unique Modifier }\r\nPassives in Radius of Ancestral Bond() can be Allocated without being connected to your tree \u2014 Unscalable Value\r\n--------\r\nCorrupted\r\n";
             const string helmet = "Item Class: Helmets\r\nRarity: Unique\r\nBlood Price\r\nFierce Greathelm\r\n--------\r\nArmour: 452 (augmented)\r\n--------\r\nSockets: S S \r\n--------\r\nItem Level: 81\r\n--------\r\n{ Unique Modifier }\r\n74(80-100)% increased Armour\r\n{ Unique Modifier }\r\n+226(180-220) to maximum Life\r\n{ Unique Modifier }\r\nBlood Magic\r\n--------\r\nCorrupted\r\n";
+            const string collar = "Item Class: Amulets\r\nRarity: Rare\r\nSpirit Collar\r\nBloodstone Amulet\r\n--------\r\nQuality (Attack Modifiers): +34% (augmented)\r\n--------\r\nItem Level: 82\r\n--------\r\n{ Implicit Modifier }\r\n+39(30-40) to maximum Life\r\n--------\r\n{ Prefix Modifier \"x\" (Tier: 2) }\r\n+139(120-149) to maximum Life\r\n{ Suffix Modifier \"x\" (Tier: 1) }\r\n+32(31-33) to Strength\r\n{ Suffix Modifier \"x\" (Tier: 1) }\r\n+3 to Level of all Melee Skills\r\n{ Desecrated Suffix Modifier \"x\" (Tier: 1) }\r\n+27(24-27)% to Chaos Resistance\r\n";
             const string rolled = "Item Class: Jewels\r\nRarity: Unique\r\nAgainst the Darkness\r\nTime-Lost Diamond\r\n--------\r\nRadius: Large\r\n--------\r\nItem Level: 80\r\n--------\r\n{ Unique Modifier }\r\nSmall Passive Skills in Radius also grant 1% increased maximum Life\r\n{ Unique Modifier }\r\nNotable Passive Skills in Radius also grant +7(6-8) to Spirit\r\n";
-            foreach (string text in new[] { ring, sword, boots, tablet, stone, nothing, rolled, helmet })
+            foreach (string text in new[] { ring, sword, boots, tablet, stone, nothing, rolled, helmet, collar })
             {
                 PriceSearch s = PriceSearch.Of(text, jewelMods, tradeStats, app.PriceExact, tabMods).With(tradeStats);
                 if (s.Rows.Count == 0 || s.Unknown > 0) throw new Exception("the price check does not know a modifier of " + s.Item.Base);
                 PriceWindow w = PriceWindowFor(s, new Rect_(0, 0, 1920, 1080), new System.Drawing.Point(300, 500));
-                string name = text == ring ? "ring" : text == boots ? "boots" : text == tablet ? "tablet" : text == stone ? "waystone" : text == nothing ? "unique" : text == helmet ? "unique-sockets" : text == rolled ? "unique-rolls" : "sword";
+                string name = text == ring ? "ring" : text == boots ? "boots" : text == tablet ? "tablet" : text == stone ? "waystone" : text == nothing ? "unique" : text == helmet ? "unique-sockets" : text == collar ? "quality" : text == rolled ? "unique-rolls" : "sword";
                 if (text == boots) s.Rows.Last().Similar = true;
                 w.Draw(); w.Show(); shot("80-price-" + name, w);
                 w.Opened = true; w.Keep(text == ring ? 3 : 12.5, "divine"); w.Draw(); shot("81-price-" + name + "-saved", w);

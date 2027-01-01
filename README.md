@@ -200,6 +200,7 @@ Hover an item in the game and press the price check key (F10 by default). A smal
 
 - **Armour, evasion, energy shield and DPS** are counted at 20% quality (or the item's own, if it is higher) and without runes. A modifier that is part of such a number starts switched off, also a fractured one.
 - **Sockets** are listed for every item that has them. If it has more than its type normally has, like an exceptional base, they are switched on.
+- **Catalyst quality** counts, so a skill level of +3 that the game shows as +4 is searched as +4. **Left out** searches the value without it.
 - **Corrupted**: search only items that are corrupted like yours, or only ones that are not.
 - **Any element** also finds the same tier of another element or damage type. Chaos resistance is searched by itself, unless you switch on **Or elemental**.
 - **Total resistance** adds up fire, cold and lightning. Chaos counts double, so "Fire and Chaos" counts three times, like "all Elemental". Chaos resistance that is searched by itself does not count again.
