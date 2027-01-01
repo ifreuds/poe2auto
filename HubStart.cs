@@ -349,7 +349,7 @@ namespace AutoCraft
             Press(this, "Delete this run"); if (pastRuns.Count != 4) throw new Exception("the run was not deleted"); Press(this, "Undo"); toast.Child = null;
             if (pastRuns.Count != 5) throw new Exception("undo did not bring the run back");
             pastRuns.Clear(); OpenPast("");
-            view = "craft"; take("25-tab-where");
+            view = "craft"; take("25-tab-where"); root.Width = 1920; root.Height = 1010; take("25-tab-where-big"); root.Width = MenuWidth + PageWidth; root.Height = 740;
             view = "plan"; take("23-tab-saved"); root.Width = 1920; root.Height = 1010; take("23-tab-saved-big"); root.Width = MenuWidth + PageWidth; root.Height = 740;
             int savedNow = tab.List.Prices.Count; TabletPrice firstOne = tab.List.Prices.OrderByDescending(x => tab.InChaos(x)).First();
             Press(this, "Delete the price of " + Brief(firstOne.Mods)); if (tab.List.Prices.Count != savedNow - 1) throw new Exception("the price was not deleted"); Press(this, "Undo"); toast.Child = null;

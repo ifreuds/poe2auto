@@ -28,7 +28,7 @@ namespace AutoCraft
             verdict.Content = Verdict(plan0);
 
             var links = Ui.Row(Ui.Add("Add a combination", StartMix), Link("Share", () => ShareBook(l)), LeagueLink());
-            var head = Ui.Split(Ui.Col(Ui.Text("Saved prices", 22, null, true), Ui.Hint("What you typed in for " + l.Type + " tablets, the best first. The app sorts your tab by these.")), links.Top());
+            var head = Ui.Split(Ui.Col(Ui.Text("Saved prices", 22, null, true), Ui.Hint("What you typed in for " + l.Type + " tablets. The app sorts your tab by them.")), links.Top());
 
             var rows = Ui.Col();
             Action<string, string, Brush, IEnumerable<TabletPrice>> part = (title, hint, ink, prices) =>
@@ -58,7 +58,7 @@ namespace AutoCraft
             bool unused = p.Mods.Any(m => l.LevelOf(m.Mod) == 0) && !plan.Prices.Contains(p);
             var what = Ui.Col(p.Magic ? (UIElement)Ui.Columns(new double[] { 62, 0 }, Rarity(true).Middle(), Chips(p.Mods)) : Chips(p.Mods), unused ? Ui.Text("Not used: one of these is not marked as good", 13, Ui.Dim).At(1, 2) : null);
             what.VerticalAlignment = VerticalAlignment.Center;
-            var when = Ui.Col(Ui.Text(Seen(p, true), 13, IsOld(p) ? Ui.Amber : Ui.Dim), IsOld(p) ? StillRight(Brief(p.Mods), new[] { p }).At(-6) : null);
+            var when = Ui.Col(Ui.Text(Seen(p), 13, IsOld(p) ? Ui.Amber : Ui.Dim), IsOld(p) ? StillRight(Brief(p.Mods), new[] { p }).At(-6) : null);
             when.VerticalAlignment = VerticalAlignment.Center;
             Button look = Ui.Raw(Ui.Text("Trade search", 14), () => CheckPrice(p.Mods, p.Magic ? "magic" : "rare"), Ui.Hover, Ui.Picked, Ui.Picked, 9, 34, 11), bin = Ui.Icon(Ui.Bin, "Delete the price of " + Brief(p.Mods), () =>
             {
@@ -74,7 +74,7 @@ namespace AutoCraft
 
         FrameworkElement SharedLine(TabletPrice p)
         {
-            return Line(Ui.Columns(new double[] { 0, 150, 118, 166 }, Chips(p.Mods).Middle(), Ui.Text(Seen(p, true), 13, IsOld(p) ? Ui.Amber : Ui.Dim).Middle(), Ui.Raw(Ui.Text("Change", 14), () => { Save(); Go("craft", "shared"); }, Ui.Hover, Ui.Picked, Ui.Picked, 9, 34, 11).Middle(), Right(Ui.Text(SayPrice(p), 16, null, true)).At(0, 0, 14)));
+            return Line(Ui.Columns(new double[] { 0, 150, 118, 166 }, Chips(p.Mods).Middle(), Ui.Text(Seen(p), 13, IsOld(p) ? Ui.Amber : Ui.Dim).Middle(), Ui.Raw(Ui.Text("Change", 14), () => { Save(); Go("craft", "shared"); }, Ui.Hover, Ui.Picked, Ui.Picked, 9, 34, 11).Middle(), Right(Ui.Text(SayPrice(p), 16, null, true)).At(0, 0, 14)));
         }
 
         static Border Line(UIElement what) { return new Border { Background = Ui.Raised, CornerRadius = new CornerRadius(12), Padding = new Thickness(12, 2, 4, 2), Margin = new Thickness(0, 0, 0, 6), MinHeight = 50, Child = what }; }

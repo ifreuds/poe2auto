@@ -1007,7 +1007,7 @@ namespace AutoCraft
             if (missing.Count > 0) start = Ui.Primary("Set it", Problem(missing[0]).Item2);
             else start = Ui.Primary("Start (" + K("start") + ")", () => Start(mode != 2, mode != 1));
             string say = missing.Count > 0 ? Problem(missing[0]).Item1 + "." : "Open your stash in the game first. Don't touch the mouse during a run.";
-            var words = Ui.Col(Ui.Text(missing.Count > 0 ? "Almost ready" : "Ready to craft", 30, null, true), Ui.Text(say, 15, missing.Count > 0 ? Ui.Amber : NameInk).At(0, 2, 150, 16), start);
+            var words = Ui.Col(Ui.Text(missing.Count > 0 ? "Almost ready" : "Ready to craft", 30, null, true), Ui.Text(say, 15, missing.Count > 0 ? Ui.Amber : NameInk).At(0, 2, 120, 16), start);
             start.HorizontalAlignment = HorizontalAlignment.Left;
             FrameworkElement art = Icons.Get(TabletIcon(l.Type), 118, true);
             art.HorizontalAlignment = HorizontalAlignment.Right; art.VerticalAlignment = VerticalAlignment.Center;
