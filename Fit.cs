@@ -230,7 +230,7 @@ namespace AutoCraft
             }
             if (Gone.Count(l => l.Hidden) > 0 && Gone.All(l => l.Hidden) && c == g)
             {
-                Ways.Add(new CraftWay { Why = "costs nothing", Uses = { new CraftUse { Id = Materials.OtherId, Name = "Revealed at the Well of Souls", Free = true } } });
+                Ways.Add(new CraftWay { Why = "costs nothing", Uses = { new CraftUse { Id = Materials.OtherId, Name = CraftUse.Reveal, Free = true } } });
                 return;
             }
             if (Gone.Count(l => l.Marked) == 1 && g == 1 && c == 1)
@@ -411,6 +411,7 @@ namespace AutoCraft
             if (d.Contains("remove only suffix")) return Gone.Count > 0 && Gone.All(l => !l.Prefix);
             if (d.Contains("remove only prefix")) return Gone.Count > 0 && Gone.All(l => l.Prefix);
             if (d.Contains("remove only desecrated")) return Gone.Count > 0 && Gone.All(l => l.Kind.Contains("desecrated"));
+            if (d.Contains("reroll the options")) return Came.Any(l => l.Kind.Contains("desecrated") && !l.Hidden); // only the reveal uses it up
             if (d.Contains("add two random")) return Came.Count == 2;
             if (d.Contains("sanctify")) return After.Text.Contains("Sanctified");
             if (d.Contains("only reroll implicit")) return Values == 0;

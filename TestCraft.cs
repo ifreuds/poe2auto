@@ -220,6 +220,27 @@ Desecrated Prefix
             Check(fits(fireSword, chaosSword).Ways[0].Uses[0].Name == "Betrayal of Aldur" && fits(fireSword, chaosSword).Ways[0].Likely, "fits: a rune that turns the elements of a weapon = " + names(fits(fireSword, chaosSword)));
             gives("the mark is reforged", fits(blade, plain), "Reforged");
 
+            // the omen belongs to the reveal
+            {
+                Material bone = mats.Named("Preserved Rib"), echo = mats.Get(CraftUse.Echo);
+                Check(echo != null && echo.Name == "Omen of Abyssal Echoes" && !fits(bare, mitts).Omens(new[] { use(bone) }).Contains(echo) && fits(bare, mitts).Omens(new[] { use(bone) }).Count > 0, "the bone does not offer the omen of the reveal");
+                Check(fits(bare, shown).Omens(new[] { use(bone) }).Contains(echo), "but it does when the modifier was revealed in the same step");
+                Func<CraftRecord> made = () => new CraftRecord { First = bare, Steps = { new CraftStep { After = mitts, Uses = { at(bone, 1, 1) } }, new CraftStep { After = shown, Uses = { new CraftUse { Id = Materials.OtherId, Name = CraftUse.Reveal, Free = true } } } } };
+                CraftRecord x = made(); CraftStep rev = x.Steps[1];
+                Check(rev.IsReveal() && x.AsksEcho(rev) && !x.AsksEcho(x.Steps[0]) && x.EchoElsewhere(rev) == null, "a reveal asks");
+                rev.NoEcho = true; Check(!x.AsksEcho(rev) && !ser.Deserialize<CraftRecord>(ser.Serialize(x)).AsksEcho(x.Steps[1]), "no is an answer, also after saving");
+                x = made(); x.Steps.Add(new CraftStep { Uses = { at(echo, 2.88, 1) } }); rev = x.Steps[1];
+                double was = x.Spent();
+                Check(x.EchoElsewhere(rev) == x.Steps[2] && !x.AsksEcho(rev), "the omen as its own step after the reveal");
+                x.MoveEcho(rev);
+                Check(x.Steps.Count == 2 && rev.HasEcho() && Near(x.Spent(), was) && Near(rev.Cost(), 2.88) && !x.AsksEcho(rev) && x.EchoElsewhere(rev) == null, "moved with its price, and counted once");
+                x = made(); x.Steps[0].Uses.Add(at(echo, 2, 1)); was = x.Spent(); rev = x.Steps[1];
+                Check(x.EchoElsewhere(rev) == x.Steps[0], "the omen with the bone"); x.MoveEcho(rev);
+                Check(x.Steps.Count == 2 && x.Steps[0].Uses.Count == 1 && rev.HasEcho() && Near(x.Spent(), was), "the bone stays");
+                x = made(); x.Steps.Add(new CraftStep { Uses = { at(bone, 1, 1), at(echo, 2, 1) } });
+                Check(x.EchoElsewhere(x.Steps[1]) == null, "the omen of the next bone is not taken");
+            }
+
             var rolling = new CraftRecord { RollCount = 5 }; rolling.Log(new List<CraftUse> { at(annul, 0.3, 1) }, day);
             Check(rolling.Number(rolling.Steps[0]) == 2 && new CraftRecord { Steps = { new CraftStep { Uses = { new CraftUse { Free = true } } } } }.NoPrice() == 0, "rolling is step 1, and a free step needs no price");
 

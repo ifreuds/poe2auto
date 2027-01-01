@@ -178,6 +178,9 @@ namespace AutoCraft
         public bool Typed { get; set; }    // the price was typed by hand
         public bool Free { get; set; }     // costs nothing, for example a reveal
 
+        public const string Reveal = "Revealed at the Well of Souls", Echo = "Currency/OmenOnAbyssRerollOptions"; // Omen of Abyssal Echoes: used up by the reveal, not by the bone
+        public bool IsReveal() { return Free && Name == Reveal; }
+
         public CraftUse() { Id = ""; Name = ""; Count = 1; }
         public double Total() { return Count * Each; }
         public CraftUse Copy() { return new CraftUse { Id = Id, Name = Name, Count = Count, Each = Each, Typed = Typed, Free = Free }; }
@@ -190,7 +193,11 @@ namespace AutoCraft
         public CraftShot After { get; set; }   // null = no snapshot
         public bool Auto { get; set; }         // the app filled in the only material that fits
 
+        public bool NoEcho { get; set; }       // a reveal without the Omen of Abyssal Echoes, as the player said
+
         public CraftStep() { Time = ""; Uses = new List<CraftUse>(); }
+        public bool IsReveal() { return Uses.Any(u => u.IsReveal()); }
+        public bool HasEcho() { return Uses.Any(u => u.Id == CraftUse.Echo); }
         public double Cost() { return Uses.Sum(u => u.Total()); }
         public string Say() { return CraftRecord.Say(Uses); }
     }
@@ -231,6 +238,30 @@ namespace AutoCraft
         }
 
         public CraftShot Now() { return Before(null); }
+
+        // The omen of this reveal was written down in another step: with the bone before it, or on its own. Null = it was not.
+        public CraftStep EchoElsewhere(CraftStep reveal)
+        {
+            int at = Steps.IndexOf(reveal);
+            if (at < 0 || !reveal.IsReveal() || reveal.HasEcho()) return null;
+            for (int i = at - 1; i >= 0 && !Steps[i].IsReveal(); i--) if (Steps[i].HasEcho()) return Steps[i];
+            for (int i = at + 1; i < Steps.Count && !Steps[i].IsReveal() && !Steps[i].Uses.Any(u => u.Id.StartsWith("Currency/AbyssalBenchTicket")); i++) if (Steps[i].HasEcho()) return Steps[i];
+            return null;
+        }
+
+        // Nobody said yet whether the omen was used.
+        public bool AsksEcho(CraftStep s) { return s.IsReveal() && !s.NoEcho && !s.HasEcho() && EchoElsewhere(s) == null; }
+
+        // Brings the omen to its reveal, with the price it had. A step that held nothing else goes away.
+        public void MoveEcho(CraftStep reveal)
+        {
+            CraftStep from = EchoElsewhere(reveal);
+            if (from == null) return;
+            CraftShot before = Before(from);
+            reveal.Uses.AddRange(from.Uses.Where(u => u.Id == CraftUse.Echo)); reveal.NoEcho = false;
+            from.Uses = from.Uses.Where(u => u.Id != CraftUse.Echo).ToList();
+            if (from.Uses.Count == 0 && (from.After == null || before != null && before.SameState(from.After))) Steps.Remove(from);
+        }
 
         // What the rolling log brought counts as step 1.
         public int Number(CraftStep s) { return Steps.IndexOf(s) + (RollCount > 0 ? 2 : 1); }
