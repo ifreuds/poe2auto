@@ -312,6 +312,22 @@ namespace AutoCraft
             aged.Date = agedDate; aged.League = agedLeague; Date(tab.List.Normal); view = "lists"; take("27-tab-lists-one"); tab.Shared.Clear();
             view = "worth"; take("25-tab-result");
             var clock2 = System.Diagnostics.Stopwatch.StartNew(); for (int i = 0; i < 10; i++) MakePlan(tab); Console.WriteLine("a tablet plan takes " + clock2.ElapsedMilliseconds / 10.0 + " ms");
+            // past runs
+            OpenPast(tab.List.Type); take("30-tab-past-one");
+            if (pastRuns.Count != 1 || pastRuns[0].Count != 60 || Math.Abs(pastRuns[0].More - MakePlan(tab).Total(tab.List.Last).More) > 0.01) throw new Exception("the run is not in the list of the past runs");
+            OpenPast(tab.List.Type); if (pastRuns.Count != 1) throw new Exception("one run is listed twice");
+            string[] others = { "Abyss", "Breach", "Ritual", "Abyss" };
+            for (int i = 0; i < others.Length; i++)
+            {
+                TabletPast x = ser.Deserialize<TabletPast>(ser.Serialize(pastRuns.Last()));
+                x.Type = x.Name = others[i]; x.When = DateTime.Now.AddDays(-1 - 3 * i).ToString("yyyy-MM-ddTHH:mm:ss"); x.Count = 20 + 15 * i; x.Now = i == 1 ? 60 : 300 + 90 * i; x.Start = 140 + 40 * i; x.Open = 0; x.League = app.League;
+                pastRuns.Insert(0, x);
+            }
+            OpenPast(""); take("30-tab-past"); root.Width = 1920; root.Height = 1010; take("30-tab-past-big"); root.Width = MenuWidth + 960; root.Height = 740; take("30-tab-past-small"); root.Width = MenuWidth + PageWidth;
+            Press(this, "Run of Breach, " + DayOf(pastRuns.First(x => x.Type == "Breach"))); take("30-tab-past-less");
+            Press(this, "Delete this run"); if (pastRuns.Count != 4) throw new Exception("the run was not deleted"); Press(this, "Undo"); toast.Child = null;
+            if (pastRuns.Count != 5) throw new Exception("undo did not bring the run back");
+            pastRuns.Clear(); OpenPast("");
             view = "craft"; take("25-tab-where");
             Press(this, "See the numbers");
             if (view != "plan") throw new Exception("the numbers open " + view);

@@ -101,8 +101,10 @@ namespace AutoCraft
         public int WasMagic { get; set; }    // typed in by the player when Found does not know it: how many were magic
         public int WasRare { get; set; }     // or rare before the crafting
         public double Now { get; set; }      // chaos, what they are worth with the prices of the last look
+        public string Run { get; set; }      // when the tablets were crafted, if they were sorted again since then
+        [System.Web.Script.Serialization.ScriptIgnore] public string Born { get { return string.IsNullOrEmpty(Run) ? When : Run; } }
 
-        public TabletOutcome() { Note = ""; When = ""; Time = ""; Groups = new List<TabletGroup>(); Names = new List<string>(); Found = new List<string>(); }
+        public TabletOutcome() { Note = ""; When = ""; Run = ""; Time = ""; Groups = new List<TabletGroup>(); Names = new List<string>(); Found = new List<string>(); }
 
         public static string Letter(string rarity) { return rarity == "Normal" ? "n" : rarity == "Magic" ? "m" : "r"; }
 
@@ -139,7 +141,7 @@ namespace AutoCraft
         public void SortedOnly(TabletOutcome before)
         {
             if (before == null || before.Found.Count == 0 || Few != before.Few) return;
-            Time = before.Time; Crafted = before.Crafted; Normal = before.Normal; Orbs = before.Orbs; Expected = before.Expected;
+            Run = before.Born; Time = before.Time; Crafted = before.Crafted; Normal = before.Normal; Orbs = before.Orbs; Expected = before.Expected;
             Func<TabletOutcome, string, string> same = (o, f) => string.Join(" ", f.Split(' ').Skip(3).Select(m => o.Names[int.Parse(m.Split(':')[0])] + m.Substring(m.IndexOf(':'))).ToArray());
             WasMagic = before.WasMagic; WasRare = before.WasRare;
             var made = before.Found.Where(f => f.Split(' ')[1] != "0").Select(f => new { Text = same(before, f), From = f.Split(' ')[1] }).ToList();
@@ -154,6 +156,46 @@ namespace AutoCraft
 
         public double Worth() { return Now > 0 ? Now : Groups.Sum(g => g.Made * g.Chaos); }
         public double More() { return Worth() - Orbs - Normal; }
+    }
+
+    // One run of the past, with the prices it was last seen with. All values in chaos.
+    public class TabletPast
+    {
+        public string When { get; set; }
+        public string Time { get; set; }
+        public string Name { get; set; }     // of the list
+        public string Type { get; set; }
+        public string League { get; set; }
+        public string Coin { get; set; }     // the currency it is shown in
+        public int Count { get; set; }       // crafted
+        public int Rows { get; set; }
+        public int Normal { get; set; }      // how they were at the start
+        public int Magic { get; set; }
+        public int Rare { get; set; }
+        public int Open { get; set; }        // good ones without a price of their own
+        public double Start { get; set; }    // if they had been sold as they were, 0 = not known
+        public double Now { get; set; }
+        public double Orbs { get; set; }
+        public List<TabletPastGroup> Groups { get; set; }
+
+        public TabletPast() { When = ""; Time = ""; Name = ""; Type = ""; League = ""; Coin = TabletConfig.Chaos; Groups = new List<TabletPastGroup>(); }
+
+        [System.Web.Script.Serialization.ScriptIgnore] public bool Known { get { return Start > 0; } }
+        [System.Web.Script.Serialization.ScriptIgnore] public double More { get { return Now - Orbs - Start; } }
+        [System.Web.Script.Serialization.ScriptIgnore] public DateTime Day { get { DateTime d; return DateTime.TryParse(When, CultureInfo.InvariantCulture, DateTimeStyles.None, out d) ? d : DateTime.MinValue; } }
+    }
+
+    public class TabletPastGroup
+    {
+        public List<WantedMod> Mods { get; set; }
+        public bool Good { get; set; }
+        public bool Magic { get; set; }
+        public bool Priced { get; set; }     // it had a price of its own
+        public int Made { get; set; }        // crafted in this run
+        public double Chaos { get; set; }    // one of them, or the least it is worth
+        public List<int> Slots { get; set; } // where they lay in the tab
+
+        public TabletPastGroup() { Mods = new List<WantedMod>(); Slots = new List<int>(); }
     }
 
     public class TabletSeen { public int Slot; public string From = ""; public bool Finished; public TabletItem Item; public bool Made { get { return From.Length > 0; } } }

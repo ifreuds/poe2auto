@@ -401,13 +401,14 @@ namespace AutoCraft
             Check(kind(60, aob).Own.Price == 900 && kind(59, aob).Own.Price == 500 && l.Prices.Count == 3, "both have a price");
 
             // what is written down after a run
-            var was = new TabletOutcome { Crafted = 2, Orbs = 7, Time = "1 min" };
+            var was = new TabletOutcome { When = "2027-01-01T10:00:00", Crafted = 2, Orbs = 7, Time = "1 min" };
             was.Add(rare(40, o), 3, "n", true); was.Add(rare(61, ao), 0, "m", true); was.Add(rare(61, ao), 1, "", false);
             was = ser.Deserialize<TabletOutcome>(ser.Serialize(was));
             List<TabletSeen> seen = was.Read("Ritual", mods);
             Check(seen.Count == 3 && seen[0].Slot == 3 && c.Plan.Kind(seen[0].Item) == kind(40, o) && seen[1].Item.Has(mods.Get(Omens)).Roll == 61 && !seen[2].Finished && !seen[2].Made, "the tablets of the last run are kept with their rolls");
             var sorted = new TabletOutcome(); sorted.Add(rare(61, ao), 5, "", true); sorted.Add(rare(40, o), 6, "", true); sorted.Add(rare(39, o), 7, "", true);
             sorted.SortedOnly(was);
+            Check(sorted.Born == was.Born && ser.Deserialize<TabletOutcome>(ser.Serialize(sorted)).Born == was.Born, "sorting again keeps the time of the crafting");
             Check(sorted.Crafted == 2 && sorted.Orbs == 7 && sorted.Read("Ritual", mods).Select(t => t.Made).SequenceEqual(new[] { true, true, false }), "sorting again keeps what the run before made");
             l.Normal = P(7, false); l.Nothing = P(3, false); l.Magic = P(4, false); Plan(c);
             TabletTotal sum = c.Plan.Total(sorted);
