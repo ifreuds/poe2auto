@@ -276,6 +276,27 @@ namespace AutoCraft
             Press(this, "Undo"); toast.Child = null;
             if (tab.Lists.Count != listsBefore) throw new Exception("undo keeps the list of the friend");
             o = tab.List.Last;
+            // one tablet of the picture
+            view = "found"; Render(); UpdateLayout();
+            TabletSeen one = CameOut(MakePlan(tab)).First(x => x.Kind.Good).All[0];
+            toast.Child = TabletCard(one, () => { }); take("27-tab-slot"); Press(this, "Add price");
+            if (mix == null || mix.Mods.Count != one.Item.Mods.Count || mixFrom != "found") throw new Exception("the tablet is not on the combination page");
+            toast.Child = null; take("27-tab-slot-add"); Press(this, "Cancel");
+            if (view != "found" || mix != null) throw new Exception("cancel does not go back to the picture");
+            // shared combinations
+            string eff = tabMods.All.First(m => m.Short == "Monster Effectiveness").Text, exp = tabMods.All.First(m => m.Short == "Experience").Text, shr = tabMods.All.First(m => m.Short == "Extra Shrine").Text;
+            List<TabletPrice> ownPrices = tab.List.Prices.ToList();
+            view = "lists"; take("27-tab-lists-shared");
+            StartShared(); mix.Mods.AddRange(new[] { eff, exp, shr }.Select(m => new WantedMod { Mod = m })); mix.Price = 90; Date(mix); take("27-tab-shared-add"); Press(this, "Add it");
+            if (tab.Shared.Count != 1 || mix != null) throw new Exception("the shared combination was not added");
+            TabletPrice general = new TabletPrice { Mods = { new WantedMod { Mod = eff }, new WantedMod { Mod = shr } }, Price = 25, Coin = TabletConfig.Chaos }; Date(general); tab.List.Put(general);
+            toast.Child = null; take("27-tab-shared"); Press(this, "Use on every tablet, " + Brief(general.Mods));
+            if (tab.Shared.Count != 2 || tab.List.Prices.Contains(general)) throw new Exception("the price was not moved to the shared ones");
+            take("27-tab-shared-two"); Press(this, "Undo"); toast.Child = null;
+            if (tab.Shared.Count != 1 || !tab.List.Prices.Contains(general)) throw new Exception("undo did not bring the price back");
+            tab.List.Prices = ownPrices;
+            StartMix(); mixAll = true; mix.Mods.AddRange(new[] { eff, shr }.Select(m => new WantedMod { Mod = m })); take("27-tab-mix-every"); mix = null; mixAll = false;
+            view = "plan"; take("27-tab-plan-shared"); view = "lists"; take("27-tab-lists-one"); tab.Shared.Clear();
             view = "worth"; take("25-tab-result");
             var clock2 = System.Diagnostics.Stopwatch.StartNew(); for (int i = 0; i < 10; i++) MakePlan(tab); Console.WriteLine("a tablet plan takes " + clock2.ElapsedMilliseconds / 10.0 + " ms");
             view = "craft"; take("25-tab-where");

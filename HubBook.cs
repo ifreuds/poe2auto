@@ -23,11 +23,12 @@ namespace AutoCraft
         void ShareBook(TabletList l)
         {
             CommitName(); Save();
-            TabletBook b = TabletBook.Of(l, app.League);
+            List<TabletPrice> all = tab.PricesOf(l, tabMods); // the shared ones are part of it
+            TabletBook b = TabletBook.Of(l, app.League, all);
             if (b.Empty) { Toast("There is nothing to share yet. Mark modifiers or type prices first.", null, null); return; }
             try { Clipboard.SetText(b.Message()); }
             catch (Exception) { Toast("The clipboard is busy, please try again.", "Try again", () => ShareBook(l)); return; }
-            int old = l.Prices.Count(p => p.Price > 0) - b.Prices.Count;
+            int old = all.Count(p => p.Price > 0) - b.Prices.Count;
             Toast("Copied. Paste it to your friend: " + Many(b.Marks.Count, "mark") + " and " + Many(b.Prices.Count, "combination") + " for " + l.Type + ", nothing else." + (old > 0 ? " " + Many(old, "price") + " from another league " + (old == 1 ? "is" : "are") + " not in it." : ""), null, null);
         }
 

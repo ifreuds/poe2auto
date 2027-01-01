@@ -121,7 +121,7 @@ namespace AutoCraft
             return cost;
         }
 
-        TabletPlan MakePlan(TabletConfig c) { return new TabletPlan(c.List, tabMods, tabOdds, c.InChaos, OrbCost()); }
+        TabletPlan MakePlan(TabletConfig c) { return new TabletPlan(c.List, tabMods, tabOdds, c.InChaos, OrbCost(), c.PricesOf(c.List, tabMods)); }
 
         // ---------- the pages ----------
 
@@ -138,6 +138,7 @@ namespace AutoCraft
             int open = Spots().Count(s => !s.Ok) + (app.Currency.Tab.Set ? 0 : 1);
             if (view == "setup") return Page(TopBar("Tablet setup", null, Link(tab.List == null ? "Tablet lists" : "Back to " + tab.List.Name, () => { if (tab.List == null) lists(); else OpenList(tab.ListAt); })), Setup());
             if (view == "book" && gift != null && !running) return Page(TopBar("A friend's prices", null, Link("All lists", () => { gift = null; lists(); })), GiftPage());
+            if (view == "shared" && !running) return Page(TopBar("Shared combinations", null, Link("All lists", () => { mix = null; lists(); })), SharedPage());
             if (tab.List == null || view == "lists" && !running)
                 return Page(TopBar("Tablets", null, Right(Ui.Row(Link(open > 0 ? "Setup (" + open + ")" : "Setup", () => Go("craft", "setup")), Link("Tablet chances", () => Visit("odds"))))), ListsPage());
             if (oddsState == "" && (tabOdds == null || tabOdds.Old())) FetchOdds();
@@ -168,7 +169,7 @@ namespace AutoCraft
                 types.Children.Add(b.At(6, 0, 6, 12));
             }
             var p = Ui.Col(Ui.Text("What do you craft today?", 32, null, true), Ui.Text("One list for one kind of tablet. A run uses only the list you open.", 16, Ui.Dim).At(2, 4, 0, 22),
-                tab.Lists.Count > 0 ? cards : null, Ui.Row(Ui.Text(tab.Lists.Count > 0 ? "Start a new list" : "Start your first list", 18, null, true), Ui.Hint("Click the tablet you craft.").At(12, 2)).At(0, 4, 0, 12), types, AtLeft(Ui.Add("Add a friend's prices", OpenGift)).At(-8, 4));
+                tab.Lists.Count > 0 ? cards : null, SharedBar(), Ui.Row(Ui.Text(tab.Lists.Count > 0 ? "Start a new list" : "Start your first list", 18, null, true), Ui.Hint("Click the tablet you craft.").At(12, 2)).At(0, 4, 0, 12), types, AtLeft(Ui.Add("Add a friend's prices", OpenGift)).At(-8, 4));
             p.MaxWidth = 1500;
             return Keep("tablists", p.At(28, 10, 24, 24));
         }
@@ -252,9 +253,10 @@ namespace AutoCraft
             var legend = head.Children[1]; head.Children.RemoveAt(1);
             head.Children.Add(Ui.Split((FrameworkElement)legend, column));
             if (alone) head.Children.Add(Ui.Row(Ui.Line(SearchIcon, 16, Ui.Ink).At(0, 1, 6), Ui.Text("What does one modifier sell for alone, on a magic tablet? Click its magnifier, then type the price.", 14), Ui.Row(Ui.Text("Green", 14, GoodInk, true), Ui.Hint("is more than a normal tablet.").At(5)).At(12)).At(0, 0, 0, 10));
-            Button ok = Ui.Primary("Craft with these", () => { if (!l.Ready) { Toast("Mark at least one modifier as Top or Good first.", null, null); return; } Save(); Go("craft", "craft"); });
-            ok.Opacity = l.Ready ? 1 : 0.5;
-            var links = Ui.Row(l.Prices.Count > 0 ? Link(Many(l.Prices.Count, "saved price"), () => { Save(); Go("craft", "plan"); }) : null, Link("Share", () => ShareBook(l)), LeagueLink());
+            int saved = tab.PricesOf(l, tabMods).Count, shared = saved - l.Prices.Count;
+            Button ok = Ui.Primary("Craft with these", () => { if (!l.Ready && shared == 0) { Toast("Mark at least one modifier as Top or Good first.", null, null); return; } Save(); Go("craft", "craft"); });
+            ok.Opacity = l.Ready || shared > 0 ? 1 : 0.5;
+            var links = Ui.Row(saved > 0 ? Link(Many(saved, "saved price"), () => { Save(); Go("craft", "plan"); }) : null, Link("Share", () => ShareBook(l)), LeagueLink());
             links.Children.Insert(0, Ui.Add("Add a combination", StartMix).At(0, 0, 14));
             links.VerticalAlignment = VerticalAlignment.Center;
             var foot = Ui.Split(links.At(-10), ok).At(0, 12);
@@ -280,14 +282,15 @@ namespace AutoCraft
 
         TabletPrice mix; // the one that is being put together, null = none
 
-        void StartMix() { CommitName(); mix = new TabletPrice { ByHand = true, Coin = tab.PriceIn }; Save(); Go("craft", "prices"); }
+        void StartMix() { CommitName(); mix = new TabletPrice { ByHand = true, Coin = tab.PriceIn }; mixAll = false; mixFrom = null; Save(); Go("craft", "prices"); }
 
         // The same lists, but a click on a line takes the modifier. No marks here.
         FrameworkElement MixPage(Action all)
         {
             TabletList l = tab.List;
+            bool only = view == "shared", every = only || mixAll && mix.Mods.All(w => tabMods.Get(w.Mod).General); // for every tablet type
             var g = new DockPanel();
-            var head = Ui.Col(Ui.Text("Add a combination", 20, null, true), Ui.Hint("Click 2 to 4 modifiers that sell well together. They need no marks: a tablet with all of them counts when your price is above a normal tablet.")).At(0, 0, 0, 12);
+            var head = Ui.Col(Ui.Text(only ? "Add a combination for every tablet" : "Add a combination", 20, null, true), Ui.Hint(mixFrom != null ? "These are the modifiers of your tablet. Click one to take it out, type the price, and the app remembers it for every run. They need no marks." : "Click the modifiers that sell well together, up to 4. They need no marks: a tablet with all of them counts when your price is above a normal tablet.")).At(0, 0, 0, 12);
             var chips = new WrapPanel();
             foreach (WantedMod x in mix.Mods)
             {
@@ -307,9 +310,9 @@ namespace AutoCraft
                 parts.Children.Add(off.At(4));
                 chips.Children.Add(new Border { Background = Ui.Hover, CornerRadius = new CornerRadius(10), Padding = new Thickness(12, 3, 5, 3), Margin = new Thickness(0, 4, 8, 4), Child = parts, ToolTip = m.Text });
             }
-            bool enough = mix.Mods.Count >= 2;
-            if (!enough) chips.Children.Add(Ui.Text(mix.Mods.Count == 0 ? "Nothing picked yet" : "One more", 15, Ui.Dim).At(2, 12, 0, 11));
-            Button look = Ui.Raw(Ui.Row(Ui.Line(SearchIcon, 15, Ui.Dim).At(0, 1, 6), Ui.Text("Trade search", 15)), () => CheckPrice(mix.Mods.ToList(), "rare"), Ui.Hover, Ui.Picked, Ui.Picked, 9, 36, 11);
+            bool enough = mix.Mods.Count >= 1;
+            if (!enough) chips.Children.Add(Ui.Text("Nothing picked yet", 15, Ui.Dim).At(2, 12, 0, 11));
+            Button look = Ui.Raw(Ui.Row(Ui.Line(SearchIcon, 15, Ui.Dim).At(0, 1, 6), Ui.Text("Trade search", 15)), () => CheckPrice(mix.Mods.ToList(), mix.Magic ? "magic" : "rare", every ? "" : null), Ui.Hover, Ui.Picked, Ui.Picked, 9, 36, 11);
             look.HorizontalAlignment = HorizontalAlignment.Left;
             Button ok = null;
             Action can = () => ok.Opacity = enough && mix.Price > 0 ? 1 : 0.5;
@@ -317,21 +320,29 @@ namespace AutoCraft
             price.Width = 268; price.HorizontalAlignment = HorizontalAlignment.Left;
             ok = Ui.Primary("Add it", () =>
             {
-                if (!enough || mix.Price <= 0) { Toast(enough ? "Type its price first." : "Pick at least 2 modifiers first.", null, null); return; }
+                if (!enough || mix.Price <= 0) { Toast(enough ? "Type its price first." : "Pick its modifiers first.", null, null); return; }
                 TabletPrice p = mix; mix = null;
-                l.Put(p); tab.PriceIn = p.Coin; Save(); all();
+                tab.PriceIn = p.Coin;
+                if (every)
+                {
+                    tab.Share(p); MixDone(Render);
+                    Toast("Added. It counts on every tablet type from now on.", only ? null : "Shared combinations", () => { Save(); Go("craft", "shared"); });
+                    return;
+                }
+                l.Put(p); MixDone(all);
                 bool pays = l.Normal.Price <= 0 || tab.InChaos(p) > tab.InChaos(l.Normal);
                 Toast(pays ? "Added. A tablet with this combination counts as good from now on." : "Added, but its price is not above a normal tablet. So it only counts when its modifiers are marked.", "Saved prices", () => { Save(); Go("craft", "plan"); });
             });
             can();
-            var line = Ui.Split(price, Ui.Row(Ui.Ghost("Cancel", () => { mix = null; all(); }).At(0, 0, 8), ok));
+            FrameworkElement where = only ? null : Ui.Seg(every ? 1 : 0, v => { if (v == 1 && mix.Mods.Any(w => !tabMods.Get(w.Mod).General)) Toast("One of these is only on " + l.Type + " tablets, so the others can't have this combination.", null, null); else mixAll = v == 1; all(); }, 0, "Only " + l.Type, 1, "Every tablet");
+            var line = Ui.Split(where == null ? price : Ui.Row(price, where.At(14)), Ui.Row(Ui.Ghost("Cancel", () => { mix = null; MixDone(all); }).At(0, 0, 8), ok));
             var foot = new Border { Background = Ui.Raised, CornerRadius = new CornerRadius(12), Padding = new Thickness(16, 8, 12, 10), Margin = new Thickness(0, 10, 0, 0), Child = Ui.Col(chips, line.At(0, 4, 0, 0)) };
             DockPanel.SetDock(head, Dock.Top); DockPanel.SetDock(foot, Dock.Bottom);
             g.Children.Add(head); g.Children.Add(foot);
-            List<TabletMod> mods = tabMods.For(l.Type);
+            List<TabletMod> mods = only ? tabMods.All.Where(m => m.General).ToList() : tabMods.For(l.Type);
             List<TabletMod> own = mods.Where(m => !m.IsPrefix && !m.Types.Contains("Any")).ToList(), any = mods.Where(m => !m.IsPrefix && m.Types.Contains("Any")).ToList();
             var cols = new List<UIElement> { MixSide("Prefix", mods.Where(m => m.IsPrefix), true, all), null };
-            if (own.Count > 0) { cols.Add(MixSide("Suffix, only " + l.Type, own, false, all)); cols.Add(null); }
+            if (own.Count > 0) { cols.Add(MixSide("Suffix, only " + (l == null ? "" : l.Type), own, false, all)); cols.Add(null); }
             cols.Add(MixSide(own.Count > 0 ? "Suffix, any tablet" : "Suffix", any, false, all));
             g.Children.Add(Keep("ticks", Ui.Columns(own.Count > 0 ? new double[] { 0, 18, 0, 18, 0 } : new double[] { 0, 18, 0 }, cols.ToArray()).At(0, 0, 4)));
             return g;
@@ -339,7 +350,7 @@ namespace AutoCraft
 
         FrameworkElement MixSide(string title, IEnumerable<TabletMod> mods, bool prefix, Action all)
         {
-            double total = tabOdds == null ? 0 : tabOdds.Total(tabMods, tab.List.Type, prefix);
+            double total = tabOdds == null ? 0 : tabOdds.Total(tabMods, tab.List == null ? TabletMods.Types[0] : tab.List.Type, prefix);
             var p = Ui.Col(Cut(Ui.Text(title, 14, SideColor(prefix), true)).At(8, 0, 4, 5));
             foreach (TabletMod x in mods.OrderByDescending(m => total > 0 ? tabOdds.Weight(m) : 0))
             {
@@ -669,8 +680,8 @@ namespace AutoCraft
             Button sort = missing.Count > 0 ? Ui.Second("Sort the tab again", Problem(missing[0]).Item2) : Ui.Primary("Sort the tab again", () => { CommitName(); Start(false, true, l.Last.Few ? l.Last.Found.Count : 0); });
             sort.HorizontalAlignment = HorizontalAlignment.Stretch;
             int size = l.Last.Rows > 0 ? l.Last.Rows : tab.GridSize;
-            var right = Ui.Col(Ui.Split(Ui.Text(l.Last.Few ? "Your last few tablets" : "Your tab", 18, null, true), Ui.Hint(RunNote.Ago(When(l.Last), DateTime.Now))).At(0, 0, 0, 10), Slots(size, 276, slot => { Came x; return of.TryGetValue(slot, out x) ? x.Color : Ui.Bg; }, cells),
-                Ui.Hint("Point at a combination to see where it lies.").At(0, 8, 0, 14), sort, Ui.Hint(l.Last.Few ? "Only these " + Many(l.Last.Found.Count, "tablet") + ", in the order of your new prices. No orbs." : "Puts them in the order of your new prices. No orbs.").At(0, 6, 0, 0),
+            var right = Ui.Col(Ui.Split(Ui.Text(l.Last.Few ? "Your last few tablets" : "Your tab", 18, null, true), Ui.Hint(RunNote.Ago(When(l.Last), DateTime.Now))).At(0, 0, 0, 10), Slots(size, 276, slot => { Came x; return of.TryGetValue(slot, out x) ? x.Color : Ui.Bg; }, cells, SeenAt(all)),
+                Ui.Hint("Point at a combination to see where it lies. Click a tablet for its trade search, or to add its price.").At(0, 8, 0, 14), sort, Ui.Hint(l.Last.Few ? "Only these " + Many(l.Last.Found.Count, "tablet") + ", in the order of your new prices. No orbs." : "Puts them in the order of your new prices. No orbs.").At(0, 6, 0, 0),
                 ThinLine().At(0, 14, 0, 6), Ui.Text("To compare with", 16, null, true), Compare("Normal tablet", tab.MinUses + " uses, not crafted", l.Normal, "normal", changed), Compare("Magic tablet", "Magic, " + tab.MinUses + " uses", l.Magic, "magic", changed), Compare("Rare tablet", "Rare, " + tab.MinUses + " uses. The price of one with nothing good", l.Nothing, "rare", changed),
                 l.Last.Crafted > 0 ? AtLeft(Link("Was it worth it?", () => { Save(); Go("craft", "worth"); })).At(-12, 6) : null, AtLeft(LeagueLink()).At(-12, 0, -16));
             return Ui.Columns(new double[] { 0, 16, 320 }, Ui.Box(left, 22), null, Ui.Box(Keep("foundside", right), 22)).At(28, 4, 24, 24);
@@ -734,7 +745,7 @@ namespace AutoCraft
                 TabletKind now = plan.Kind(x.All[0].Item);
                 bool under = plan.Below(now);
                 n.Opacity = chips.Opacity = under ? 0.6 : 1;
-                say.Text = now.Own != null ? (under ? "Below a normal tablet" : "Your price") + (now.Own.Old(app.League, DateTime.Now) ? ", older than a week or from another league" : "") : now.Low != null ? "At least " + SayPrice(now.Low) + ", like " + Brief(now.Low.Mods) + (now.Low.Magic && !now.Magic ? " as magic" : "")
+                say.Text = now.Own != null ? (under ? "Below a normal tablet" : tab.Shared.Contains(now.Own) ? "Shared price, for every tablet" : "Your price") + (now.Own.Old(app.League, DateTime.Now) ? ", older than a week or from another league" : "") : now.Low != null ? "At least " + SayPrice(now.Low) + ", like " + Brief(now.Low.Mods) + (now.Low.Magic && !now.Magic ? " as magic" : "")
                     : now.High != null ? "Below " + SayPrice(now.High) + ", the price of " + Brief(now.High.Mods) : "No price yet";
                 if (!inside && now.Same.Count > 0) say.Text += ", the same for all rolls";
                 else if (!inside && say.Text.Length > 0 && RollsOf(now).Length > 0) say.Text = RollsOf(now) + ": " + char.ToLowerInvariant(say.Text[0]) + say.Text.Substring(1);
@@ -750,7 +761,7 @@ namespace AutoCraft
                 was = p.Price + p.Coin;
                 l.Put(p);
                 // one price for all rolls stays one
-                foreach (TabletPrice same in k.Same) { TabletPrice mine = l.Prices.FirstOrDefault(y => y.Magic == same.Magic && y.Key() == same.Key()); if (mine != null) { mine.Price = p.Price; mine.Coin = p.Coin; mine.Date = p.Date; mine.League = p.League; if (p.Price <= 0) l.Prices.Remove(mine); } }
+                foreach (TabletPrice same in k.Same) { TabletPrice mine = l.Prices.FirstOrDefault(y => y.Magic == same.Magic && y.Key() == same.Key()); if (mine == null && p.Price > 0) l.Prices.Add(mine = ser.Deserialize<TabletPrice>(ser.Serialize(same))); if (mine != null) { mine.Price = p.Price; mine.Coin = p.Coin; mine.Date = p.Date; mine.League = p.League; if (p.Price <= 0) l.Prices.Remove(mine); } }
                 if (p.Price > 0) tab.PriceIn = p.Coin; else l.Prices.Remove(p);
                 Save();
             };
@@ -758,8 +769,11 @@ namespace AutoCraft
             Button look = Ui.Raw(Ui.Text("Trade search", 14), () => CheckPrice(wanted, k.Magic ? "magic" : "rare"), Ui.Hover, Ui.Picked, Ui.Picked, 9, 34, 11);
             look.VerticalAlignment = VerticalAlignment.Center;
             AutomationProperties.SetName(look, "Trade search, " + Brief(k.Mods));
-            Button apartIt = k.Same.Count == 0 ? null : Ui.Raw(Ui.Text("Split by roll", 13, Ui.Dim), () => { foreach (TabletPrice same in k.Same) l.Prices.RemoveAll(y => y.Magic == same.Magic && y.Key() == same.Key()); Save(); Render(); }, Ui.None, Ui.Hover, Ui.Picked, 7, 22, 6);
-            var under2 = inside ? null : Ui.Row(say.At(1, 1), apartIt == null ? null : apartIt.At(6));
+            Button apartIt = !k.Same.Any(s => l.Prices.Contains(s)) ? null : Ui.Raw(Ui.Text("Split by roll", 13, Ui.Dim), () => { foreach (TabletPrice same in k.Same) l.Prices.RemoveAll(y => y.Magic == same.Magic && y.Key() == same.Key()); Save(); Render(); }, Ui.None, Ui.Hover, Ui.Picked, 7, 22, 6);
+            // it sells well, and the other types can have it too
+            Button toAll = k.Own == null || inside || !tab.ToShare(tabMods, y => !y.Old(app.League, DateTime.Now)).Any(y => y.Key == k.Own || y.Key.Key() == k.Own.Key()) ? null : Ui.Raw(Ui.Text("Use on every tablet", 13, Ui.Ember), () => ShareOne(k.Own, l), Ui.None, Ui.Hover, Ui.Picked, 7, 22, 6);
+            if (toAll != null) { toAll.ToolTip = "Every tablet type can have this combination. Check its price on the others, then it counts there too"; AutomationProperties.SetName(toAll, "Use on every tablet, " + Brief(k.Mods)); }
+            var under2 = inside ? null : Ui.Wrap(say.At(1, 1), apartIt == null ? null : apartIt.At(6), toAll == null ? null : toAll.At(6));
             var words = inside ? Ui.Col(Ui.Text(RollsOf(k), 14, null, true), chips, say) : Ui.Col(k.Magic ? Rarity(true) : null, chips, under2); words.VerticalAlignment = VerticalAlignment.Center;
             var line = Ui.Columns(new double[] { 5, 48, 0, 116, 126 }, new Border { Width = 5, CornerRadius = new CornerRadius(3), Background = x.Color }, n.At(12), words, look.Center(), PriceField(new Border(), Brief(k.Mods), p, keep, tellAll));
             var row = new Border { Background = Ui.Raised, CornerRadius = new CornerRadius(12), Padding = new Thickness(7, 5, 8, 5), Margin = new Thickness(0, 0, 0, inside ? 0 : 7), Child = line };
@@ -791,7 +805,7 @@ namespace AutoCraft
         }
 
         // Opens the trade site with this search filled in. Nothing is read from the site.
-        void CheckPrice(List<WantedMod> wanted, string rarity)
+        void CheckPrice(List<WantedMod> wanted, string rarity, string type = null)
         {
             if (app.League.Length == 0) { picking = "league"; Render(); return; }
             // the text helps when the site has changed how it reads links
@@ -799,7 +813,7 @@ namespace AutoCraft
             try { if (list.Length > 0) Clipboard.SetText(list); } catch { }
             try
             {
-                Process.Start(new ProcessStartInfo(TradeSite.Link(app.League, TradeSite.Tablets(tab.List.Type, wanted, tabMods, tab.MinUses, rarity))) { UseShellExecute = true });
+                Process.Start(new ProcessStartInfo(TradeSite.Link(app.League, TradeSite.Tablets(type ?? tab.List.Type, wanted, tabMods, tab.MinUses, rarity))) { UseShellExecute = true });
                 Toast("The trade site opens in your browser with this search filled in.", null, null);
             }
             catch (Exception ex) { Toast("Could not open the trade site: " + ex.Message, null, null); }
@@ -822,6 +836,13 @@ namespace AutoCraft
             {
                 left.Children.Add(PriceField(Ui.Col(Rarity(p.Magic, p.Mods.Any(m => l.LevelOf(m.Mod) == 0) && !used.Contains(p) ? "not used: not marked, and not above a normal tablet" : p.Old(app.League, DateTime.Now) ? "old price" : ""), Chips(p.Mods).At(0, 4)), Brief(p.Mods), p, fill));
                 left.Children.Add(new Border { Height = 1, Background = Ui.Raised, Margin = new Thickness(0, 3, 0, 3) });
+            }
+            List<TabletPrice> pool = tab.PricesOf(l, tabMods).Except(l.Prices).ToList();
+            if (pool.Count > 0)
+            {
+                left.Children.Add(Ui.Split(Ui.Text("Shared by every list", 16, null, true), Link("Change", () => { Save(); Go("craft", "shared"); })).At(0, 8, 0, 2));
+                foreach (TabletPrice p in pool.OrderByDescending(p => tab.InChaos(p))) left.Children.Add(Ui.Columns(new double[] { 0, 96 }, Chips(p.Mods), Right(Ui.Text(SayPrice(p), 14, null, true))).At(0, 3));
+                left.Children.Add(ThinLine());
             }
             if (l.StopMagic)
                 foreach (TabletMark m in l.Marks.Where(m => m.Level == TabletMark.Top && tabMods.Get(m.Mod) != null && !l.Prices.Any(p => p.Magic && p.Mods.Count == 1 && p.Mods[0].Mod == m.Mod)).ToList())
@@ -980,7 +1001,7 @@ namespace AutoCraft
                 var of = new Dictionary<int, Brush>();
                 foreach (Came x in came) foreach (TabletSeen t in x.All) of[t.Slot] = x.Color;
                 Brush color;
-                draw = Ui.Col(Ui.Split(Ui.Text(l.Last.Few ? "The tablets of your last run" : "Your tab after the last run", 18, null, true), Ui.Hint(RunNote.Ago(When(l.Last), DateTime.Now))).At(0, 0, 0, 12), Slots(l.Last.Rows > 0 ? l.Last.Rows : tab.GridSize, 376, slot => of.TryGetValue(slot, out color) ? color : Ui.Bg, null),
+                draw = Ui.Col(Ui.Split(Ui.Text(l.Last.Few ? "The tablets of your last run" : "Your tab after the last run", 18, null, true), Ui.Hint(RunNote.Ago(When(l.Last), DateTime.Now))).At(0, 0, 0, 12), Slots(l.Last.Rows > 0 ? l.Last.Rows : tab.GridSize, 376, slot => of.TryGetValue(slot, out color) ? color : Ui.Bg, null, SeenAt(came)),
                     Ui.Second("Price what came out", () => Go("craft", "found")).Center().At(0, 14, 0, 0));
             }
             else
@@ -996,7 +1017,7 @@ namespace AutoCraft
         }
 
         // The slots of a tab in colour. The grid is filled row by row, the tab column by column.
-        static FrameworkElement Slots(int rows, double size, Func<int, Brush> color, Dictionary<int, Border> cells)
+        FrameworkElement Slots(int rows, double size, Func<int, Brush> color, Dictionary<int, Border> cells, Dictionary<int, TabletSeen> seen)
         {
             var g = new UniformGrid { Rows = rows, Columns = rows, Width = size, Height = size };
             for (int i = 0; i < rows * rows; i++)
@@ -1004,6 +1025,8 @@ namespace AutoCraft
                 int slot = i % rows * rows + i / rows;
                 var b = new Border { Margin = new Thickness(rows > 12 ? 1 : 2), CornerRadius = new CornerRadius(rows > 12 ? 2 : 4), Background = color(slot) };
                 if (cells != null && b.Background != Ui.Bg) cells[slot] = b;
+                TabletSeen t;
+                if (seen.TryGetValue(slot, out t)) CanOpen(b, t);
                 g.Children.Add(b);
             }
             return g;

@@ -278,13 +278,13 @@ namespace AutoCraft
             return new Dictionary<string, double> { { Orbs.Wisdom, 0 }, { TabletOrbs.Transmute, 0.013 }, { TabletOrbs.Augment, 0.012 }, { TabletOrbs.Regal, 0.056 }, { Orbs.Exalted, 0.024 }, { Orbs.Alchemy, 0.044 } };
         }
 
-        public TabletPlan(TabletList list, TabletMods mods, TabletOdds odds, Func<TabletPrice, double> chaos, Dictionary<string, double> cost = null)
+        public TabletPlan(TabletList list, TabletMods mods, TabletOdds odds, Func<TabletPrice, double> chaos, Dictionary<string, double> cost = null, List<TabletPrice> prices = null)
         {
             this.list = list; this.mods = mods; this.chaos = chaos; this.cost = cost ?? OrbCost();
             List<TabletMark> marks = list.Marks.Where(m => m.Level > 0 && mods.Get(m.Mod) != null).ToList();
             NormalWorth = list.Normal.Price > 0 ? chaos(list.Normal) : 0;
             // a price counts when its modifiers are marked, or when it pays: then marks are not needed
-            List<TabletPrice> known = list.Prices.Where(p => p.Price > 0 && p.Mods.Count > 0 && p.Mods.All(w => mods.Get(w.Mod) != null)).ToList();
+            List<TabletPrice> known = (prices ?? list.Prices).Where(p => p.Price > 0 && p.Mods.Count > 0 && p.Mods.All(w => mods.Get(w.Mod) != null)).ToList();
             var named = new HashSet<string>(marks.Select(m => m.Mod).Concat(known.Where(Pays).SelectMany(p => p.Mods).Select(w => w.Mod)));
             List<TabletPrice> can = known.Where(p => p.Mods.All(w => named.Contains(w.Mod))).OrderByDescending(p => chaos(p)).ThenByDescending(p => p.Mods.Count).ToList();
             hits = marks.Select(m => new WantedMod { Mod = m.Mod }).Concat(marks.Select(m => new WantedMod { Mod = m.Mod, Min = m.High })).Concat(can.SelectMany(p => p.Mods))

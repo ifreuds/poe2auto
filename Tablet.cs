@@ -35,6 +35,7 @@ namespace AutoCraft
         static readonly Regex RangeRe = new Regex("\\((\\d+)-(\\d+)\\)");
 
         public bool IsPrefix { get { return Affix == "prefix"; } }
+        public bool General { get { return Types.Contains("Any"); } } // every tablet can have it
         public bool OnType(string type) { return Types.Contains("Any") || Types.Contains(type); }
         public bool HasRange { get { return RangeRe.IsMatch(Text); } }
         public int Lowest { get { return Bound(true); } }
@@ -234,6 +235,7 @@ namespace AutoCraft
         public int Version { get; set; }     // see Upgrade
         public List<TabletList> Lists { get; set; }
         public int ListAt { get; set; }      // the open one
+        public List<TabletPrice> Shared { get; set; } // combinations of modifiers that every tablet can have. They count in all lists
         public List<TabletGoal> Goals { get; set; }     // these three are from before version 1.11
         public List<TabletFilter> Filters { get; set; }
         public List<TabletStart> Starts { get; set; }
@@ -249,6 +251,7 @@ namespace AutoCraft
         public TabletConfig()
         {
             Lists = new List<TabletList>();
+            Shared = new List<TabletPrice>();
             Goals = new List<TabletGoal>();
             Filters = new List<TabletFilter>();
             Starts = new List<TabletStart>();
@@ -260,6 +263,26 @@ namespace AutoCraft
         }
 
         [ScriptIgnore] public TabletList List { get { return ListAt >= 0 && ListAt < Lists.Count ? Lists[ListAt] : null; } }
+
+        // Can this combination be on a tablet of any type?
+        public static bool General(TabletPrice p, TabletMods mods) { return p.Mods.Count > 0 && p.Mods.All(w => { TabletMod m = mods.Get(w.Mod); return m != null && m.General; }); }
+
+        // The prices that count for a list: its own, then the shared ones it has no own price for.
+        public List<TabletPrice> PricesOf(TabletList l, TabletMods mods)
+        {
+            return l.Prices.Concat(Shared.Where(s => s.Price > 0 && General(s, mods) && !l.Prices.Any(p => p.Price > 0 && p.Magic == s.Magic && p.Key() == s.Key()))).ToList();
+        }
+
+        // Combinations that sell well on one type and could do so on the others, the best first.
+        public List<KeyValuePair<TabletPrice, TabletList>> ToShare(TabletMods mods, Func<TabletPrice, bool> use)
+        {
+            return Lists.SelectMany(l => l.Prices.Where(p => Pays(l, p) && !p.Magic && p.Mods.Count > 1 && General(p, mods) && use(p) && !Shared.Any(s => s.Magic == p.Magic && s.Key() == p.Key())).Select(p => new KeyValuePair<TabletPrice, TabletList>(p, l)))
+                .GroupBy(x => x.Key.Key()).Select(g => g.OrderByDescending(x => InChaos(x.Key)).First()).OrderByDescending(x => InChaos(x.Key)).ToList();
+        }
+
+        bool Pays(TabletList l, TabletPrice p) { return p.Price > 0 && (l.Normal.Price <= 0 ? p.ByHand : InChaos(p) > InChaos(l.Normal)); }
+
+        public void Share(TabletPrice p) { p.ByHand = true; Shared.RemoveAll(s => s.Magic == p.Magic && s.Key() == p.Key()); Shared.Add(p); }
 
         // Prices that were typed into the filters and the quick setup of older versions become lists, one for each tablet type.
         public void Upgrade(TabletMods mods)
@@ -312,7 +335,7 @@ namespace AutoCraft
         {
             var m = new List<string>();
             if (List == null) m.Add("a list");
-            else if (!List.Ready) m.Add("a good modifier");
+            else if (!List.Ready && !Shared.Any(s => s.Price > 0 && General(s, mods))) m.Add("a good modifier");
             if (!Source.Tab.Set) m.Add("source tab");
             if (!GridFirst.Set || !GridLast.Set) m.Add("first and last tablet slot");
             if (craft)

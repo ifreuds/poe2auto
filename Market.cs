@@ -157,7 +157,7 @@ namespace AutoCraft
             foreach (WantedMod w in wanted) { TabletMod m = mods.Get(w.Mod); if (m != null) stats.Add(Obj("type", "count", "value", Obj("min", 1), "filters", Stat(m, w.Min).ToArray())); }
             Dictionary<string, object> q = Obj("status", Obj("option", "securable"), "stats", stats,
                 "filters", Obj("type_filters", Obj("filters", Obj("category", Obj("option", "map.tablet"), "rarity", Obj("option", rarity)))));
-            q["type"] = type + " Tablet";
+            if (type.Length > 0) q["type"] = type + " Tablet"; // empty = any type
             return q;
         }
     }
