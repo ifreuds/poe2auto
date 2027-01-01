@@ -149,7 +149,27 @@ namespace AutoCraft
             return cost;
         }
 
-        TabletPlan MakePlan(TabletConfig c) { return new TabletPlan(c.List, tabMods, tabOdds, c.InChaos, OrbCost(), c.PricesOf(c.List, tabMods)); }
+        TabletPlan lastPlan; string lastPlanOf;
+
+        // A page asks for the plan many times. It is only worked out again when a mark, a price or something else in it changed.
+        TabletPlan MakePlan(TabletConfig c)
+        {
+            TabletList l = c.List;
+            List<TabletPrice> prices = c.PricesOf(l, tabMods);
+            Dictionary<string, double> cost = OrbCost();
+            var s = new System.Text.StringBuilder();
+            Action<object> add = o => s.Append(o).Append(';');
+            Func<object, int> who = o => o == null ? 0 : System.Runtime.CompilerServices.RuntimeHelpers.GetHashCode(o);
+            Action<TabletPrice> price = p => { add(who(p)); add(c.InChaos(p).ToString("R")); add(p.Price); add(p.Magic); add(p.ByHand); foreach (WantedMod w in p.Mods) { add(w.Mod); add(w.Min); } s.Append('\n'); };
+            add(who(l)); add(who(tabMods)); add(who(tabOdds)); add(l.Type); add(l.StopMagic);
+            foreach (TabletPrice p in new[] { l.Normal, l.Magic, l.Nothing }.Concat(prices)) price(p);
+            foreach (TabletMark m in l.Marks) { add(m.Mod); add(m.Level); add(m.High); }
+            foreach (KeyValuePair<string, string> o in l.Own) { add(o.Key); add(o.Value); }
+            foreach (KeyValuePair<string, double> o in cost) { add(o.Key); add(o.Value); }
+            string now = s.ToString();
+            if (lastPlan == null || lastPlanOf != now) { lastPlan = new TabletPlan(l, tabMods, tabOdds, c.InChaos, cost, prices); lastPlanOf = now; }
+            return lastPlan;
+        }
 
         // ---------- the pages ----------
 
@@ -907,9 +927,8 @@ namespace AutoCraft
             heads.Add(title("After regal, exalt")); heads.Add(title("After alchemy"));
             var rows = Ui.Col();
             List<TabletPlan.Row> main = plan.Rows.Where(r => r.Choice != TabletPlan.Alchemy || r.Choice != r.Best).ToList(), rest = plan.Rows.Except(main).ToList();
-            foreach (TabletPlan.Row x in planAll ? main.Concat(rest) : main)
+            Func<TabletPlan.Row, UIElement> line = r =>
             {
-                TabletPlan.Row r = x;
                 string named = r.Mods.Count == 0 ? "Nothing good" : Brief(r.Mods);
                 var cells = new List<UIElement> { Chips(r.Mods, "No marked modifier") };
                 TextBlock often = Ui.Text(SayShare(r.Share), 14, Ui.Dim); often.VerticalAlignment = VerticalAlignment.Center;
@@ -936,9 +955,12 @@ namespace AutoCraft
                 why.VerticalAlignment = VerticalAlignment.Center; why.ToolTip = "Where these numbers come from";
                 AutomationProperties.SetName(why, "Why, " + named);
                 cells.Add(why);
-                rows.Children.Add(new Border { BorderBrush = Ui.Raised, BorderThickness = new Thickness(0, 1, 0, 0), Padding = new Thickness(0, 5, 0, 5), Child = Ui.Columns(cols, cells.ToArray()) });
-                if (open) rows.Children.Add(Why(plan, r));
-            }
+                var all = new Border { BorderBrush = Ui.Raised, BorderThickness = new Thickness(0, 1, 0, 0), Padding = new Thickness(0, 5, 0, 5), Child = Ui.Columns(cols, cells.ToArray()) };
+                return open ? Ui.Col(all, Why(plan, r)) : (UIElement)all;
+            };
+            var lines = new StackPanel();
+            FillRows(lines, "plan", 43, (planAll ? main.Concat(rest) : main).Select(r => (Func<UIElement>)(() => line(r))).ToList());
+            rows.Children.Add(lines);
             if (rest.Count > 0)
             {
                 Button more2 = Ui.Raw(Ui.Row(Ui.Text((planAll ? "Hide the ones that get an alchemy" : "Everything else gets an alchemy: " + Many(rest.Count, "more kind")), 14, Ui.Dim), Ui.Line(planAll ? "M6 15l6-6 6 6" : "M6 9l6 6 6-6", 16, Ui.Dim).At(8)), () => { planAll = !planAll; refresh(); }, Ui.None, Ui.Raised, Ui.Hover, 10, 38, 8);

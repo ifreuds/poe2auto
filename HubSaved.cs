@@ -31,12 +31,14 @@ namespace AutoCraft
             var head = Ui.Split(Ui.Col(Ui.Text("Saved prices", 22, null, true), Ui.Hint("What you typed in for " + l.Type + " tablets. The app sorts your tab by them.")), links.Top());
 
             var rows = Ui.Col();
-            Action<string, string, Brush, IEnumerable<TabletPrice>> part = (title, hint, ink, prices) =>
+            var used = new HashSet<TabletPrice>(plan0.Prices);
+            Action<string, string, Brush, List<TabletPrice>> part = (title, hint, ink, all) =>
             {
-                List<TabletPrice> all = prices.ToList();
                 if (all.Count == 0) return;
                 rows.Children.Add(Ui.Row(Ui.Text(title, 16, ink, true), Ui.Hint(hint).At(10, 1)).At(2, rows.Children.Count == 0 ? 0 : 16, 0, 8));
-                foreach (TabletPrice p in all) rows.Children.Add(pool.Contains(p) ? SharedLine(p) : SavedLine(p, plan0, ended));
+                var lines = new StackPanel();
+                FillRows(lines, "planprices", 56, all.Select(p => (Func<UIElement>)(() => all == pool ? SharedLine(p) : SavedLine(p, used.Contains(p), ended))).ToList());
+                rows.Children.Add(lines);
             };
             if (own.Count + pool.Count == 0)
                 rows.Children.Add(Ui.Col(Ui.Text("No prices yet", 20, null, true).Center(), Ui.Text("They come from step 3, after a run. You can also add a combination you know by hand.", 15, Ui.Dim).Center().At(0, 6)).At(0, 60));
@@ -52,10 +54,10 @@ namespace AutoCraft
         }
 
         // One price: what is on the tablet, when it was typed in, and the field.
-        FrameworkElement SavedLine(TabletPrice p, TabletPlan plan, Action ended)
+        FrameworkElement SavedLine(TabletPrice p, bool used, Action ended)
         {
             TabletList l = tab.List;
-            bool unused = p.Mods.Any(m => l.LevelOf(m.Mod) == 0) && !plan.Prices.Contains(p);
+            bool unused = p.Mods.Any(m => l.LevelOf(m.Mod) == 0) && !used;
             var what = Ui.Col(p.Magic ? (UIElement)Ui.Columns(new double[] { 62, 0 }, Rarity(true).Middle(), Chips(p.Mods)) : Chips(p.Mods), unused ? Ui.Text("Not used: one of these is not marked as good", 13, Ui.Dim).At(1, 2) : null);
             what.VerticalAlignment = VerticalAlignment.Center;
             var when = Ui.Col(Ui.Text(Seen(p), 13, IsOld(p) ? Ui.Amber : Ui.Dim), IsOld(p) ? StillRight(Brief(p.Mods), new[] { p }).At(-6) : null);
@@ -95,6 +97,29 @@ namespace AutoCraft
         }
 
         // ---------- how the app picks the orb ----------
+
+        // Part of the check on Windows: how long the tablet pages take with a few hundred prices.
+        void ManyPrices()
+        {
+            List<TabletPrice> own = tab.List.Prices;
+            string was = view;
+            List<TabletMod> pre = tabMods.For(tab.List.Type).Where(m => m.IsPrefix).ToList(), suf = tabMods.For(tab.List.Type).Where(m => !m.IsPrefix).ToList();
+            foreach (int many in new[] { 100, 300, 1000 })
+            {
+                var dice = new Random(5);
+                tab.List.Prices = new List<TabletPrice>();
+                for (int i = 0; i < many; i++)
+                    tab.List.Put(new TabletPrice { Price = 5 + dice.Next(200), Coin = TabletConfig.Chaos, Date = DateTime.Now.ToString("yyyy-MM-dd"), League = app.League, Mods = pre.OrderBy(m => dice.Next()).Take(2).Concat(suf.OrderBy(m => dice.Next()).Take(2)).OrderBy(m => dice.Next()).Take(2 + dice.Next(3)).Select(m => new WantedMod { Mod = m.Text, Min = m.HasRange ? m.Lowest + (m.Highest - m.Lowest) * dice.Next(4) / 4 : 0 }).ToList() });
+                lastPlan = null;
+                var clock = System.Diagnostics.Stopwatch.StartNew();
+                int kept = MakePlan(tab).Prices.Count;
+                string say = tab.List.Prices.Count + " tablet prices, " + kept + " count: plan " + clock.ElapsedMilliseconds + " ms";
+                if (kept != tab.List.Prices.Count) throw new Exception(say);
+                foreach (string page2 in new[] { "prices", "craft", "found", "plan", "orbs", "numbers", "worth" }) { view = page2; clock.Restart(); Render(); UpdateLayout(); say += ", " + page2 + " " + clock.ElapsedMilliseconds; }
+                System.IO.File.AppendAllText(System.IO.Path.Combine(ShotDir, "times-tablets.txt"), say + " ms\r\n");
+            }
+            tab.List.Prices = own; view = was; Render(); UpdateLayout();
+        }
 
         FrameworkElement OrbsPage()
         {

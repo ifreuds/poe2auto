@@ -270,7 +270,9 @@ namespace AutoCraft
         // The prices that count for a list: its own, then the shared ones it has no own price for.
         public List<TabletPrice> PricesOf(TabletList l, TabletMods mods)
         {
-            return l.Prices.Concat(Shared.Where(s => s.Price > 0 && General(s, mods) && !l.Prices.Any(p => p.Price > 0 && p.Magic == s.Magic && p.Key() == s.Key()))).ToList();
+            if (Shared.Count == 0) return l.Prices.ToList();
+            var own = new HashSet<string>(l.Prices.Where(p => p.Price > 0).Select(p => p.Magic + p.Key()));
+            return l.Prices.Concat(Shared.Where(s => s.Price > 0 && General(s, mods) && !own.Contains(s.Magic + s.Key()))).ToList();
         }
 
         // Combinations that sell well on one type and could do so on the others, the best first.

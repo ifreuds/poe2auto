@@ -376,9 +376,51 @@ namespace AutoCraft
             Check(Config(Ritual()).Plan.Guess && !Config(Ritual(), odds).Plan.Guess, "plan: says when it has no estimates");
         }
 
+        // A long list, like after adding the prices of friends who split the rolls elsewhere: every price has to count.
+        static void ManyPricesTests()
+        {
+            var dice = new Random(7);
+            var l = new TabletList { Name = "Abyss", Type = "Abyss", Normal = P(3, false), Nothing = P(2, false) };
+            List<TabletMod> pre = mods.For("Abyss").Where(m => m.IsPrefix).ToList(), suf = mods.For("Abyss").Where(m => !m.IsPrefix).ToList();
+            for (int i = 0; i < 400; i++)
+            {
+                int n = 2 + dice.Next(3);
+                List<TabletMod> two = pre.OrderBy(m => dice.Next()).Take(2).Concat(suf.OrderBy(m => dice.Next()).Take(2)).OrderBy(m => dice.Next()).ToList();
+                l.Put(P(4 + i * 0.5, false, two.Take(n).Select(m => W(m.Text, m.HasRange && dice.Next(4) > 0 ? m.Lowest + 1 + dice.Next(m.Highest - m.Lowest) : 0)).ToArray()));
+            }
+            foreach (TabletMod m in pre.Where(x => x.HasRange).Take(4)) { l.Mark(m.Text, TabletMark.Good); l.Marks.Last().High = m.Lowest + 2; }
+            int pairs = l.Prices.SelectMany(p => p.Mods).Select(w => w.Mod + w.Min).Distinct().Count();
+            var clock = System.Diagnostics.Stopwatch.StartNew();
+            var plan = new TabletPlan(l, mods, null, p => p.Price);
+            long ms = clock.ElapsedMilliseconds;
+            Check(pairs > 130 && plan.Prices.Count == l.Prices.Count, "many prices: " + plan.Prices.Count + " of " + l.Prices.Count + " count, with " + pairs + " different modifiers and rolls, " + ms + " ms");
+            string bad = "";
+            foreach (TabletPrice p in l.Prices.Where(x => x.Mods.Count == 4))
+            {
+                var x = new FakeTabletGame.Item { Type = "Abyss", Rarity = "Rare" };
+                foreach (WantedMod w in p.Mods) { TabletMod m = mods.Get(w.Mod); x.Mods.Add(m); x.Rolls.Add(w.Min > 0 ? w.Min : m.HasRange ? m.Lowest : 0); }
+                TabletKind k = plan.Kind(Parsed(x));
+                // it can also have the rolls of a better price
+                if (!k.Good || k.Sure < p.Price) bad = p.Key() + ": " + k.Sure + " instead of " + p.Price;
+            }
+            Check(bad == "", "many prices: each one is found on its tablet " + bad);
+            Check(Math.Abs(plan.Rows[0].Ends.Sum(e => e.Value * e.Key.Worth) - plan.Cost(TabletOrbs.Regal) - plan.Cost(Orbs.Exalted) - plan.Rows[0].Worth[TabletPlan.Regal]) < 0.0001, "many prices: the shown results add up to the average");
+
+            // the split of a friend below the player's own one changes nothing for the player's groups
+            TabletMod gold = pre.First(x => x.HasRange && x.Highest - x.Lowest > 4);
+            TabletMod other = suf[0];
+            l = new TabletList { Name = "Abyss", Type = "Abyss", Normal = P(3, false), Nothing = P(2, false), Prices = { P(20, false, W(gold.Text, 0)), P(20, false, W(gold.Text, gold.Highest)) } };
+            l.Mark(gold.Text, TabletMark.Top); l.Marks[0].High = gold.Highest;
+            Func<int, TabletKind> kind = roll => new TabletPlan(l, mods, null, p => p.Price).Kind(new TabletItem { IsTablet = true, Rarity = "Rare", Type = "Abyss", Mods = { new RolledMod { Mod = gold, Roll = roll } } });
+            bool one = kind(gold.Highest).Has.Equals(kind(gold.Lowest).Has);
+            l.Put(P(50, false, W(gold.Text, gold.Lowest + 2), W(other.Text, 0)));
+            Check(one && kind(gold.Highest).Has.Equals(kind(gold.Lowest).Has) && kind(gold.Highest).Sure == 20, "many prices: equal prices stay one group, whatever a friend split");
+        }
+
         // Marks and prices: which group a tablet is in, and what the app says about it.
         static void KindTests()
         {
+            ManyPricesTests();
             var l = new TabletList { Type = "Ritual" };
             l.Mark(Again, TabletMark.Top); l.Mark(Omens, TabletMark.Good); l.Mark(Brimming, TabletMark.With); l.Mark(Gold, TabletMark.Good); l.Mark(Gold, TabletMark.Good); l.Mark(Exp, TabletMark.Top); l.Mark(Exp, TabletMark.With);
             Check(l.Marks.Count == 4 && l.LevelOf(Exp) == TabletMark.With && l.LevelOf(Gold) == 0, "marks: the same one again takes it away, another one replaces it");
