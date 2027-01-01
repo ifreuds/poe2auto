@@ -52,6 +52,8 @@ namespace AutoCraft
         public readonly Dictionary<string, Line> Was = new Dictionary<string, Line>(); // these modifiers now, and what they were
         public bool Fractured;                   // a modifier was locked
         public readonly List<Line[]> Kept = new List<Line[]>(); // modifiers that stayed: before, after
+        public readonly List<string> Anoint = new List<string>(); // passive skills that an anoint added: "Bestial Rage"
+        public string NoRecipe = "";             // the one of them whose liquids are not known
         public readonly List<CraftWay> Ways = new List<CraftWay>();
 
         // The lowest modifier level that these orbs add (poe2db.tw, December 2026).
@@ -81,8 +83,20 @@ namespace AutoCraft
 
         // ---------- what changed ----------
 
+        const string Allocates = "^(?:\\{[^}\\n]*\\}\\s*\\n)?Allocates ([^\\n]+?)(?:\\s*\\((?:enchant|augmented)\\))*[ \\t]*$";
+
+        static List<string> Allocated(CraftShot s) { return s.Class == "Jewels" ? new List<string>() : Regex.Matches(s.Text.Replace("\r\n", "\n"), Allocates, RegexOptions.Multiline).Cast<Match>().Select(m => m.Groups[1].Value).ToList(); }
+
+        // The item without its anoint and its price note.
+        static string Bare(CraftShot s) { return Regex.Replace(Regex.Replace(s.Text.Replace("\r\n", "\n"), Allocates, "", RegexOptions.Multiline), "^(Note: .*|-+|\\s*)$\\n?", "", RegexOptions.Multiline).Trim(); }
+
         void Compare()
         {
+            if (Before.Text.Length > 0)
+            {
+                Anoint.AddRange(Allocated(After));
+                foreach (string x in Allocated(Before)) Anoint.Remove(x);
+            }
             Came.AddRange(After.Mods.Select(Line.Of));
             foreach (Line b in Before.Mods.Select(Line.Of))
             {
@@ -113,6 +127,7 @@ namespace AutoCraft
             if (l.Count == 0 && Values > 0) l.Add("new values");
             if (After != null && After.Corrupted && (Before == null || !Before.Corrupted)) l.Add("corrupted");
             if (l.Count == 0 && Before != null && Quality(Before) != Quality(After)) l.Add("quality " + Regex.Match(Quality(After), "\\+?\\d+%").Value);
+            if (Anoint.Count > 0) l.Add("anoint " + string.Join(" and ", Anoint.ToArray()));
             return l.Count == 0 ? "changed" : string.Join(", ", l.ToArray());
         }
 
@@ -206,6 +221,34 @@ namespace AutoCraft
         static bool Replaces(Material m) { return Regex.IsMatch(m.Does, "^Removes a random modifi?er and augments .*guaranteed", RegexOptions.IgnoreCase); }
 
         void Find()
+        {
+            bool more = Anoint.Count == 0 || Bare(Before) != Bare(After);
+            if (more) Look();
+            if (Anoint.Count > 0) Liquids(more && Ways.Count == 0 && Gone.Count + Came.Count + Values > 0);
+        }
+
+        // Every passive skill has its own three liquids. They are added to what else happened in this step.
+        void Liquids(bool open)
+        {
+            var sets = new List<List<Material>> { new List<Material>() };
+            foreach (string skill in Anoint)
+            {
+                List<List<Material>> known = materials.Liquids(skill);
+                if (known.Count == 0) { NoRecipe = skill; foreach (CraftWay w in Ways) w.Several = true; return; }
+                sets = sets.SelectMany(s => known.Select(k => s.Concat(k).ToList())).ToList();
+            }
+            List<CraftWay> other = Ways.ToList();
+            if (other.Count == 0) other.Add(new CraftWay { Several = open });
+            Ways.Clear();
+            foreach (CraftWay w in other) foreach (List<Material> set in sets)
+                Ways.Add(new CraftWay
+                {
+                    Uses = w.Uses.Select(u => u.Copy()).Concat(set.GroupBy(m => m.Id).Select(g => new CraftUse { Id = g.Key, Name = g.First().Name, Count = g.Count() })).ToList(),
+                    Why = (w.Why.Length > 0 ? w.Why + ", " : "") + "anoints " + string.Join(" and ", Anoint.ToArray()) + (open ? ", without the other changes" : ""), Several = w.Several, Likely = w.Likely
+                });
+        }
+
+        void Look()
         {
             Special();
             string was = Before.Rarity, now = After.Rarity;
@@ -385,6 +428,7 @@ namespace AutoCraft
             JewelItem a = JewelItem.Parse(Before.Text, mods), b = JewelItem.Parse(After.Text, mods);
             List<string> fresh = b.Fixed.ToList();
             foreach (string s in a.Fixed) fresh.Remove(s);
+            fresh.RemoveAll(s => Anoint.Any(x => s == "Allocates " + x));
             if (fresh.Count > 0)
             {
                 foreach (LibraryMod e in library.For(After.Kind).Where(e => e.Affix.Length == 0 && e.Text.Split(new[] { " / " }, StringSplitOptions.None).Any(t => fresh.Any(f => CraftParser.Normalize(f) == CraftParser.Normalize(Filled(t)) && InRange(t, f)))))

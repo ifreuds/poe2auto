@@ -638,6 +638,7 @@ namespace AutoCraft
             OpenCraft(craftAt); root.Width = FoldedWidth + SmallPage; root.Height = 600; take("82-craft-small"); root.Width = MenuWidth + PageWidth; root.Height = 740;
             craftAt = null; tray.Clear(); take("83-craft-list");
             DemoReveal(take, press);
+            DemoAnoint(take, press);
             DemoFolders(take, press, shot);
             RunNote.Add(app.Runs, "way", 96, new Dictionary<string, int> { { "Exalted Orb", 190 }, { "Orb of Alchemy", 96 } }, DateTime.Now.AddDays(-1));
             RunNote.Add(app.Runs, "tab", 130, new Dictionary<string, int> { { "Orb of Transmutation", 130 }, { "Regal Orb", 41 } }, DateTime.Now);

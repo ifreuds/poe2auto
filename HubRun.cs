@@ -193,7 +193,7 @@ namespace AutoCraft
 
         internal static void ReadEarly()
         {
-            Early<GearData>("gear-data.json"); Early<GearLibrary>("gear-library.json"); Early<Dictionary<string, string>>("trade-stats.json"); Early<List<Material>>("materials.json"); Early<SearchBook>("search-mods.json");
+            Early<GearData>("gear-data.json"); Early<GearLibrary>("gear-library.json"); Early<Dictionary<string, string>>("trade-stats.json"); Early<List<Material>>("materials.json"); Early<Dictionary<string, List<string>>>("anoints.json"); Early<SearchBook>("search-mods.json");
             Early<List<CraftRecord>>("craft-log.json"); Early<List<JewelRecord>>("jewel-log.json");
             earlyList = Task.Run((Func<MarketList>)SavedList);
         }
@@ -237,6 +237,9 @@ namespace AutoCraft
             List<Material> mt = Read<List<Material>>("materials.json", ref problem);
             if (mt != null) materials = new Materials(mt);
             else if (problem == null) problem = "materials.json is missing. Keep the .json files next to AutoCraft.exe.";
+            Dictionary<string, List<string>> an = Read<Dictionary<string, List<string>>>("anoints.json", ref problem);
+            if (an != null) materials.Anoints = an;
+            else if (problem == null) problem = "anoints.json is missing. Keep the .json files next to AutoCraft.exe.";
             library = Read<GearLibrary>("gear-library.json", ref problem) ?? library;
             Dictionary<string, string> ts = Read<Dictionary<string, string>>("trade-stats.json", ref problem);
             if (ts != null) tradeStats = new TradeStats(ts);

@@ -39,6 +39,17 @@ namespace AutoCraft
         public readonly List<Material> All;
         readonly Dictionary<string, Material> byId;
 
+        // anoints.json, made by tools/make-anoints.py: a passive skill and the liquids for it, "1 6 8". A few skills share a name.
+        public Dictionary<string, List<string>> Anoints = new Dictionary<string, List<string>>();
+
+        // The liquids for "Bestial Rage", one list for each skill with this name. Empty = not known.
+        public List<List<Material>> Liquids(string skill)
+        {
+            List<string> l;
+            if (!Anoints.TryGetValue(skill, out l)) return new List<List<Material>>();
+            return l.Select(r => r.Split(' ').Select(c => Get("Currency/" + (c[0] == 'E' ? "EndgameDistilledEmotion" + c.Substring(1) : "DistilledEmotion" + c))).ToList()).Where(r => r.All(m => m != null)).ToList();
+        }
+
         public Materials(List<Material> all) { All = all; byId = all.ToDictionary(m => m.Id); }
 
         public Material Get(string id) { Material m; return byId.TryGetValue(id ?? "", out m) ? m : null; }

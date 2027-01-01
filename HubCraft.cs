@@ -322,7 +322,7 @@ namespace AutoCraft
         {
             List<CraftWay> ways = WaysOf(fit);
             var p = Ui.Col(Ui.Split(Ui.Text("What did you use for step " + r.Number(s) + "?", 18, null, true), BinStep(r, s)),
-                Ui.Hint(ways.Count == 0 ? "This is more than one step, or a change the app does not know. Pick what you used." : "Only what can make this change. You can also leave it open and choose later.").At(0, 0, 0, 10));
+                Ui.Hint(fit != null && fit.NoRecipe.Length > 0 ? "The liquids for " + fit.NoRecipe + " are not known to the app. Pick them by hand." : ways.Count == 0 ? "This is more than one step, or a change the app does not know. Pick what you used." : "Only what can make this change. You can also leave it open and choose later.").At(0, 0, 0, 10));
             foreach (CraftWay x in allWays ? ways : ways.Take(8))
             {
                 CraftWay w = x;
@@ -569,6 +569,20 @@ namespace AutoCraft
 
         // ---------- snapshot, F7 ----------
 
+        // Part of the check on Windows: an anoint fills in its liquids, also when it replaces another one.
+        void DemoAnoint(Action<string> take, Action<string> press)
+        {
+            Func<string, string> item = skill => "Item Class: Amulets\nRarity: Rare\nDemon Torc\nAmber Amulet\n--------\nItem Level: 78\n--------\n" + (skill.Length > 0 ? "Allocates " + skill + " (enchant)\n--------\n" : "") + "{ Implicit Modifier }\n+15(10-15) to Strength\n--------\n{ Prefix Modifier \"Virile\" (Tier: 3) }\n+111(100-119) to maximum Life\n";
+            Action<bool, string> must = (ok, what) => { if (!ok) throw new Exception("the anoint: " + what); };
+            NewCraft();
+            Snapped(item(""), null); Snapped(item("Bestial Rage"), null);
+            CraftRecord r = craftAt;
+            must(CraftRecord.Say(r.Steps[0].Uses) == "Diluted Liquid Ire + Liquid Disgust + Concentrated Liquid Fear" && r.Steps[0].Auto && r.Steps[0].Uses.All(u => u.Each > 0), "the liquids were not filled in: " + CraftRecord.Say(r.Steps[0].Uses)); take("79-anoint");
+            Snapped(item("Devastation"), null); must(r.Steps.Count == 2 && r.Steps[1].Uses.Count == 0, "two skills with one name must be asked"); take("79-anoint-two");
+            Snapped(item("Not a Skill"), null); must(r.Steps.Count == 3 && r.Steps[2].Uses.Count == 0, "an unknown skill must be asked"); take("79-anoint-unknown");
+            toast.Child = null; crafts.Remove(r); craftAt = null; ShowNewest(); Render();
+        }
+
         // Part of the check on Windows: a bone, the reveal, and the omen that only the reveal uses up.
         void DemoReveal(Action<string> take, Action<string> press)
         {
@@ -628,7 +642,7 @@ namespace AutoCraft
                     if (did == CraftRecord.Snap.Open && fit.Ways.Count == 1 && !fit.Ways[0].Several) { s.Uses = Priced(fit.Ways[0].Uses); s.Auto = true; side = Money(r.Spent()); }
                     if (s.Uses.Count > 0 && s.Uses.All(u => u.Id == CraftUse.Echo) && fit.Ways.Count == 1 && fit.Ways[0].Uses[0].IsReveal()) s.Uses.Insert(0, fit.Ways[0].Uses[0].Copy()); // the omen was picked before the reveal
                     what = "Step " + r.Number(s) + ": " + fit.Short() + (s.Uses.Count > 0 ? ", " + s.Say() : "");
-                    if (s.Uses.Count == 0) { side = fit.Ways.Count > 0 ? fit.Ways.Count + " materials fit" : "What was it?"; dot = Ui.Amber; }
+                    if (s.Uses.Count == 0) { side = fit.NoRecipe.Length > 0 ? "Which liquids?" : fit.Ways.Count > 0 ? fit.Ways.Count + " materials fit" : "What was it?"; dot = Ui.Amber; }
                     else if (r.AsksEcho(s)) { side = "Echoes used?"; dot = Ui.Amber; }
                 }
                 foreach (string k in new[] { "craft-", "sheet-", "step-" }) scrolled.Remove(k + r.Start);
