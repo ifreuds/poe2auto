@@ -18,19 +18,21 @@ namespace AutoCraft
     public class TradeStat
     {
         public List<string> Ids = new List<string>();
-        public string Kinds = ""; // e explicit, f fractured, d desecrated, c crafted, s sanctum (relics)
+        public string Kinds = ""; // e explicit, f fractured, d desecrated, c crafted, s sanctum (relics), n enchant
         public bool Minus;        // the site has it as the opposite, "reduced" as a negative "increased"
 
-        static readonly Dictionary<char, string> Names = new Dictionary<char, string> { { 'e', "explicit" }, { 'f', "fractured" }, { 'd', "desecrated" }, { 'c', "crafted" }, { 's', "sanctum" } };
+        static readonly Dictionary<char, string> Names = new Dictionary<char, string> { { 'e', "explicit" }, { 'f', "fractured" }, { 'd', "desecrated" }, { 'c', "crafted" }, { 's', "sanctum" }, { 'n', "enchant" } };
+
+        public bool Choice { get { return Ids.Any(i => i.Contains("|")); } } // the site has one filter for each name, like the passive skill of a jewel
 
         // One filter for each id and kind that is asked for. min 0 = any roll.
-        public IEnumerable<object> Filters(string kinds, double min)
+        public IEnumerable<object> Filters(string kinds, double min, bool same = false)
         {
             foreach (char k in kinds.Where(c => Kinds.IndexOf(c) >= 0))
                 foreach (string id in Ids)
                 {
                     string name = Names[k] + ".stat_" + id;
-                    yield return min <= 0 ? TradeSite.Obj("id", name) : TradeSite.Obj("id", name, "value", Minus ? TradeSite.Obj("max", -min) : TradeSite.Obj("min", min));
+                    yield return min <= 0 ? TradeSite.Obj("id", name) : TradeSite.Obj("id", name, "value", same ? TradeSite.Obj("min", min, "max", min) : Minus ? TradeSite.Obj("max", -min) : TradeSite.Obj("min", min));
                 }
         }
     }
@@ -39,7 +41,12 @@ namespace AutoCraft
     public class TradeStats
     {
         readonly Dictionary<string, string> all;
-        public TradeStats(Dictionary<string, string> all) { this.all = all; }
+        readonly List<KeyValuePair<Regex, string>> named = new List<KeyValuePair<Regex, string>>(); // "allocates @": any passive skill
+        public TradeStats(Dictionary<string, string> all)
+        {
+            this.all = all;
+            foreach (var p in all.Where(p => p.Key.Contains("@"))) named.Add(new KeyValuePair<Regex, string>(new Regex("^" + Regex.Escape(p.Key).Replace("@", "(.+)") + "$"), p.Value));
+        }
         public int Count { get { return all.Count; } }
 
         // line: from an item, "+45(41-45)% to Fire Resistance", or from a list, "+#% to Fire Resistance"
@@ -47,10 +54,24 @@ namespace AutoCraft
         public TradeStat Find(string line, string itemClass = "")
         {
             string v, text = CraftParser.Normalize(line);
-            if (!all.TryGetValue(itemClass.ToLowerInvariant() + ": " + text, out v) && !all.TryGetValue(text, out v)) return null;
+            if (!all.TryGetValue(itemClass.ToLowerInvariant() + ": " + text, out v) && !all.TryGetValue(text, out v) && (v = Passive(text)) == null) return null;
             string[] p = v.Split(' ');
             string kinds = p[p.Length - 1];
             return new TradeStat { Ids = p.Take(p.Length - 1).ToList(), Kinds = kinds.TrimEnd('-'), Minus = kinds.EndsWith("-") };
+        }
+
+        // "allocates ruin": the id of the line and the number of the passive skill, "2954116742|8483 en"
+        string Passive(string text)
+        {
+            foreach (var n in named)
+            {
+                Match m = n.Key.Match(text);
+                string ids;
+                if (!m.Success || !all.TryGetValue("passive: " + m.Groups[1].Value, out ids)) continue;
+                string[] line = n.Value.Split(' ');
+                return string.Join(" ", ids.Trim().Split(' ').Select(i => line[0] + "|" + i).ToArray()) + " " + line[1];
+            }
+            return null;
         }
     }
 
@@ -58,6 +79,7 @@ namespace AutoCraft
     {
         public string Text;
         public TradeStat Stat;
+        public bool Same;                // another number is another item, like the one of a timeless jewel
         public double Floor, Value, Min; // the lowest roll of the tier, the roll of the item, what the search asks for
     }
 
@@ -75,6 +97,10 @@ namespace AutoCraft
         public List<JewelMod> Family = new List<JewelMod>(); // this modifier and the ones like it; empty = nothing is like it
         public string Group = "", Word = "";                 // "suffix: +#% to @ resistance", "Fire"
 
+        public string Note = "";         // of a unique: "Rolls 50 to 100"
+        public bool Enchant;             // the site has it as an enchantment
+
+        public bool HasNumber { get { return Lines.Any(l => l.Value > 0); } }
         public bool CanFracture { get { return Roll.Kind.Contains("fractured") && Lines.All(l => l.Stat.Kinds.IndexOf('f') >= 0); } }
         public bool Chaos;               // chaos resistance: its family are the elements, and by itself is the normal choice
         public string Any { get { return Chaos ? "Or elemental" : Family.Any(m => Regex.IsMatch(m.Text, "Physical|Chaos")) ? "Any damage type" : "Any element"; } }
@@ -111,6 +137,7 @@ namespace AutoCraft
         internal string Kinds()
         {
             if (Fractured) return "f";
+            if (Enchant) return "n";
             return Lines.All(l => l.Stat.Kinds.IndexOf('e') >= 0) ? "e" + (Roll.Kind.Contains("crafted") ? "c" : "") : "efdcs";
         }
 
@@ -370,7 +397,8 @@ namespace AutoCraft
             s.SameCorrupted = s.Waystone;
             if (s.Other) s.FindName();
             List<AffixBlock> blocks = s.Other ? CraftParser.Parse(it.Text) : null;
-            for (int i = 0; i < it.Mods.Count; i++)
+            if (s.Unique) s.Rolled(stats);
+            for (int i = 0; i < it.Mods.Count && !s.Unique; i++)
             {
                 JewelRoll r = it.Mods[i];
                 PriceRow row = s.Other ? Row(r, blocks[i], s, tablets, stats) : Row(r, it.Kind, it.ItemClass, mods, stats);
@@ -384,9 +412,67 @@ namespace AutoCraft
             s.Values = s.Other ? s.Numbers() : s.Unidentified ? s.Levels() : PriceSheet.Of(s);
             foreach (PriceRow r in s.Rows) if (s.Inside(r) != null) r.On = false; // the armour or the damage asks for it already, fractured or not
             var total = new PriceTotal { From = s.Rows.Where(r => r.Resist > 0).ToList(), Search = s, Elements = it.Fixed.Sum(l => Elements(l) * Number(l)), Chaos = it.Fixed.Where(l => CraftParser.Normalize(l) == PlainChaos || Worth(l) > Elements(l)).Sum(l => Number(l)) };
-            if (total.From.Count > 0 || total.Elements > 0) { total.On = total.From.Count > 0; total.Set(ThisTier); s.Total = total; }
+            if (!s.Unique && (total.From.Count > 0 || total.Elements > 0)) { total.On = total.From.Count > 0; total.Set(ThisTier); s.Total = total; }
             return s;
         }
+
+        // What can differ between two copies of a unique item: rolls, the passive skill of a jewel, modifiers picked at random.
+        // The game's text does not say which modifiers every copy has. On a jewel all of them are asked for with any roll:
+        // that leaves out no copy if they are fixed, and finds the same kind of jewel if they are not.
+        void Rolled(TradeStats stats)
+        {
+            bool jewel = Item.ItemClass == "Jewels", body = false, counted = false;
+            string head = "";
+            string[] lines = Item.Text.Replace("\r\n", "\n").Split('\n').Select(l => l.Trim()).ToArray();
+            for (int i = 0; i < lines.Length; i++)
+            {
+                string line = lines[i];
+                if (line.StartsWith("Item Level: ")) { body = true; continue; }
+                if (line.StartsWith("---")) { head = ""; continue; }
+                if (line.StartsWith("{")) { head = line; counted = false; continue; }
+                if (!body || line.Length == 0 || Regex.IsMatch(line, "^(Corrupted|Twice Corrupted|Mirrored|Historic|Note: .*)$")) continue;
+                if (Regex.IsMatch(line, "\\((implicit|rune)\\)$") || Regex.IsMatch(head, "Implicit|Rune|Socket|Augment")) continue;
+                bool enchant = line.EndsWith("(enchant)") || head.Contains("Enchant");
+
+                // one modifier can be printed on up to three lines
+                string raw = "";
+                TradeStat st = null;
+                int used = 0;
+                for (int n = 3; n > 0 && st == null; n--)
+                {
+                    if (i + n > lines.Length || lines.Skip(i).Take(n).Any(l => l.Length == 0 || l.StartsWith("---") || l.StartsWith("{"))) continue;
+                    raw = string.Join(" ", lines.Skip(i).Take(n).Select(l => Bare(l)).ToArray());
+                    st = stats.Find(raw, Item.ItemClass);
+                    used = n;
+                }
+                List<Match> ranges = Regex.Matches(raw, "(?<=\\d)\\((-?[\\d.]+)[-\u2013\u2014](-?[\\d.]+)\\)").Cast<Match>().Where(m => m.Groups[1].Value != m.Groups[2].Value).ToList();
+                if (st == null)
+                {
+                    if (head.Length > 0 && !enchant && !counted && (jewel || ranges.Count > 0)) { Unknown++; counted = true; }
+                    continue;
+                }
+                i += used - 1;
+                counted = true;
+                bool extra = Regex.IsMatch(head, "(Prefix|Suffix) Modifier"); // added to this copy, like a desecrated one
+                if (enchant && !st.Choice || !jewel && !extra && !st.Choice && ranges.Count == 0) continue;
+
+                string text = JewelMods.Clean(raw), kind = extra ? Regex.Match(head, "Desecrated|Fractured|Crafted", RegexOptions.IgnoreCase).Value.ToLowerInvariant() : "";
+                bool seed = st.Choice && Number(text) > 0;
+                var row = new PriceRow { Roll = new JewelRoll { Text = text, Kind = kind }, On = jewel || extra || st.Choice && !enchant };
+                row.Enchant = st.Kinds.IndexOf('n') >= 0 && (enchant || jewel); // the site has the passive skills of a jewel as enchantments too
+                row.Lines.Add(new PriceLine { Text = text, Stat = st, Value = Number(text), Floor = Number(text), Same = seed });
+                row.Note = seed ? "Each number is another jewel" : st.Choice ? "Differs from copy to copy" : ranges.Count > 0 ? "Rolls " + string.Join(", ", ranges.Select(m => m.Groups[1].Value + " to " + m.Groups[2].Value).ToArray()) : extra ? "Added to this one" : "Unique modifier";
+                if (kind.Length > 0) row.Note += ", " + kind;
+                row.Set(AnyRoll);
+                Rows.Add(row);
+            }
+            // the only thing that differs is a roll, so that one makes the price
+            List<PriceRow> rolls = Rows.Where(r => r.Note.StartsWith("Rolls ")).ToList();
+            if (jewel && rolls.Count == 1 && Rows.Count == 1) rolls[0].Set(ThisRoll);
+        }
+
+        // "Ancestral Bond()": the game prints an empty range behind a name
+        static string Bare(string line) { return CraftParser.FixedRe.Replace(Regex.Replace(line, "\\s*\\((enchant|desecrated|fractured|crafted|augmented)\\)$", ""), "").Replace("()", ""); }
 
         // "Breeding Abyss Tablet of Shrines" -> "Abyss Tablet"
         void FindName()
@@ -564,7 +650,7 @@ namespace AutoCraft
             foreach (PriceRow r in on.Where(r => !r.Similar))
                 foreach (PriceLine l in r.Lines)
                 {
-                    List<object> f = l.Stat.Filters(r.Kinds(), l.Min).ToList();
+                    List<object> f = l.Stat.Filters(r.Kinds(), l.Min, l.Same).ToList();
                     if (f.Count == 1) and.Add(f[0]); else if (f.Count > 1) groups.Add(Count(1, f));
                 }
             foreach (var g in on.Where(r => r.Similar).GroupBy(r => r.Cluster)) groups.AddRange(Alike(g.ToList(), on.Where(r => !r.Similar && r.Roll.Mod != null).Select(r => r.Roll.Mod.Id()).ToList()));

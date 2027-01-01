@@ -165,6 +165,10 @@ namespace AutoCraft
             if (Search.Rows.Count > 0 || Search.Total != null || Search.Values.Count > 0)
             {
                 if (Search.Unidentified && !Search.Other) { }
+                else if (Search.Unique)
+                {
+                    if (Search.Rows.Count(r => r.HasNumber) > 1) p.Children.Add(Ui.Split(Ui.Text("Set all to at least", 13, Ui.Dim).At(6), Small(AllWay(), v => { foreach (PriceRow r in Search.Rows) r.Set(v); Draw(); }, PriceSearch.ThisRoll, "This roll", PriceSearch.AnyRoll, "Any roll")).At(0, 0, 0, 4));
+                }
                 else if (!Search.Other) p.Children.Add(Ui.Split(Ui.Text("Set all to at least", 13, Ui.Dim).At(6), Small(AllWay(), v => { Search.SetAll(v); Draw(); }, PriceSearch.ThisTier, "This tier", PriceSearch.OneLower, "1 tier lower", PriceSearch.ThisRoll, "This roll", PriceSearch.AnyRoll, "Any roll")).At(0, 0, 0, 4));
                 else if (Search.Rows.Count > 0) p.Children.Add(Ui.Split(Ui.Text("Set all to at least", 13, Ui.Dim).At(6), Small(AllWay(), v => { foreach (PriceRow r in Search.Rows) r.Set(v); Draw(); }, PriceSearch.ThisTier, "Lowest of the tier", PriceSearch.ThisRoll, "This roll", PriceSearch.AnyRoll, "Any roll")).At(0, 0, 0, 4));
                 var rows = new StackPanel();
@@ -182,7 +186,7 @@ namespace AutoCraft
                 else { list.Content = rows; p.Children.Add(list); }
             }
             else if (Picked != null) p.Children.Add(Ui.Row(UniquesWindow.Picture(Picked, 72), NotThis == null ? null : Ui.Ghost("It is another one", NotThis).At(10)).At(6, 0, 0, 6));
-            else p.Children.Add(Ui.Text(Search.Unique && it.Name.Length == 0 ? "The price list has no name for it, so every unique " + Search.BaseName + " is searched." : Search.Unique ? "A unique item is searched by its name." : "This item has no modifiers to search for.", 14, Ui.Dim).At(6, 0, 0, 6));
+            else p.Children.Add(Ui.Text(Search.Unique && it.Name.Length == 0 ? "The price list has no name for it, so every unique " + Search.BaseName + " is searched." : Search.Unique ? "Searched by its name. No modifier of it was found that differs from copy to copy." : "This item has no modifiers to search for.", 14, Ui.Dim).At(6, 0, 0, 6));
             if (Search.Unknown > 0) p.Children.Add(Ui.Text(Search.Unknown == 1 ? "1 modifier is left out: the trade site has no filter for it, or it is not revealed." : Search.Unknown + " modifiers are left out: the trade site has no filter for them, or they are not revealed.", 12, Ui.Dim).At(6, 4));
             if (Search.AnyBase && Search.BaseName.Length > 0)
                 p.Children.Add(Ui.Row(Ui.Text("Base", 13, Ui.Dim).At(6, 0, 10), Small(Search.SameBase, v => { Search.SameBase = v; Draw(); }, false, "Any " + Kind(it.ItemClass), true, Search.BaseName)).At(0, 6));
@@ -225,7 +229,7 @@ namespace AutoCraft
             string tier = (r.Roll.Tier > 0 ? "T" + r.Roll.Tier + " " : "") + (r.Roll.IsPrefix ? "prefix" : "suffix");
             bool chip = r.On && r.CanFracture; // the chip says it then
             string kind = chip ? r.Roll.Kind.Replace("fractured", "").Trim() : r.Roll.Kind;
-            WrapPanel note = Ui.Wrap(Ui.Text(r.Roll.Tier > 0 ? tier : char.ToUpperInvariant(tier[0]) + tier.Substring(1), 12, Ui.Dim), kind.Length > 0 ? Ui.Text(", " + kind, 12, kind.Contains("fractured") ? Ui.Amber : Ui.Dim) : null);
+            WrapPanel note = Search.Unique ? Ui.Wrap(Ui.Text(r.Note, 12, Ui.Dim)) : Ui.Wrap(Ui.Text(r.Roll.Tier > 0 ? tier : char.ToUpperInvariant(tier[0]) + tier.Substring(1), 12, Ui.Dim), kind.Length > 0 ? Ui.Text(", " + kind, 12, kind.Contains("fractured") ? Ui.Amber : Ui.Dim) : null);
             PriceValue inside = Search.Inside(r);
             if (inside != null) note.Children.Add(Ui.Text(", part of " + inside.Name, 12, Ui.Dim));
             else if (Search.AsElement(r)) note.Children.Add(Ui.Text(", counts for the total", 12, Ui.Dim));
@@ -233,7 +237,7 @@ namespace AutoCraft
             if (chip) note.Children.Add(Chip("Fractured", r.OnlyFractured, "Only fractured ones", Ui.Amber, () => { r.OnlyFractured = !r.OnlyFractured; Draw(); }));
             if (r.On && r.Family.Count > 1) note.Children.Add(Chip(r.Any, r.Similar, "Off: only " + r.Word.ToLowerInvariant(), Brushes.White, () => { r.Similar = !r.Similar; Chose(r); Draw(); }));
             FrameworkElement right = null;
-            if (r.On && r.Lines.Any(l => l.Value > 0))
+            if (r.On && r.HasNumber)
             {
                 var quick = new Border();
                 bool tiers = r.CanTier && r.Similar && r.ByTier;
@@ -265,6 +269,7 @@ namespace AutoCraft
         // The choice that all of them have now, or none.
         int AllWay()
         {
+            if (Search.Unique) { List<int> u = Search.Rows.Where(r => r.HasNumber).Select(r => r.Way).Distinct().ToList(); return u.Count == 1 ? u[0] : PriceSearch.Typed; }
             List<int> l = Search.Rows.Where(r => !Search.InTotal(r)).Select(r => r.Way).Concat(Search.Values.Where(v => !v.Plain).Select(v => v.Way)).Concat(Search.Total != null && Search.AsTotal ? new[] { Search.Total.Way } : new int[0]).Distinct().ToList();
             return l.Count == 1 ? l[0] : PriceSearch.Typed;
         }
@@ -276,7 +281,7 @@ namespace AutoCraft
             TextBlock note = Ui.Text(v.Same ? "Only " + v.Say() : v.Say() + (v.Name.EndsWith("chance") || v.Group == "map_filters" ? "%" : "") + " on this item", 12, Ui.Dim);
             if (!v.On || v.Same) return Line(v.On, left, note, null);
             var quick = new Border();
-            Action ways = () => quick.Child = v.Plain ? null : Small(v.Way, x => { v.Set(x); Draw(); }, PriceSearch.ThisTier, "This tier", PriceSearch.OneLower, "1 lower", PriceSearch.ThisRoll, "Roll", PriceSearch.AnyRoll, "Any");
+            Action ways = () => quick.Child = v.Plain ? null : Search.Unique ? Small(v.Way == PriceSearch.ThisTier ? PriceSearch.ThisRoll : v.Way, x => { v.Set(x); Draw(); }, PriceSearch.ThisRoll, "Roll", PriceSearch.AnyRoll, "Any") : Small(v.Way, x => { v.Set(x); Draw(); }, PriceSearch.ThisTier, "This tier", PriceSearch.OneLower, "1 lower", PriceSearch.ThisRoll, "Roll", PriceSearch.AnyRoll, "Any");
             ways();
             TextBox b = Box(v.Min, "At least, " + v.Name, x => { if (x == v.Min) return; v.Min = x; v.Way = PriceSearch.Typed; ways(); });
             return Line(true, left, note, Ui.Row(quick, b));
@@ -355,7 +360,8 @@ namespace AutoCraft
                 PriceLine line = l;
                 if (line.Value <= 0) continue; // a modifier without a number
                 TextBox b = Box(line.Min, "At least, " + line.Text, v => { if (v == line.Min) return; line.Min = v; r.Way = PriceSearch.Typed; Action a; if (typedNow.TryGetValue(r, out a)) a(); });
-                if (line.Text.StartsWith("Adds ")) b.ToolTip = "At least, the middle of both numbers";
+                if (line.Same) b.ToolTip = "Exactly this number. Empty = any number";
+                else if (line.Text.StartsWith("Adds ")) b.ToolTip = "At least, the middle of both numbers";
                 p.Children.Add(b.At(0, p.Children.Count > 0 ? 3 : 0));
             }
             return p;
@@ -465,7 +471,7 @@ namespace AutoCraft
             MarketLeague l = Prices();
             if (l == null || !s.Unique && !s.Tablet) return "";
             MarketItem i = l.Items.FirstOrDefault(x => !x.Exchange && (s.Unique ? x.Kind == MarketList.Uniques && x.Name == s.Item.Name && x.Base == s.BaseName : x.Kind == MarketList.Tablets && x.Name == s.BaseName && x.Base == s.Item.Rarity));
-            return i == null ? "" : (s.Unique ? "" : "Any " + s.Item.Rarity.ToLowerInvariant() + " " + s.BaseName + ": ") + "about " + new Quote(l, i, Unit).Price + " on poe.ninja, " + MarketList.Volume(i);
+            return i == null ? "" : (s.Unique ? s.Rows.Any(r => r.Lines.Any(x => x.Stat.Choice)) ? "Any " + s.Item.Name + ": " : "" : "Any " + s.Item.Rarity.ToLowerInvariant() + " " + s.BaseName + ": ") + "about " + new Quote(l, i, Unit).Price + " on poe.ninja, " + MarketList.Volume(i);
         }
 
         void ShowOver(OverGame w)
@@ -601,12 +607,14 @@ namespace AutoCraft
             const string boots = "Item Class: Boots\r\nRarity: Rare\r\nVengeance Track\r\nVaal Greaves\r\n--------\r\nArmour: 584 (augmented)\r\n--------\r\nItem Level: 80\r\n--------\r\n+12% to Fire Resistance (rune)\r\n20% increased Armour, Evasion and Energy Shield (rune)\r\n--------\r\n{ Fractured Prefix Modifier \"x\" (Tier: 1) }\r\n98(92-100)% increased Armour\r\n{ Prefix Modifier \"x\" (Tier: 2) }\r\n+139(120-149) to maximum Life\r\n{ Crafted Prefix Modifier \"x\" (Tier: 2) }\r\n30% increased Movement Speed\r\n{ Fractured Suffix Modifier \"x\" (Tier: 1) }\r\nImmune to Chill\r\n{ Suffix Modifier \"x\" (Tier: 1) }\r\n+40(38-43)% of Armour also applies to Elemental Damage\r\n{ Suffix Modifier \"x\" (Tier: 1) }\r\n+26(24-27)% to Chaos Resistance\r\n";
             const string tablet = "Item Class: Tablet\r\nRarity: Rare\r\nVoidtouched Mandate\r\nAbyss Tablet\r\n--------\r\nItem Level: 80\r\n--------\r\n{ Implicit Modifier }\r\nAdds Abysses to a Map\r\n10 uses remaining\r\n--------\r\n{ Prefix Modifier \"Breeding\" (Tier: 1) }\r\n6(5-7)% increased Pack Size in Map\r\n{ Prefix Modifier \"Brimming\" (Tier: 1) }\r\nMap has 33(25-35)% increased number of Rare Monsters\r\n{ Suffix Modifier \"of the Horde\" (Tier: 1) }\r\nAbysses in Map spawn 28(20-30)% increased Monsters\r\n{ Suffix Modifier \"of Hollows\" (Tier: 1) }\r\nMap contains an additional Abyss\r\n";
             const string stone = "Item Class: Waystones\r\nRarity: Rare\r\nDread Path\r\nWaystone (Tier 15)\r\n--------\r\nPack Size: +16%\r\nItem Rarity: +14%\r\nMonster Effectiveness: +43%\r\nMonster Rarity: +22%\r\nWaystone Drop Chance: +117%\r\n--------\r\nItem Level: 80\r\n--------\r\n{ Prefix Modifier \"Infernal\" (Tier: 1) }\r\nMonsters deal 17(15-19)% of Damage as Extra Fire\r\n{ Suffix Modifier \"of Smothering\" (Tier: 1) }\r\nPlayers have 38(40-36)% less Recovery Rate of Life and Energy Shield\r\n--------\r\nCorrupted\r\n";
-            foreach (string text in new[] { ring, sword, boots, tablet, stone })
+            const string nothing = "Item Class: Jewels\r\nRarity: Unique\r\nFrom Nothing\r\nDiamond\r\n--------\r\nLimited to: 1\r\nRadius: Small\r\n--------\r\nItem Level: 82\r\n--------\r\n{ Unique Modifier }\r\nPassives in Radius of Ancestral Bond() can be Allocated without being connected to your tree \u2014 Unscalable Value\r\n--------\r\nCorrupted\r\n";
+            const string rolled = "Item Class: Jewels\r\nRarity: Unique\r\nAgainst the Darkness\r\nTime-Lost Diamond\r\n--------\r\nRadius: Large\r\n--------\r\nItem Level: 80\r\n--------\r\n{ Unique Modifier }\r\nSmall Passive Skills in Radius also grant 1% increased maximum Life\r\n{ Unique Modifier }\r\nNotable Passive Skills in Radius also grant +7(6-8) to Spirit\r\n";
+            foreach (string text in new[] { ring, sword, boots, tablet, stone, nothing, rolled })
             {
                 PriceSearch s = PriceSearch.Of(text, jewelMods, tradeStats, app.PriceExact, tabMods).With(tradeStats);
                 if (s.Rows.Count == 0 || s.Unknown > 0) throw new Exception("the price check does not know a modifier of " + s.Item.Base);
                 PriceWindow w = PriceWindowFor(s, new Rect_(0, 0, 1920, 1080), new System.Drawing.Point(300, 500));
-                string name = text == ring ? "ring" : text == boots ? "boots" : text == tablet ? "tablet" : text == stone ? "waystone" : "sword";
+                string name = text == ring ? "ring" : text == boots ? "boots" : text == tablet ? "tablet" : text == stone ? "waystone" : text == nothing ? "unique" : text == rolled ? "unique-rolls" : "sword";
                 if (text == boots) s.Rows.Last().Similar = true;
                 w.Draw(); w.Show(); shot("80-price-" + name, w);
                 w.Opened = true; w.Keep(text == ring ? 3 : 12.5, "divine"); w.Draw(); shot("81-price-" + name + "-saved", w);
