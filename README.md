@@ -195,6 +195,7 @@ Hover an item in the game and press the price check key (F10 by default). A smal
 - **This tier, 1 lower, Roll, Any** set the lowest value, for all or for one line. You can also type it.
 - **Tablets** are searched by kind, rarity, uses left and modifiers. **Waystones** by tier, drop chance and whether they are corrupted; pack size, item rarity, monster effectiveness, monster rarity and modifiers can be added.
 - **Flasks, charms, relics and gems** are searched by name, with their modifiers, level or quality.
+- **Uniques** are searched by name and by what differs from copy to copy. On a jewel, the passive skill it names and its random modifiers are already chosen. On other uniques every modifier with a roll is listed, switched off.
 - **Unidentified uniques**: the window shows every unique the base can be, with picture and price. Click the one that looks the same. If there is only one, it is chosen for you. Other unidentified items are searched by base, item level and only among unidentified ones.
 - **Currency, runes, omens, essences** and everything else on the currency exchange show their price at once, without a search. Uniques and tablets also show the asking price from poe.ninja.
 

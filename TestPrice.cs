@@ -156,6 +156,32 @@ namespace AutoCraft
             s = PriceSearch.Of("Item Class: Rings\r\nRarity: Unique\r\nThe Test\r\nSapphire Ring\r\n--------\r\nItem Level: 82\r\n", mods, stats, new string[0]).With(stats);
             Check(Json(s).Contains("\"name\":\"The Test\"") && Json(s).Contains("\"type\":\"Sapphire Ring\"") && !Json(s).Contains("rarity"), "a unique item by its name");
 
+            // a unique by what it rolled
+            Func<string, string, string, string, PriceSearch> uniq = (cls, name, on, says) => PriceSearch.Of("Item Class: " + cls + "\r\nRarity: Unique\r\n" + name + "\r\n" + on + "\r\n--------\r\nLimited to: 1\r\nRadius: Small\r\n--------\r\nItem Level: 82\r\n--------\r\n" + says + "--------\r\nSome words about it.\r\n--------\r\nPlace into an allocated Jewel Socket on the Passive Skill Tree.\r\n--------\r\nCorrupted\r\n", mods, stats, new string[0]).With(stats);
+            const string bond = "explicit.stat_2422708892|45202";
+            foreach (string says in new[] { "{ Unique Modifier }\r\nPassives in Radius of Ancestral Bond() can be Allocated without being connected to your tree \u2014 Unscalable Value\r\n", "{ Unique Modifier }\r\nPassives in Radius of Ancestral Bond can be Allocated\r\nwithout being connected to your tree\r\n", "Passives in Radius of Ancestral Bond can be Allocated without being connected to your tree\r\n" })
+            {
+                s = uniq("Jewels", "From Nothing", "Diamond", says);
+                Check(s.Rows.Count == 1 && s.Rows[0].On && s.Unknown == 0 && Json(s).Contains("{\"id\":\"" + bond + "\"}") && Json(s).Contains("\"name\":\"From Nothing\"") && Json(s).Contains("\"type\":\"Diamond\""), "From Nothing with its passive: " + Json(s));
+            }
+            Check(s.Key().Contains("ancestral bond") && Fits(s, Has("E2422708892|45202", 1.0)) && !Fits(s, Has("E2422708892|51749", 1.0)), "another passive is another price");
+            s.Rows[0].On = false;
+            Check(!Json(s).Contains("stat_"), "without the passive only the name");
+            s = uniq("Jewels", "Megalomaniac", "Diamond", "Allocates Ruin (enchant)\r\nAllocates Devastation (enchant)\r\n");
+            Check(s.Rows.Count == 2 && s.Rows.All(r => r.On) && Json(s).Contains("enchant.stat_2954116742|8483") && Json(s).Contains("enchant.stat_2954116742|1155") && Json(s).Contains("enchant.stat_2954116742|48006") && !Json(s).Contains("explicit"), "two passive skills, one of them a name that two have: " + Json(s));
+            s = uniq("Jewels", "Undying Hate", "Timeless Jewel", "{ Unique Modifier }\r\nGlorifying the defilement of 5045(79-30977) souls in tribute to Kulemak\r\nPassives in radius are Conquered by the Abyssals\r\nDesecration makes this item unstable\r\n{ Unique Modifier }\r\nHistoric\r\n");
+            Check(s.Rows.Count == 1 && s.Unknown == 0 && Json(s).Contains("{\"id\":\"explicit.stat_3418580811|25\"}"), "a timeless jewel by its name: " + Json(s));
+            s.Rows[0].Set(PriceSearch.ThisRoll);
+            Check(Json(s).Contains("\"value\":{\"min\":5045,\"max\":5045}"), "or by its number too");
+            s = uniq("Jewels", "Against the Darkness", "Time-Lost Diamond", "{ Unique Modifier }\r\nSmall Passive Skills in Radius also grant 1% increased maximum Life\r\n{ Unique Modifier }\r\nNotable Passive Skills in Radius also grant +7(6-8) to Spirit\r\n");
+            Check(s.Rows.Count == 2 && s.Unknown == 0 && s.Rows.All(r => r.On) && s.Rows[1].Note == "Rolls 6 to 8", "random modifiers of a unique jewel: " + Json(s));
+            s = uniq("Jewels", "The Adorned", "Diamond", "{ Unique Modifier }\r\n73(0-100)% increased Effect of Jewel Socket Passive Skills containing Corrupted Magic Jewels\r\n");
+            Check(s.Rows.Count == 1 && Json(s).Contains("\"value\":{\"min\":73}"), "the only roll makes the price: " + Json(s));
+            s = uniq("Rings", "The Test", "Sapphire Ring", "{ Implicit Modifier }\r\n+25(20-30)% to Cold Resistance\r\n--------\r\n{ Unique Modifier }\r\n+45(40-50) to maximum Life\r\n{ Unique Modifier }\r\n+20% to Fire Resistance\r\n{ Desecrated Suffix Modifier \"x\" (Tier: 1) }\r\n+45(41-45)% to Lightning Resistance\r\n");
+            Check(s.Rows.Count == 2 && !s.Rows[0].On && s.Rows[1].On && s.Total == null && Json(s).Contains(Lightning) && !Json(s).Contains(Cold), "a unique ring: its rolls are off, an added modifier is on: " + Json(s));
+            s.Rows[0].On = true; s.Rows[0].Set(PriceSearch.ThisRoll);
+            Check(Json(s).Contains("\"value\":{\"min\":45}"), "and a roll can be asked for");
+
             // local or global: the same text, another id
             Func<string, string, string, string> asks = (cls, on, line) => { PriceSearch q = Read(cls, on, Block("Prefix", 1, line)); foreach (PriceRow r in q.Rows) r.On = true; return Json(q); };
             Check(asks("Boots", "Vaal Greaves", "98% increased Armour").Contains("explicit.stat_1062208444") && asks("Amulets", "Gold Amulet", "30% increased Armour").Contains("explicit.stat_2866361420"), "increased armour on boots is local, on an amulet global");

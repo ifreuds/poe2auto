@@ -4,7 +4,9 @@
 # A line that means something else on some items has a second entry with the Item Class in front, "boots: #% increased armour":
 # armour, shields and weapons have "local" modifiers, which count for the item itself and have ids of their own on the site.
 # Flasks, charms, waystones and relics have such entries too, for the lines that only they have.
-#   numbers = the ids, then the kinds the site knows (e explicit, f fractured, d desecrated, c crafted, s sanctum), then "-" if a lower number is asked for with a minus.
+# Some ids have a choice behind them, "3418580811|25": the site has one filter for each name or size. "@" in a text stands for a
+# passive skill, whose number is under "passive: its name": "allocates @" + "passive: ruin" = 2954116742|8483.
+#   numbers = the ids, then the kinds the site knows (e explicit, f fractured, d desecrated, c crafted, s sanctum, n enchant), then "-" if a lower number is asked for with a minus.
 import json, os, re, struct, urllib.request
 
 SITE = 'https://repoe-fork.github.io/poe2/'
@@ -49,12 +51,33 @@ for entry in data:
         for i, f in enumerate(e['format']):
             text = text.replace('{%d}' % i, f if f != 'ignore' else '')
         minus = any('negate' in h for h in e['index_handlers'])
-        for line in text.split('\n'):
-            if '\n' in text: continue  # two lines of one stat: not something gear has
+        if '\n' in text:  # two lines of one stat: only uniques have those, and the app reads both lines as one
+            if norm(text) not in out: out[norm(text)] = {'ids': list(ids), 'kinds': set(kinds), 'minus': minus}
+            continue
+        for line in [text]:
             stats_of.setdefault(norm(line), []).append(entry['ids'])
             old = out.setdefault(norm(line), {'ids': [], 'kinds': set(), 'minus': minus})
             old['ids'] += [i for i in ids if i not in old['ids']]
             old['kinds'] |= kinds
+
+# Filters with a choice, like the size of a ring or the name in a timeless jewel.
+for t in (t for e in data for t in e.get('trade_stats') or []):
+    m = re.match(r'(\w+)\.stat_(\d+\|\d+)$', t['id'])
+    if not m or t['type'] not in KINDS: continue
+    text = plain(t['text'])
+    for line in {norm(text), norm(text.split('\n')[0])}:
+        old = out.setdefault(line, {'ids': [m.group(2)], 'kinds': set(), 'minus': False})
+        if m.group(2) not in old['ids']: old['ids'].append(m.group(2))
+        old['kinds'].add(KINDS[t['type']])
+
+# Lines that name a passive skill. The list has no id for them, but the names of their stats give it.
+for stat, kinds in (('local_unique_jewel_disconnected_passives_can_be_allocated_around_keystone_hash', 'e'), ('mod_granted_passive_hash', 'en')):
+    entry = next(e for e in data if e['ids'] == [stat])
+    out[norm(plain(entry['English'][0]['string']).replace('{0}', '@'))] = {'ids': [site_id([stat])], 'kinds': set(kinds), 'minus': False}
+for p in get('passive_skill_trees/Default')['passives'].values():
+    if not (p.get('is_notable') or p.get('is_keystone')) or p.get('ascendancy') or not p['name']: continue
+    old = out.setdefault('passive: ' + norm(p['name']), {'ids': [], 'kinds': set(), 'minus': False}) # two can have the same name
+    old['ids'].append(str(p['hash']))
 
 same = sum(site_id(e['ids']) in {t['id'].split('stat_')[-1] for t in e['trade_stats']} for e in data if e.get('trade_stats'))
 print('ids that can be made from the stat names:', same, 'of', sum(1 for e in data if e.get('trade_stats')))
@@ -83,7 +106,7 @@ for b in bases.values():
 known = {t['id'].split('stat_')[-1] for e in data for t in e.get('trade_stats') or []}
 for (line, name), ids in real.items():
     if line not in out: out[name.lower() + ': ' + line] = {'ids': sorted(ids), 'kinds': {'e'}, 'minus': False}; continue
-    if ids == set(out[line]['ids']): continue
+    if ids == set(out[line]['ids']) or '|' in out[line]['ids'][0]: continue
     # an id the list does not know is only right for a local stat
     if any(i not in known and not any('local' in s[0] for s in stats_of[line] if site_id(s) == i) for i in ids): continue
     out[name.lower() + ': ' + line] = dict(out[line], ids=sorted(ids))
@@ -94,6 +117,20 @@ for m in mods.values():
     for line in re.sub(r'\(-?[\d.]+-+-?[\d.]+\)', '#', plain(m['text'])).split('\n'):
         t = norm(line)
         if t.startswith('-#') and t not in out and t[1:] in out: out['waystones: ' + t] = dict(out[t[1:]], minus=True)
+
+# Jewels with a radius give their modifiers to the passive skills around them: the id is made of both stats.
+added = {'small': 'local_jewel_mod_stats_added_to_small_passives', 'notable': 'local_jewel_mod_stats_added_to_notable_passives'}
+assert site_id(['life_regeneration_rate_+%', added['notable']]) == '1185341308' # a known one, for a check
+for name, m in mods.items():
+    if m['domain'] != 'misc' or 'Radius' not in name or not m.get('text') or '\n' in m['text']: continue
+    line, has = norm(re.sub(r'\(-?[\d.]+-+-?[\d.]+\)', '#', plain(m['text']))), {s['id'] for s in m['stats']}
+    for ids in stats_of.get(line, []):
+        if not set(ids) & has: continue
+        for size, stat in added.items():
+            out.setdefault(size + ' passive skills in radius also grant ' + line, {'ids': [site_id(ids + [stat])], 'kinds': {'e'}, 'minus': out[line]['minus']})
+
+for name in ('UniqueJewelRadiusGrantStatsFromNonNotables', 'UniqueJewelRadiusAllocatedNonNotablesGrantNothing'):
+    out.setdefault(norm(plain(mods[name]['text'])), {'ids': [site_id([s['id'] for s in mods[name]['stats']])], 'kinds': {'e'}, 'minus': False})
 
 # The translation has no id for this one, but its name gives it.
 out['charms: #% increased duration'] = {'ids': [site_id(['local_charm_duration_+%'])], 'kinds': {'e'}, 'minus': False}
@@ -107,7 +144,7 @@ for entry in get('stat_translations/sanctum_relic_stat_descriptions'):
         for i, f in enumerate(e['format']): text = text.replace('{%d}' % i, f if f != 'ignore' else '')
         if '\n' not in text: out.setdefault('relics: ' + norm(text), {'ids': ids, 'kinds': {'s'}, 'minus': any('negate' in h for h in e['index_handlers'])})
 
-rows = ['%s: "%s %s%s"' % (json.dumps(k, ensure_ascii=False), ' '.join(v['ids']), ''.join(c for c in 'efdcs' if c in v['kinds']), '-' if v['minus'] else '') for k, v in sorted(out.items())]
+rows = ['%s: "%s %s%s"' % (json.dumps(k, ensure_ascii=False), ' '.join(v['ids']), ''.join(c for c in 'efdcsn' if c in v['kinds']), '-' if v['minus'] else '') for k, v in sorted(out.items())]
 with open(os.path.join(here, '..', 'trade-stats.json'), 'w', encoding='utf-8', newline='\n') as f:
     f.write('{\n' + ',\n'.join(rows) + '\n}\n')
 
