@@ -349,6 +349,8 @@ namespace AutoCraft
             Check(Json(own).Contains("\"type\":\"Sapphire Ring\"") && Json(own).Contains("\"ilvl\":{\"min\":80}") && !Json(own).Contains("count"), "mod book: base, item level, and chaos resistance by itself: " + Json(own));
             own = book("Boots Str Int", true, "", 0, new PickedMod[0]);
             Check(Json(own).Contains("\"ar\":{\"min\":1}") && Json(own).Contains("\"es\":{\"min\":1}") && !Json(own).Contains("\"ev\""), "mod book: armour of two attributes: " + Json(own));
+            own = book("Body armour Str", true, "", 0, new[] { new PickedMod { Mod = mods.For("Body armour Str").First(m => m.Text.Contains("reduced Poison Duration")), Tier = 1 } });
+            Check(Json(own).Contains("{\"max\":-56}") && !Json(own).Contains("-60"), "mod book: a range written the other way round starts from its lower number: " + Json(own));
             int silent = 0, extras = 0, unknown = 0;
             foreach (GearKind k in mods.Kinds)
             {

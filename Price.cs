@@ -703,7 +703,8 @@ namespace AutoCraft
         static string Like(JewelMod m) { return m.Affix + ": " + Regex.Replace(m.Text, Words, "@").ToLowerInvariant(); }
 
         internal static string[] Split(string s) { return s.Split(new[] { " / " }, StringSplitOptions.None); }
-        internal static string Lows(string tier) { return Regex.Replace(tier, "\\((-?[\\d.]+)-(-?[\\d.]+)\\)", "$1"); }
+        // The lowest rolls of a tier. "(60-56)% reduced" has the better roll first.
+        internal static string Lows(string tier) { return Regex.Replace(tier, "\\((-?[\\d.]+)-(-?[\\d.]+)\\)", m => m.Groups[1].Value[0] != '-' && Num(m.Groups[2].Value) < Num(m.Groups[1].Value) ? m.Groups[2].Value : m.Groups[1].Value); }
 
         // The number the site compares: for "Adds 38 to 83" the middle, otherwise the first one.
         public static double Number(string line)
