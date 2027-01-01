@@ -1,3 +1,5 @@
-Sharing tablet prices: some chat apps removed signs from the text, so a friend could not add it. The text is protected now. Both of you should update, then share again.
-Add a friend's prices: there is a box to paste the text into, and it says what is wrong when a text does not work.
-Dates are right on a Windows with another calendar, such as Thai.
+Tablets, step 2 is new: your stash, what to do and how many, each with its own place, and a small example of how to fill the tab.
+How many: Auto detect, an exact amount, or a test with 10. Also for waystones.
+Saved prices is a new page: one line for each combination with its price, sorted into worth crafting for and not worth it. The table with averages is gone from it.
+How the app picks the orb: explained in three steps.
+Tablets in a normal tab while the app is set to quad tab: the app notices it, changes the setting and reads the tab again. Before, every tablet was counted twice.

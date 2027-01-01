@@ -97,7 +97,7 @@ namespace AutoCraft
             }
             // texts from before 1.34 have no last line
             if (cut != null && !text.Contains("```")) return cut;
-            why = "The text is damaged: a part is missing, or the chat app changed it. Ask your friend to update AutoCraft, share the prices again and send them as a new message.";
+            why = "The text is damaged: a part is missing, or the chat app changed it. In the chat, try to copy it with a right click on the message. If that does not help, ask your friend to update AutoCraft and share the prices again.";
             return null;
         }
 

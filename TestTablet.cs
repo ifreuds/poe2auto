@@ -44,6 +44,7 @@ namespace AutoCraft
         public readonly Dictionary<string, Item> Bank = new Dictionary<string, Item>();
         public string Open = "source", HeldOrb; public bool Shift, StaleHover;
         public int Reads; // of the source tab
+        public TabletConfig Real; // the slots the tab really has
         public int JamAt; int jams; public Item Jammed; // Jammed: no currency ever changes this one
         public int LoseEvery, LoseMovesEvery, Clicks, StopAtClick = int.MaxValue, MaxPerAffix = 2, FullAfter = int.MaxValue;
         public bool WholeStack; // Shift+click puts the whole stack down
@@ -71,6 +72,13 @@ namespace AutoCraft
             if (Open == "currency")
             {
                 foreach (var k in cfg.OrbSlots) if (k.Value.P == p) return Bank.ContainsKey(k.Key) ? Bank[k.Key] : null;
+                return null;
+            }
+            if (Real != null)
+            {
+                // the tab has its own slots, whatever the app believes
+                double half = (Real.GridLast.X - Real.GridFirst.X) / (Real.GridSize - 1.0) / 2;
+                for (int i = 0; i < Real.GridSize * Real.GridSize; i++) { Point q = Real.GridSlot(i); if (Math.Abs(q.X - p.X) < half && Math.Abs(q.Y - p.Y) < half) { box = Tabs[Open]; idx = i; return box[i]; } }
                 return null;
             }
             for (int i = 0; i < cfg.GridSize * cfg.GridSize; i++) if (cfg.GridSlot(i) == p) { box = Tabs[Open]; idx = i; return box[i]; }
@@ -601,9 +609,43 @@ namespace AutoCraft
             Check(TabletOdds.Rough("Breach", false) && !TabletOdds.Rough("Breach", true) && !TabletOdds.Rough("Ritual", false), "estimates: rough ones are marked");
         }
 
+        // A normal tab, but the app is set to quad tab.
+        static void WrongSizeTests()
+        {
+            foreach (string kind in new[] { "mixed", "normal", "magic", "few", "sort" }) for (int seed = 2; seed < 8; seed += 2)
+            {
+                TabletConfig c = Config(Abyss());
+                c.GridSize = 24; c.ChangeGridSize(12);
+                FakeTabletGame g = Game(c, 40, seed);
+                g.Real = new TabletConfig { GridSize = 12, GridFirst = c.GridFirst, GridLast = c.GridLast };
+                foreach (FakeTabletGame.Item x in g.Tabs["source"].Where(x => x != null && kind != "mixed"))
+                {
+                    x.Type = "Abyss"; x.Unid = false; x.Uses = 10; x.Mods.Clear(); x.Rolls.Clear();
+                    x.Rarity = kind == "normal" ? "Normal" : kind == "sort" ? "Rare" : "Magic";
+                    for (int n = 0; n < (kind == "normal" ? 0 : kind == "sort" ? 4 : 1); n++) g.AddRandom(x);
+                }
+                c.ChangeGridSize(24);
+                if (kind == "few") c.StoneLimit = 10;
+                int told = 0;
+                TabletRunner r = Runner(c, g);
+                r.OnNormalTab = () => told++;
+                string e = Try(r, kind != "sort", kind != "few");
+                string wrong = e != "" ? e : kind == "few" ? (r.Crafted == 10 && g.Tabs["source"].Count(x => x != null && x.Rarity == "Rare") == 10 ? "" : r.Crafted + " crafted") : Wrong(c, g, 40);
+                Check(wrong == "" && told == 1 && c.GridSize == 12 && r.Note.StartsWith("This is a normal tab") && (kind != "normal" || r.Crafted == 40), "a normal tab set as quad tab, " + kind + " " + seed + ": " + wrong + " told " + told + ", size " + c.GridSize + ", crafted " + r.Crafted);
+            }
+            // a real quad tab with the same magic tablets in it stays one
+            TabletConfig q = Config(Abyss()); q.GridSize = 24;
+            FakeTabletGame h = Game(q, 40, 2);
+            FakeTabletGame.Item one = h.Tabs["source"].First(x => x != null && x.Rarity == "Magic" && !x.Unid && x.Type == "Abyss");
+            for (int i = 0; i < 40; i++) h.Tabs["source"][i] = new FakeTabletGame.Item { Id = i, Rarity = "Magic", Mods = one.Mods.ToList(), Rolls = one.Rolls.ToList() };
+            string s = Try(Runner(q, h), true, true);
+            Check(s == "" && q.GridSize == 24 && Wrong(q, h, 40) == "", "equal tablets in a quad tab " + s + Wrong(q, h, 40));
+        }
+
         // How much of a quad tab is read.
         static void ReadTests()
         {
+            WrongSizeTests();
             Func<TabletConfig> quad = () => { TabletConfig q = Config(Abyss()); q.GridSize = 24; return q; };
             TabletConfig c = quad(); FakeTabletGame g = Game(c, 40, 2);
             string e = Try(Runner(c, g), false, true);

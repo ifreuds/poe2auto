@@ -57,7 +57,7 @@ namespace AutoCraft
 
     public partial class Hub : Window
     {
-        public const string Version = "1.34"; // raise with every build that is handed out
+        public const string Version = "1.35"; // raise with every build that is handed out
 
         string page = "home", kind = "way", view = "craft"; // page: home / craft / jewel / mods / price / market / search / wheel / settings, see PlaceNow()
         int mode;          // 0 craft and sort, 1 craft only, 2 sort only
@@ -433,26 +433,37 @@ namespace AutoCraft
 
         static readonly Brush DarkSide = new LinearGradientBrush(new GradientStopCollection { new GradientStop(Color.FromArgb(242, 16, 14, 15), 0.12), new GradientStop(Color.FromArgb(150, 16, 14, 15), 0.52), new GradientStop(Color.FromArgb(30, 16, 14, 15), 1) }, new Point(0, 0.8), new Point(1, 0.2));
 
-        // How many to craft: all, 5, 10 or a number of one's own. Typing changes only this part, so the field keeps the cursor.
+        bool exact; // the player wants to type how many
+
+        // How many to craft: up to the last one, a number of one's own, or 10 as a test. Typing changes only this part, so the field keeps the cursor.
         FrameworkElement Amount(string title, Func<int, string> say)
         {
             var seg = new Border();
-            TextBlock hint = Ui.Hint(say == null ? "" : say(Cfg.StoneLimit));
-            Action show = () =>
+            TextBlock hint = Ui.Hint("");
+            TextBox box = null;
+            Action show = null;
+            Action tell = () => { if (say != null) hint.Text = say(Cfg.StoneLimit); };
+            show = () =>
             {
-                seg.Child = Ui.Seg(Cfg.StoneLimit, v => { Cfg.StoneLimit = v; Changed(); }, 0, "All", 5, "First 5", 10, "First 10");
-                if (say != null) hint.Text = say(Cfg.StoneLimit);
+                bool own = exact || Cfg.StoneLimit != 0 && Cfg.StoneLimit != 10;
+                seg.Child = Ui.Seg(own ? 1 : Cfg.StoneLimit == 0 ? 0 : 2, v =>
+                {
+                    exact = v == 1;
+                    Cfg.StoneLimit = v == 0 ? 0 : v == 2 ? 10 : Cfg.StoneLimit > 0 ? Cfg.StoneLimit : 20;
+                    box.Text = Cfg.StoneLimit.ToString();
+                    show(); Save();
+                    if (exact) { box.Focus(); box.SelectAll(); }
+                }, 0, "Auto detect", 1, "Exact amount", 2, "Test 10");
+                box.Visibility = own ? Visibility.Visible : Visibility.Collapsed;
+                tell();
             };
-            show();
-            bool own = Cfg.StoneLimit != 0 && Cfg.StoneLimit != 5 && Cfg.StoneLimit != 10;
-            TextBox box = Ui.Input(own ? Cfg.StoneLimit.ToString() : "", s => { int v; int.TryParse(s.Trim(), out v); Cfg.StoneLimit = Math.Max(0, Math.Min(576, v)); show(); });
-            box.Width = 64; box.MaxLength = 3; box.VerticalAlignment = VerticalAlignment.Center;
+            box = Ui.Input(Cfg.StoneLimit.ToString(), s => { int v; if (int.TryParse(s.Trim(), out v) && v > 0) { Cfg.StoneLimit = Math.Min(576, v); tell(); } });
+            box.Width = 64; box.MaxLength = 3; box.VerticalAlignment = VerticalAlignment.Center; box.TextAlignment = TextAlignment.Center;
             box.LostFocus += delegate { Save(); };
-            box.ToolTip = "Your own number";
-            System.Windows.Automation.AutomationProperties.SetName(box, "Your own number");
-            var or = Ui.Text("or first", 15, Ui.Dim); or.VerticalAlignment = VerticalAlignment.Center;
-            var row = Ui.Row(seg, or.At(8, 0, 8), box);
-            return say == null ? row : (FrameworkElement)Ui.Col(Ui.Text(title, 16).At(0, 8, 0, 8), row, hint.At(0, 8, 0, 4));
+            System.Windows.Automation.AutomationProperties.SetName(box, "How many");
+            show();
+            var row = Ui.Row(seg, box.At(10));
+            return say == null ? row : (FrameworkElement)Ui.Col(title == null ? null : Ui.Text(title, 16).At(0, 8, 0, 8), row, hint.At(1, 7, 0, 0));
         }
 
         FrameworkElement WayStart(bool notReady, FrameworkElement start)
