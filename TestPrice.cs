@@ -164,7 +164,7 @@ namespace AutoCraft
                 s = uniq("Jewels", "From Nothing", "Diamond", says);
                 Check(s.Rows.Count == 1 && s.Rows[0].On && s.Unknown == 0 && Json(s).Contains("{\"id\":\"" + bond + "\"}") && Json(s).Contains("\"name\":\"From Nothing\"") && Json(s).Contains("\"type\":\"Diamond\""), "From Nothing with its passive: " + Json(s));
             }
-            Check(s.Key().Contains("ancestral bond") && Fits(s, Has(bond, 1.0)) && !Fits(s, Has("explicit.stat_2422708892|51749", 1.0)), "another passive is another price");
+            Check(s.Key().Contains("ancestral bond") && Fits(s, Has("E2422708892|45202", 1.0)) && !Fits(s, Has("E2422708892|51749", 1.0)), "another passive is another price");
             s.Rows[0].On = false;
             Check(!Json(s).Contains("stat_"), "without the passive only the name");
             s = uniq("Jewels", "Megalomaniac", "Diamond", "Allocates Ruin (enchant)\r\nAllocates Devastation (enchant)\r\n");
