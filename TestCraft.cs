@@ -220,6 +220,29 @@ Desecrated Prefix
             Check(fits(fireSword, chaosSword).Ways[0].Uses[0].Name == "Betrayal of Aldur" && fits(fireSword, chaosSword).Ways[0].Likely, "fits: a rune that turns the elements of a weapon = " + names(fits(fireSword, chaosSword)));
             gives("the mark is reforged", fits(blade, plain), "Reforged");
 
+            // anoints
+            {
+                mats.Anoints = ser.Deserialize<Dictionary<string, List<string>>>(File.ReadAllText("anoints.json", Encoding.UTF8));
+                Check(mats.Anoints.Count > 900 && mats.Anoints.All(a => mats.Liquids(a.Key).Count == a.Value.Count && mats.Liquids(a.Key).All(l => l.Count == 3)), mats.Anoints.Count + " anoints, and every liquid is a material");
+                Func<string, string, string, string, CraftShot> torc = (skill, top, stat, end) => CraftShot.Read("Item Class: Amulets\r\nRarity: Rare\r\nDemon Torc\r\nAmber Amulet\r\n--------\r\n" + top + "Item Level: 78\r\n--------\r\n" + (skill.Length > 0 ? skill + "\r\n--------\r\n" : "") + "{ Implicit Modifier }\r\n+15(10-15) to Strength\r\n--------\r\n" + Block("Prefix", 3, stat) + end, mods, day);
+                const string hp = "+111(100-119) to maximum Life", rage = "Allocates Bestial Rage", liquids = "Diluted Liquid Ire + Liquid Disgust + Concentrated Liquid Fear";
+                CraftShot clean = torc("", "", hp, ""), raging = torc(rage + " (enchant)", "", hp, "");
+                gives("Freud's anoint", fits(clean, raging), liquids);
+                Check(!fits(clean, raging).Ways[0].Several && fits(clean, raging).Short() == "anoint Bestial Rage", "it is filled in by itself: " + fits(clean, raging).Short());
+                gives("an anoint with a header line", fits(clean, torc("{ Enchant Modifier }\r\n" + rage, "", hp, "")), liquids);
+                gives("another anoint in its place", fits(torc("Allocates Acceleration (enchant)", "", hp, ""), raging), liquids);
+                gives("the same item with a new price note", fits(clean, torc(rage, "", hp, "--------\r\nNote: ~price 110 divine\r\n")), liquids);
+                gives("a corrupted amulet", fits(torc("", "", hp, "--------\r\nCorrupted\r\n"), torc(rage, "", hp, "--------\r\nCorrupted\r\n")), liquids);
+                CraftFit twice = fits(clean, torc("Allocates Adaptable Assault (enchant)", "", hp, ""));
+                Check(twice.Ways.Count == 1 && twice.Ways[0].Uses.Count == 2 && twice.Ways[0].Uses[0].Count == 2, "a liquid that is needed twice: " + names(twice));
+                gives("two skills with one name", fits(clean, torc("Allocates Devastation (enchant)", "", hp, "")), "Liquid Paranoia + Liquid Envy + Liquid Despair; 2 x Diluted Liquid Ire + Liquid Despair");
+                CraftFit strange = fits(clean, torc("Allocates Not a Skill (enchant)", "", hp, ""));
+                Check(strange.Ways.Count == 0 && strange.NoRecipe == "Not a Skill", "an unknown skill is asked, not guessed");
+                CraftFit mixed = fits(clean, torc(rage, "", "+105(100-119) to maximum Life", ""));
+                Check(mixed.Ways.Count == 1 && mixed.Ways[0].Several && mixed.Ways[0].Uses[0].Name == "Divine Orb" && mixed.Ways[0].Uses.Count == 4, "an anoint and new values in one step: " + names(mixed));
+                Check(fits(raging, clean).Anoint.Count == 0 && fits(raging, raging).Ways.Count == 0, "no new anoint, no liquids");
+            }
+
             // the omen belongs to the reveal
             {
                 Material bone = mats.Named("Preserved Rib"), echo = mats.Get(CraftUse.Echo);

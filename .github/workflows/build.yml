@@ -89,6 +89,7 @@ jobs:
             tablet-mods.json
             gear-data.json
             materials.json
+            anoints.json
             gear-library.json
             trade-stats.json
             search-mods.json

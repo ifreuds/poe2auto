@@ -163,6 +163,7 @@ namespace AutoCraft
             if (before.Rarity != now.Rarity && before.Rarity.Length > 0 && now.Rarity.Length > 0) return "Make it " + now.Rarity.ToLowerInvariant();
             if (came > 0) return came == 1 ? "Add a " + Side(fit.Came[0]) : "Add " + came + " modifiers";
             if (gone > 0) return gone == 1 ? "Remove a " + Side(fit.Gone[0]) : "Remove " + gone + " modifiers";
+            if (fit.Anoint.Count > 0) return "Anoint " + string.Join(" and ", fit.Anoint.ToArray());
             Dictionary<string, string> a = Lines(before), b = Lines(now);
             if (b.Any(x => x.Key.StartsWith("Quality") && (!a.ContainsKey(x.Key) || a[x.Key] != x.Value))) return "Change the quality";
             if (fit.Values > 0) return "New values";
