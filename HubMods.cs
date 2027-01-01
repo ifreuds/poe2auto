@@ -20,6 +20,7 @@ namespace AutoCraft
     public partial class Hub : Window
     {
         string bookKind = "";                                        // "" = the first page
+        string bookLord = "";                                        // desecrated modifiers of this lord only, "" = all
         int bookSection = -1;                                        // -1 = the normal modifiers, else a place in library.Sections
         JewelItem bookItem;                                          // the item it was opened for, null = any item of the type
         GearBase bookBase;                                           // its base, null = not known
@@ -713,7 +714,7 @@ namespace AutoCraft
 
         FrameworkElement BookBody(GearKind k, List<LibraryMod> extras)
         {
-            if (bookSection >= 0) return Ui.Box(Keep("book-extras-" + k.Id + bookSection + (find.Length > 0 ? "?" : ""), BookExtras(extras)), 0, null, 16);
+            if (bookSection >= 0) return Ui.Box(Keep("book-extras-" + k.Id + bookSection + bookLord + (find.Length > 0 ? "?" : ""), BookExtras(extras)), 0, null, 16);
             string search = find.Trim().Length > 1 ? find : ""; // one letter would find nearly everything
             ModSet set = SetOf(k.Id, app.BookLevel, bookBase, bookItem, "", search);
             Func<UIElement, Border> box = e => { Border b = Ui.Box(e, 0, null, 16); b.Padding = new Thickness(6, 0, 4, 6); return b; };
@@ -864,6 +865,7 @@ namespace AutoCraft
             string search = find.Trim().Length > 1 ? find : "";
             foreach (IGrouping<int, LibraryMod> g in extras.Where(e => BookSectionOf(e) == bookSection && Fits(search, e.Text, Book.Plain(e.Text), e.Name, string.Join(" ", e.Tags.ToArray()))).GroupBy(e => e.Section).OrderBy(g => g.Key))
             {
+                if (g.Any(e => e.Lord().Length > 0)) { p.Children.Add(LordList(g.Key, g.ToList())); continue; }
                 p.Children.Add(Ui.Text(library.Sections[g.Key].Name, 16, null, true).At(0, p.Children.Count > 0 ? 12 : 0, 0, 0));
                 p.Children.Add(Ui.Hint(library.Sections[g.Key].How).At(0, 0, 0, 6));
                 List<LibraryMod> l = g.ToList(), a = l.Where(e => e.Affix == "prefix").ToList(), b = l.Where(e => e.Affix != "prefix").ToList();
@@ -872,6 +874,50 @@ namespace AutoCraft
             }
             if (p.Children.Count == 0) p.Children.Add(Ui.Hint("Nothing found in this list."));
             return p.At(18, 8, 14, 8);
+        }
+
+        // Strong colours, apart from the soft ones of the tags and of prefix and suffix.
+        static readonly Dictionary<string, Brush> LordColors = new Dictionary<string, Brush> { { "Amanamu", Ui.Hex("#2fd46f") }, { "Kurgal", Ui.Hex("#ff5fa8") }, { "Ulaman", Ui.Hex("#ffbe1a") } };
+
+        // Desecrated modifiers: the lord in a column of its own, prefixes left, suffixes right, and a choice to see one lord only.
+        FrameworkElement LordList(int section, List<LibraryMod> all)
+        {
+            var who = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
+            foreach (string s in new[] { "" }.Concat(LibraryMod.Lords))
+            {
+                string lord = s;
+                bool on = bookLord == lord;
+                string say = lord.Length > 0 ? lord : "All";
+                int n = all.Count(e => lord.Length == 0 || e.Lord() == lord);
+                Button b = Ui.Raw(Ui.Row(lord.Length > 0 ? Ui.Dot(LordColors[lord]).At(0, 0, 7) : null, Ui.Text(say, 14, on ? Brushes.White : Soft), Ui.Text(n.ToString(), 12, Ui.Dim).At(6)), () => { bookLord = on ? "" : lord; Render(); }, on ? Ui.Picked : Ui.Raised, on ? Ui.Picked : Ui.Hover, Ui.Picked, 10, 32, 10);
+                System.Windows.Automation.AutomationProperties.SetName(b, (lord.Length > 0 ? "Only " + lord : "All lords") + ", " + n + (on ? ", selected" : ""));
+                who.Children.Add(b.At(5));
+            }
+            List<LibraryMod> l = all.Where(e => bookLord.Length == 0 || e.Lord() == bookLord).OrderBy(e => e.Lord(), StringComparer.Ordinal).ToList();
+            return Ui.Col(
+                Ui.Split(Ui.Col(Ui.Text(library.Sections[section].Name, 16, null, true), Ui.Hint(library.Sections[section].How)), who.At(12)).At(0, 0, 0, 4),
+                Ui.Columns(new double[] { 0, 20, 0 }, LordSide(true, l).Top(), null, LordSide(false, l).Top()));
+        }
+
+        FrameworkElement LordSide(bool prefix, List<LibraryMod> all)
+        {
+            List<LibraryMod> l = all.Where(e => e.Affix == "prefix" == prefix).ToList();
+            double[] w = { 90, 0, 44 };
+            TextBlock title = Ui.Text(prefix ? "Prefix" : "Suffix", 18, SideColor(prefix), true);
+            title.Inlines.Add(new Run("\u2002" + l.Count) { FontSize = 13, FontWeight = FontWeights.Normal, Foreground = Ui.Dim });
+            var p = new StackPanel();
+            p.Children.Add(new Border { BorderBrush = Ui.Hover, BorderThickness = new Thickness(0, 0, 0, 1), Padding = new Thickness(8, 4, 8, 4), Margin = new Thickness(0, 0, 0, 3), Child = Ui.Columns(w, Ui.Text("Lord", 13, Ui.Dim), title, Words("Level", 13, Ui.Dim)) });
+            int count = 0;
+            foreach (LibraryMod e in l)
+            {
+                bool low = app.BookLevel > 0 && e.Level > app.BookLevel;
+                TextBlock lord = Cell(e.Lord(), 14, low ? Muted : LordColors[e.Lord()], true);
+                lord.HorizontalAlignment = HorizontalAlignment.Left; lord.Margin = new Thickness(0);
+                TextBlock t = AddTags(GameLine(e.Text, low ? Muted : GameWords, low ? Muted : Ui.Ink), TagOrder(e.Tags), low);
+                p.Children.Add(new Border { Background = count++ % 2 == 0 ? LineBand : Ui.None, Padding = new Thickness(8, 2, 8, 2), Child = Ui.Columns(w, lord, t, Cell(e.Level.ToString(), 14, low ? Ui.Amber : Soft)) });
+            }
+            if (l.Count == 0) p.Children.Add(Ui.Hint(bookLord.Length > 0 ? "None from " + bookLord : "None").At(8, 6));
+            return p;
         }
 
         // What stands for a way to get modifiers, by the place of its section. -1 = the normal ones.

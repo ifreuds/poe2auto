@@ -188,7 +188,7 @@ Everything an item type can get, on the PC and without loading. Open it from the
 - **First page**: all gear types as pictures, armour by Str, Dex and Int. The search finds a modifier in all types and shows which items can have it.
 - **List**: prefixes and suffixes, grouped by theme. Each line reads like on the item. The number at the right is the chance among prefixes or suffixes, hover over a line for the chance among all modifiers. **Level** is the item level that the highest tier needs. Click a line to open its tiers, as many lines as you like, or show them **On the side**.
 - **Tiers**: all tiers side by side. **Item levels**: which level brings a new tier, to choose a base. Click a level to set it.
-- Essences, alloys, bones (desecrated), bloodmarks, runes, corruption and more have their own lists.
+- Essences, alloys, bones (desecrated), bloodmarks, runes, corruption and more have their own lists. **Desecrated** shows the lord (Amanamu, Kurgal or Ulaman) in front of each modifier, and the buttons above the list show one lord only.
 - What your item can't get is grey, with the reason. A yellow level is too high for the item level you set.
 
 Weights are community estimates from poe2db. `~` marks an estimate from a similar item type or modifier, "no data" means that nobody has published one. The coloured words under a modifier are the game's tags; the search finds them too.

@@ -1,2 +1,1 @@
-Price check: sockets are part of the search, and are switched on when the item has more than normal.
-Price check: choose corrupted or not corrupted for gear, jewels and uniques.
+Mod book, Desecrated: the lord (Amanamu, Kurgal or Ulaman) has its own column and colour now, and you can show one lord only.

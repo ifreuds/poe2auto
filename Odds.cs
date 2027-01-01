@@ -30,6 +30,11 @@ namespace AutoCraft
 
         public List<string> Tags { get; set; }   // as in JewelMod
 
+        public static readonly string[] Lords = { "Amanamu", "Kurgal", "Ulaman" };
+
+        // The lord of the Well a desecrated modifier belongs to ("of Kurgal", "Kurgal's"), "" for all the others.
+        public string Lord() { return Lords.FirstOrDefault(l => Name == "of " + l || Name == l + "'s") ?? ""; }
+
         public LibraryMod() { Affix = ""; Name = ""; Text = ""; Groups = new List<string>(); Tags = new List<string>(); }
     }
 

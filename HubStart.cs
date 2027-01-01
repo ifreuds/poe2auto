@@ -463,6 +463,13 @@ namespace AutoCraft
             if (bookLevelBox.Text != levelBefore) throw new Exception("the item level takes 881");
             OpenBook("Two-hand sword", 70, jewelMods.Base("Greatsword"), Seen()); modsOpen.Add("prefix: Adds # to # Fire Damage"); take("65-book-item"); modsOpen.Clear();
             foreach (int at in library.For(bookKind).Select(e => BookSectionOf(e)).Distinct().ToList()) { bookSection = at; take("66-book-other-" + at); }
+            app.BookLevel = 82; bookSection = library.Sections.FindIndex(s => s.Name == "Desecrated");
+            foreach (string kind in new[] { "Amulet", "Body armour Grasping", "Wand Fire" })
+            {
+                bookKind = kind; root.Width = 1920; root.Height = 1010; take("67-lords-" + kind.Split(' ')[0] + "-big");
+                root.Width = MenuWidth + PageWidth; root.Height = 740; take("67-lords-" + kind.Split(' ')[0]);
+            }
+            bookKind = "Amulet"; bookLord = "Kurgal"; take("67-lords-one"); bookLord = "";
             bookSection = -1; app.BookLevel = 82; page = "jewel";
             UseKind("Wand Fire"); jewel.Now().Add(new JewelWanted { Mod = jewelMods.For("Wand Fire").First(m => library.Weight("Wand Fire", m, 1) == 0).Id() }); take("66-no-weight");
             jewel.Kind = "Amulet"; seen = null;
