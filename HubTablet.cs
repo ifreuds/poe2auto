@@ -149,7 +149,27 @@ namespace AutoCraft
             return cost;
         }
 
-        TabletPlan MakePlan(TabletConfig c) { return new TabletPlan(c.List, tabMods, tabOdds, c.InChaos, OrbCost(), c.PricesOf(c.List, tabMods)); }
+        TabletPlan lastPlan; string lastPlanOf;
+
+        // A page asks for the plan many times. It is only worked out again when a mark, a price or something else in it changed.
+        TabletPlan MakePlan(TabletConfig c)
+        {
+            TabletList l = c.List;
+            List<TabletPrice> prices = c.PricesOf(l, tabMods);
+            Dictionary<string, double> cost = OrbCost();
+            var s = new System.Text.StringBuilder();
+            Action<object> add = o => s.Append(o).Append(';');
+            Func<object, int> who = o => o == null ? 0 : System.Runtime.CompilerServices.RuntimeHelpers.GetHashCode(o);
+            Action<TabletPrice> price = p => { add(who(p)); add(c.InChaos(p).ToString("R")); add(p.Price); add(p.Magic); add(p.ByHand); foreach (WantedMod w in p.Mods) { add(w.Mod); add(w.Min); } s.Append('\n'); };
+            add(who(l)); add(who(tabMods)); add(who(tabOdds)); add(l.Type); add(l.StopMagic);
+            foreach (TabletPrice p in new[] { l.Normal, l.Magic, l.Nothing }.Concat(prices)) price(p);
+            foreach (TabletMark m in l.Marks) { add(m.Mod); add(m.Level); add(m.High); }
+            foreach (KeyValuePair<string, string> o in l.Own) { add(o.Key); add(o.Value); }
+            foreach (KeyValuePair<string, double> o in cost) { add(o.Key); add(o.Value); }
+            string now = s.ToString();
+            if (lastPlan == null || lastPlanOf != now) { lastPlan = new TabletPlan(l, tabMods, tabOdds, c.InChaos, cost, prices); lastPlanOf = now; }
+            return lastPlan;
+        }
 
         // ---------- the pages ----------
 

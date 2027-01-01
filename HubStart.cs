@@ -332,7 +332,8 @@ namespace AutoCraft
             if (aged.League != app.League || IsOld(aged)) throw new Exception("still right did not date the price");
             aged.Date = agedDate; aged.League = agedLeague; Date(tab.List.Normal); view = "lists"; take("27-tab-lists-one"); tab.Shared.Clear();
             view = "worth"; take("25-tab-result");
-            var clock2 = System.Diagnostics.Stopwatch.StartNew(); for (int i = 0; i < 10; i++) MakePlan(tab); Console.WriteLine("a tablet plan takes " + clock2.ElapsedMilliseconds / 10.0 + " ms");
+            var clock2 = System.Diagnostics.Stopwatch.StartNew(); for (int i = 0; i < 10; i++) { lastPlan = null; MakePlan(tab); } Console.WriteLine("a tablet plan takes " + clock2.ElapsedMilliseconds / 10.0 + " ms");
+            ManyPrices();
             // past runs
             OpenPast(tab.List.Type); take("30-tab-past-one");
             if (pastRuns.Count != 1 || pastRuns[0].Count != 60 || Math.Abs(pastRuns[0].More - MakePlan(tab).Total(tab.List.Last).More) > 0.01) throw new Exception("the run is not in the list of the past runs");

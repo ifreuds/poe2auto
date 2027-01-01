@@ -96,6 +96,29 @@ namespace AutoCraft
 
         // ---------- how the app picks the orb ----------
 
+        // Part of the check on Windows: how long the tablet pages take with a few hundred prices.
+        void ManyPrices()
+        {
+            List<TabletPrice> own = tab.List.Prices;
+            string was = view;
+            List<TabletMod> pre = tabMods.For(tab.List.Type).Where(m => m.IsPrefix).ToList(), suf = tabMods.For(tab.List.Type).Where(m => !m.IsPrefix).ToList();
+            foreach (int many in new[] { 100, 300, 1000 })
+            {
+                var dice = new Random(5);
+                tab.List.Prices = new List<TabletPrice>();
+                for (int i = 0; i < many; i++)
+                    tab.List.Put(new TabletPrice { Price = 5 + dice.Next(200), Coin = TabletConfig.Chaos, Date = DateTime.Now.ToString("yyyy-MM-dd"), League = app.League, Mods = pre.OrderBy(m => dice.Next()).Take(2).Concat(suf.OrderBy(m => dice.Next()).Take(2)).OrderBy(m => dice.Next()).Take(2 + dice.Next(3)).Select(m => new WantedMod { Mod = m.Text, Min = m.HasRange ? m.Lowest + (m.Highest - m.Lowest) * dice.Next(4) / 4 : 0 }).ToList() });
+                lastPlan = null;
+                var clock = System.Diagnostics.Stopwatch.StartNew();
+                int kept = MakePlan(tab).Prices.Count;
+                string say = tab.List.Prices.Count + " tablet prices, " + kept + " count: plan " + clock.ElapsedMilliseconds + " ms";
+                if (kept != tab.List.Prices.Count) throw new Exception(say);
+                foreach (string page2 in new[] { "prices", "craft", "found", "plan", "orbs", "numbers", "worth" }) { view = page2; clock.Restart(); Render(); UpdateLayout(); say += ", " + page2 + " " + clock.ElapsedMilliseconds; }
+                Console.WriteLine(say);
+            }
+            tab.List.Prices = own; view = was; Render(); UpdateLayout();
+        }
+
         FrameworkElement OrbsPage()
         {
             TabletList l = tab.List;
