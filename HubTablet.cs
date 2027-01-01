@@ -867,7 +867,7 @@ namespace AutoCraft
             fill();
             var left = Ui.Col(Ui.Text("Your saved prices", 18, null, true), Ui.Hint("Change one here and the plan follows. An empty field removes it.").At(0, 2, 0, 8));
             int before = l.Prices.Count(p => p.Price > 0 && p.League != app.League);
-            if (before > 0) left.Children.Add(Ui.Text(Many(before, "price") + (before == 1 ? " is" : " are") + " from another league, listed first. " + (before == 1 ? "It still counts" : "They still count") + " until you change them.", 14, Ui.Amber).At(0, 0, 0, 8));
+            if (before > 0) left.Children.Add(Ui.Text(Many(before, "price") + (before == 1 ? " is" : " are") + " from another league, listed first. " + (before == 1 ? "It still counts until you change it." : "They still count until you change them."), 14, Ui.Amber).At(0, 0, 0, 8));
             List<TabletPrice> used = MakePlan(tab).Prices;
             left.Children.Add(Ui.Row(Ui.Add("Add a combination", StartMix), Link("Share", () => ShareBook(l))).At(-10, 0, 0, 4));
             if (l.Prices.Count == 0) left.Children.Add(Ui.Text("None yet. They come from step 3, or add one by hand.", 16, Ui.Dim).At(0, 4, 0, 12));
