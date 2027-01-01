@@ -187,6 +187,8 @@ The older window for amulets still opens with `AutoCraft.exe /gear`.
 
 Everything an item type can get, on the PC and without loading. Open it from the menu, or with **Open in the mod book** in Chaos rolling, which brings your item along. F8 reads the item in the middle slot of the currency tab, without a click.
 
+**Find one to buy** turns the list into a search: click a tier to pick a modifier from that tier on, choose a base and the lowest item level if you like, and **Search trade site** opens the search in your browser. With **Any element**, resistances and added damage of the same tier count whatever their element, like in the price check.
+
 - **First page**: all gear types as pictures, armour by Str, Dex and Int. The search finds a modifier in all types and shows which items can have it.
 - **List**: prefixes and suffixes, grouped by theme. Each line reads like on the item. The number at the right is the chance among prefixes or suffixes, hover over a line for the chance among all modifiers. **Level** is the item level that the highest tier needs. Click a line to open its tiers, as many lines as you like, or show them **On the side**.
 - **Tiers**: all tiers side by side. **Item levels**: which level brings a new tier, to choose a base. Click a level to set it.

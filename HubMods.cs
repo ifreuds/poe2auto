@@ -612,11 +612,15 @@ namespace AutoCraft
             List<LibraryMod> extras = library.For(k.Id);
             if (bookSection >= 0 && extras.All(e => BookSectionOf(e) != bookSection)) bookSection = -1;
             ContentControl body = null;
-            Action<ContentControl> fill = c => c.Content = BookBody(k, extras);
+            buyBar = buying ? new ContentControl { Focusable = false } : null;
+            Action<ContentControl> fill = c => { buySee.Clear(); if (buying) BuyFindAlike(); c.Content = BookBody(k, extras); BuyDrawBar(); };
             body = Sized(fill);
             Action again = () => fill(body);
 
             // the type, and the ones next to it
+            Button buy = Ui.Raw(Ui.Row(Ui.Line(buying ? Ui.Cross : PriceIcon, 18, Ui.Ember).At(0, 0, 8), Ui.Text(buying ? "Close trade search" : "Find one to buy", 15)), () => { buying = !buying; Render(); }, Ui.Raised, Ui.Hover, Ui.Picked, 12, 38, 12);
+            buy.VerticalAlignment = VerticalAlignment.Center;
+            buy.ToolTip = buying ? null : "Pick modifiers and tiers, then search the trade site for them";
             Button all = Ui.Raw(Ui.Row(Ui.Line(Ui.Back, 18).At(0, 0, 6), Ui.Text("All items", 15)), () => { BookType(""); find = ""; Render(); }, Ui.Raised, Ui.Hover, Ui.Picked, 12, 38, 12);
             GearBase face = bookBase ?? Book.Face(jewelMods, k.Id);
             Image pic = Icons.Gear(face.Art, k.Type, 38);
@@ -636,14 +640,14 @@ namespace AutoCraft
                 System.Windows.Automation.AutomationProperties.SetName(b, Book.Name(o) + (on ? ", selected" : ""));
                 near.Children.Add(b.At(1, 0, 1));
             }
-            var head = Ui.Split(Ui.Row(all, pic.At(16, 0, 12), name), near.At(16));
+            var head = Ui.Split(Ui.Row(all, pic.At(16, 0, 12), name, buy.At(20)), near.At(16));
 
             // search, item level, how to see it
             bool list = bookSection < 0 && app.BookView != "tiers" && app.BookView != "levels";
             var tools = new DockPanel { LastChildFill = true };
             var right = Ui.Seg(bookSection >= 0 ? "" : list ? "list" : app.BookView, v => { app.BookView = v; bookSection = -1; Changed(); }, "list", "List", "tiers", "Tiers", "levels", "Item levels").At(12);
-            DockPanel.SetDock(right, Dock.Right); tools.Children.Add(right);
-            if (list)
+            if (!buying) { DockPanel.SetDock(right, Dock.Right); tools.Children.Add(right); }
+            if (list && !buying)
             {
                 Func<bool> any = () => jewelMods.For(k.Id).Any(m => modsOpen.Contains(m.Id()));
                 Button open = null;
@@ -657,7 +661,7 @@ namespace AutoCraft
                 if (!app.BookSide) { DockPanel.SetDock(open, Dock.Right); tools.Children.Add(open.At(8)); }
                 DockPanel.SetDock(how, Dock.Right); tools.Children.Add(how);
             }
-            Grid first = Ui.Columns(new double[] { 0, 12, 214 }, BookSearch("Search", again), null, BookLevel(again));
+            Grid first = Ui.Columns(new double[] { 0, 12, 214 }, BookSearch("Search", again), null, buying ? null : BookLevel(again));
             first.ColumnDefinitions[0].MaxWidth = 460;
             tools.Children.Add(first);
 
@@ -675,7 +679,7 @@ namespace AutoCraft
 
             string from, note = bookSection >= 0 ? "A yellow level is too high for this item." : jewelMods.For(k.Id).Any(m => library.Weight(k.Id, m, 1) < 0) ? "~ is an estimate from similar items or modifiers. A yellow level is too high for this item." : "Prefix % and Suffix % count one side. Hover over a line for its part of all modifiers. A yellow level is too high.";
             if (bookSection >= 0 && library.Borrowed.TryGetValue(k.Id, out from)) note = "There is no list for exactly this type, so it is the one of similar items. A few may not fit.";
-            return Page(Ui.Col(head.At(0, 0, 0, 6), tools.At(0, 0, 0, 7), tabs.At(0, 0, 0, 3)), WithFoot(body, BookFoot(note)));
+            return Page(Ui.Col(head.At(0, 0, 0, 6), tools.At(0, 0, 0, 7), tabs.At(0, 0, 0, 3)), WithFoot(body, Ui.Col(buyBar, BookFoot(buying ? "A faded tick counts too, because any element is allowed." : note))));
         }
 
         const int MaxLevel = 100;
@@ -716,8 +720,9 @@ namespace AutoCraft
         {
             if (bookSection >= 0) return Ui.Box(Keep("book-extras-" + k.Id + bookSection + bookLord + (find.Length > 0 ? "?" : ""), BookExtras(extras)), 0, null, 16);
             string search = find.Trim().Length > 1 ? find : ""; // one letter would find nearly everything
-            ModSet set = SetOf(k.Id, app.BookLevel, bookBase, bookItem, "", search);
+            ModSet set = buying ? SetOf(k.Id, 0, null, null, "", search) : SetOf(k.Id, app.BookLevel, bookBase, bookItem, "", search); // another item can have what this one can't
             Func<UIElement, Border> box = e => { Border b = Ui.Box(e, 0, null, 16); b.Padding = new Thickness(6, 0, 4, 6); return b; };
+            if (buying) return Ui.Columns(new double[] { 0, 14, 0 }, box(BuyList(true, set)), null, box(BuyList(false, set)));
             if (app.BookView == "tiers" || app.BookView == "levels") return box(app.BookView == "tiers" ? TierTable(set) : LevelTable(set));
             if (!app.BookSide)
             {
@@ -906,15 +911,15 @@ namespace AutoCraft
             TextBlock title = Ui.Text(prefix ? "Prefix" : "Suffix", 18, SideColor(prefix), true);
             title.Inlines.Add(new Run("\u2002" + l.Count) { FontSize = 13, FontWeight = FontWeights.Normal, Foreground = Ui.Dim });
             var p = new StackPanel();
-            p.Children.Add(new Border { BorderBrush = Ui.Hover, BorderThickness = new Thickness(0, 0, 0, 1), Padding = new Thickness(8, 4, 8, 4), Margin = new Thickness(0, 0, 0, 3), Child = Ui.Columns(w, Ui.Text("Lord", 13, Ui.Dim), title, Words("Level", 13, Ui.Dim)) });
+            p.Children.Add(new Border { BorderBrush = Ui.Hover, BorderThickness = new Thickness(0, 0, 0, 1), Padding = new Thickness(buying ? 8 + BuyTickWide : 8, 4, 8, 4), Margin = new Thickness(0, 0, 0, 3), Child = Ui.Columns(w, Ui.Text("Lord", 13, Ui.Dim), title, Words("Level", 13, Ui.Dim)) });
             int count = 0;
             foreach (LibraryMod e in l)
             {
-                bool low = app.BookLevel > 0 && e.Level > app.BookLevel;
+                bool low = !buying && app.BookLevel > 0 && e.Level > app.BookLevel;
                 TextBlock lord = Cell(e.Lord(), 14, low ? Muted : LordColors[e.Lord()], true);
                 lord.HorizontalAlignment = HorizontalAlignment.Left; lord.Margin = new Thickness(0);
                 TextBlock t = AddTags(GameLine(e.Text, low ? Muted : GameWords, low ? Muted : Ui.Ink), TagOrder(e.Tags), low);
-                p.Children.Add(new Border { Background = count++ % 2 == 0 ? LineBand : Ui.None, Padding = new Thickness(8, 2, 8, 2), Child = Ui.Columns(w, lord, t, Cell(e.Level.ToString(), 14, low ? Ui.Amber : Soft)) });
+                p.Children.Add(BuyExtra(e, new Border { Background = count++ % 2 == 0 ? LineBand : Ui.None, Padding = new Thickness(8, 2, 8, 2), Child = Ui.Columns(w, lord, t, Cell(e.Level.ToString(), 14, low ? Ui.Amber : Soft)) }));
             }
             if (l.Count == 0) p.Children.Add(Ui.Hint(bookLord.Length > 0 ? "None from " + bookLord : "None").At(8, 6));
             return p;
@@ -933,12 +938,12 @@ namespace AutoCraft
 
         UIElement ExtraRow(LibraryMod e, bool band)
         {
-            bool low = app.BookLevel > 0 && e.Level > app.BookLevel;
+            bool low = !buying && app.BookLevel > 0 && e.Level > app.BookLevel;
             TextBlock t = GameLine(e.Text, low ? Muted : GameWords, low ? Muted : Ui.Ink);
             t.Inlines.Add(new Run("\u2002" + e.Name) { Foreground = low ? Muted : Soft, FontSize = 12 });
             AddTags(t, TagOrder(e.Tags), low);
             bool prefix = e.Affix == "prefix";
-            return new Border { Background = band ? LineBand : Ui.None, Padding = new Thickness(8, 2, 8, 2), Child = Ui.Columns(new double[] { 0, 46, 58 }, t, e.Affix.Length == 0 ? null : Words(prefix ? "Prefix" : "Suffix", 13, SideColor(prefix)), Words(e.Level > 1 ? "level " + e.Level : "", 13, low ? Ui.Amber : Ui.Dim)) };
+            return BuyExtra(e, new Border { Background = band ? LineBand : Ui.None, Padding = new Thickness(8, 2, 8, 2), Child = Ui.Columns(new double[] { 0, 46, 58 }, t, e.Affix.Length == 0 ? null : Words(prefix ? "Prefix" : "Suffix", 13, SideColor(prefix)), Words(e.Level > 1 ? "level " + e.Level : "", 13, low ? Ui.Amber : Ui.Dim)) });
         }
     }
 
