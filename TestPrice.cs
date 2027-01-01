@@ -182,6 +182,18 @@ namespace AutoCraft
             s.Rows[0].On = true; s.Rows[0].Set(PriceSearch.ThisRoll);
             Check(Json(s).Contains("\"value\":{\"min\":45}"), "and a roll can be asked for");
 
+            // sockets: one more than normal makes the price
+            Func<string, string, string, PriceSearch> holes = (cls, on, sockets) => PriceSearch.Of("Item Class: " + cls + "\r\nRarity: Rare\r\nTest Name\r\n" + on + "\r\n--------\r\nSockets: " + sockets + " \r\n--------\r\nItem Level: 82\r\n--------\r\n" + Block("Prefix", 1, "+100 to maximum Life"), mods, stats, new string[0]).With(stats);
+            s = holes("Helmets", "Fierce Greathelm", "S S");
+            Check(Json(s).Contains("\"equipment_filters\":{\"filters\":{\"rune_sockets\":{\"min\":2}},\"disabled\":false}") && s.Key().Contains("Sockets 2"), "two sockets on a helmet: " + Json(s));
+            s.SetAll(PriceSearch.AnyRoll);
+            Check(Json(s).Contains("\"rune_sockets\":{\"min\":2}"), "any roll leaves the sockets alone");
+            Check(!Json(holes("Helmets", "Fierce Greathelm", "S")).Contains("rune_sockets") && !Json(holes("Body Armours", "Full Plate", "S S")).Contains("rune_sockets") && Json(holes("Body Armours", "Full Plate", "S S S")).Contains("\"rune_sockets\":{\"min\":3}"), "the normal number is not asked for");
+            s.SameCorrupted = true;
+            Check(Json(s).Contains("\"corrupted\":{\"option\":\"false\"}"), "only ones that are not corrupted");
+            s = PriceSearch.Of("Item Class: Helmets\r\nRarity: Unique\r\nBlood Price\r\nFierce Greathelm\r\n--------\r\nSockets: S S \r\n--------\r\nItem Level: 81\r\n--------\r\n{ Unique Modifier }\r\n74(80-100)% increased Armour\r\n{ Unique Modifier }\r\n+200(180-220) to maximum Life\r\n{ Unique Modifier }\r\nBlood Magic\r\n--------\r\nCorrupted\r\n", mods, stats, new string[0]).With(stats);
+            Check(s.Rows.Count == 3 && s.Rows.All(r => !r.On) && s.Rows[0].Note == "Rolls 80 to 100, changed by corruption" && s.Rows[1].Note == "Rolls 180 to 220" && s.Rows[2].Note == "Unique modifier" && Json(s).Contains("\"rune_sockets\":{\"min\":2}") && !Json(s).Contains("stat_"), "a corrupted unique with two sockets: " + Json(s));
+
             // local or global: the same text, another id
             Func<string, string, string, string> asks = (cls, on, line) => { PriceSearch q = Read(cls, on, Block("Prefix", 1, line)); foreach (PriceRow r in q.Rows) r.On = true; return Json(q); };
             Check(asks("Boots", "Vaal Greaves", "98% increased Armour").Contains("explicit.stat_1062208444") && asks("Amulets", "Gold Amulet", "30% increased Armour").Contains("explicit.stat_2866361420"), "increased armour on boots is local, on an amulet global");
