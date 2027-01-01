@@ -532,10 +532,21 @@ namespace AutoCraft
             return l.OrderBy(a => a.Few).ThenByDescending(a => a.Lose + a.Pay).ToList();
         }
 
-        // The best first, nothing good at the end.
-        public static List<TabletKind> InOrder(IEnumerable<TabletKind> l)
+        // 0 = worth a price, 1 = known to sell below a normal tablet, 2 = only one good modifier and no price, 3 = nothing good.
+        public int Part(TabletKind k)
         {
-            return l.Distinct().OrderByDescending(k => k.Good).ThenByDescending(k => k.Worth).ThenByDescending(k => k.Own != null).ThenByDescending(k => k.Mods.Count).ThenBy(k => k.Has).ThenBy(k => k.Magic).ToList();
+            return !k.Good ? 3 : Below(k) ? 1 : k.Own != null || k.Sure > 0 || k.Mods.Count > 1 || k.Mods.Any(m => list.LevelOf(m.Mod) == TabletMark.Top) ? 0 : 2;
+        }
+
+        // The one order for the tab, its picture and the list next to it: the best first, nothing good at the end.
+        public List<TabletKind> InOrder(IEnumerable<TabletKind> l) { return ByWorth(l).OrderBy(k => Part(k)).ToList(); }
+
+        // Typed in with the same price: they lie in one piece, so a whole column can be listed at once.
+        public static bool SamePrice(TabletKind a, TabletKind b) { return a.Own != null && b.Own != null && a.Own.Price == b.Own.Price && a.Own.Coin == b.Own.Coin; }
+
+        static List<TabletKind> ByWorth(IEnumerable<TabletKind> l)
+        {
+            return l.Distinct().OrderByDescending(k => k.Good).ThenByDescending(k => k.Worth).ThenByDescending(k => k.Own != null).ThenBy(k => k.Own == null ? "" : k.Own.Coin, StringComparer.Ordinal).ThenByDescending(k => k.Mods.Count).ThenBy(k => k.Has).ThenBy(k => k.Magic).ToList();
         }
 
         List<Row> MagicRows()

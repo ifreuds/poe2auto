@@ -298,7 +298,7 @@ namespace AutoCraft
             {
                 // the best price first, each group in one piece
                 int last = -1; long was = 0;
-                List<TabletKind> order = TabletPlan.InOrder(all.Select(x => Parsed(x)).Where(i => c.Finished(i, mods)).Select(i => c.Plan.Kind(i)));
+                List<TabletKind> order = c.Plan.InOrder(all.Select(x => Parsed(x)).Where(i => c.Finished(i, mods)).Select(i => c.Plan.Kind(i)));
                 foreach (FakeTabletGame.Item x in all)
                 {
                     TabletItem it = Parsed(x);
@@ -384,7 +384,7 @@ namespace AutoCraft
             Func<int, string[], TabletKind> kind = (roll, texts) => c.Plan.Kind(rare(roll, texts));
             var o = new[] { Omens }; var ob = new[] { Omens, Brimming }; var ab = new[] { Again, Brimming }; var ao = new[] { Again, Omens }; var aob = new[] { Again, Omens, Brimming };
             Check(!kind(0, new[] { Brimming, Exp }).Good && kind(40, ob).Mods.Count == 2 && kind(40, o).Mods.Count == 1, "kinds: a companion alone is nothing good, next to a good one it counts");
-            List<TabletKind> order = TabletPlan.InOrder(new[] { kind(40, o), kind(0, new[] { Brimming }), kind(40, aob), kind(40, ob), kind(0, ab), kind(40, ao) });
+            List<TabletKind> order = c.Plan.InOrder(new[] { kind(40, o), kind(0, new[] { Brimming }), kind(40, aob), kind(40, ob), kind(0, ab), kind(40, ao) });
             Check(order.Select(k => k.Mods.Count).SequenceEqual(new[] { 3, 2, 2, 2, 1, 0 }) && order[1] == kind(40, ao), "kinds: without a price the marks decide the order");
             Check(c.Next(rare(40, o), mods) == Orbs.Exalted && c.Plan.Rows.Any(r => r.Choice == TabletPlan.Regal) && c.Plan.Rows.Any(r => r.Choice == TabletPlan.Alchemy) && c.MissingSetup(false, false, mods).All(m => m != "a good modifier"), "marks are enough to craft, no price is needed");
             Check(order.All(k => k.Sure == 0 && k.Own == null), "kinds: a guess is never called a price");
@@ -460,6 +460,12 @@ namespace AutoCraft
             Check(of(wide.Lowest) != of(wide.Highest) && of(wide.Lowest).Same.Count == 0, "different prices: two groups");
             l.Prices[1].Price = 10; Plan(c);
             Check(of(wide.Lowest) == of(wide.Highest) && of(wide.Lowest).Same.Count == 1 && of(wide.Highest).Mods[0].Min == 0, "the same price for high rolls: one group");
+            // combinations with the same price lie next to each other, the ones below a normal tablet behind the others
+            l.Prices[1].Price = 30; l.Put(dated(P(20, false, W(wide.Text, 0), W(me, 0)))); l.Put(dated(P(3, false, W(me, 0)))); l.Put(dated(P(30, false, W(me, 0), W(four, 0)))); Plan(c);
+            TabletItem[] items = { roll(0, new[] { me }), roll(wide.Lowest, new[] { wide.Text }), roll(wide.Lowest, new[] { wide.Text, me }), roll(wide.Highest, new[] { wide.Text }), roll(0, new[] { me, four }) };
+            List<TabletKind> line = c.Plan.InOrder(items.Select(x => c.Plan.Kind(x)));
+            Check(line.Select(k => k.Sure).SequenceEqual(new double[] { 30, 30, 20, 10, 3 }) && TabletPlan.SamePrice(line[0], line[1]) && !TabletPlan.SamePrice(line[1], line[2]), "order: both with 30 side by side, then 20, 10, and the one below a normal tablet");
+            l.Prices.RemoveRange(2, 3); l.Prices[1].Price = 10; Plan(c);
             BookTests(l, dated, me);
             SharedTests(me);
             l = new TabletList { Type = "Abyss", Normal = P(7, false) }; l.Mark(me, TabletMark.Good); l.Put(P(3, false, W(me, 0))); l.Put(P(3, false, W(me, 0), W(pits, 0))); c = Config(l);
@@ -772,6 +778,15 @@ namespace AutoCraft
             Check(link.StartsWith("https://www.pathofexile.com/trade2/search/poe2/Test%20%28PL1%29/H4sI") || link.StartsWith("https://www.pathofexile.com/trade2/search/poe2/Test%20(PL1)/H4sI"), "the link has the league and the packed search");
             Check(json.Contains("\"type\":\"Ritual Tablet\"") && json.Contains("pseudo_number_of_uses_remaining\",\"value\":{\"min\":10}") && json.Contains("stat_4219853180\",\"value\":{\"min\":60}") && json.Contains("stat_2282052746\",\"value\":{\"max\":-25}"), "it asks for the type, the uses and both modifiers with their rolls");
 
+            // one price, one column
+            {
+                TabletList flat = Abyss(); foreach (TabletPrice p in flat.Prices) { p.Price = 30; p.Coin = TabletConfig.Chaos; }
+                c = Config(flat); FakeTabletGame g = Game(c, 100, 3); TabletRunner r = Runner(c, g);
+                string end = Try(r, true, true), bad = Wrong(c, g, 100);
+                List<TabletGroup> same = r.Groups.Where(x => x.Count > 0 && x.Priced).OrderBy(x => x.Start).ToList();
+                Check(end == "" && bad == "" && same.Count > 1 && Enumerable.Range(1, same.Count - 1).All(i => same[i].Start == same[i - 1].Start + same[i - 1].Count), "the same price shares a column: " + same.Count + " combinations in one piece, " + string.Join(" ", same.Select(x => x.Start + "+" + x.Count).ToArray()) + " " + end + bad);
+            }
+
             for (int seed = 0; seed < 40; seed++)
             {
                 c = Config(Abyss()); c.List.Gaps = new[] { TabletLayout.Auto, TabletLayout.One, TabletLayout.None, TabletLayout.Auto }[seed % 4];
@@ -826,7 +841,7 @@ namespace AutoCraft
                 TabletRunner r = Runner(c, g, lines.Add);
                 long t0 = 0; Action<string> on = r.OnProgress; r.OnProgress = p => { if (t0 == 0 && p.StartsWith("Looking")) t0 = g.NowMs; on(p); };
                 string end = Try(r, true, true), bad = end == "" ? Wrong(c, g, count, true, things) : g.Tabs["source"].Concat(g.Inv).Concat(new[] { g.OnCursor }).Count(x => x != null && x.Orb == null && x.Id < 90000) == count ? "" : "tablets lost";
-                int want = Math.Min(144 - count, r.Groups.Count(x => x.Count > 0) - 1);
+                int want = Math.Min(144 - count, r.Stacks - 1);
                 if (end == "" && r.Note == "" && scrollsIn(g) != want) bad += " " + scrollsIn(g) + " scrolls, not " + want;
                 if (end != "" && (seed < 40 || !end.StartsWith("Some tablets did not move") && !end.Contains("cursor may hold")) || bad != "" && !end.Contains("cursor may hold")) { Check(false, "scrolls, seed " + seed + ": " + end + " " + bad); foreach (string line in lines.Skip(lines.Count - 6)) Console.WriteLine("        " + line); }
                 if (seed < 5) Console.WriteLine("      scrolls, " + count + " tablets: " + (g.NowMs - t0) / 1000 + " simulated s to sort");
