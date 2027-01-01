@@ -194,6 +194,7 @@ Fractured Item
 
             Check(mods.Kinds.All(k => lib.Weights.ContainsKey(k.Id) && mods.For(k.Id).All(m => lib.Weights[k.Id].ContainsKey(m.Id()) && lib.Weights[k.Id][m.Id()].Count == m.Tiers.Count)), "the weights fit the modifier list");
             Check(mods.Kinds.All(k => lib.For(k.Id).Count > 20) && lib.Extras.All(e => e.Text.Length > 0 && e.Section < lib.Sections.Count), "every type has modifiers from other ways (" + lib.Extras.Count + ")");
+            Check(lib.Extras.All(e => (lib.Sections[e.Section].Name == "Desecrated") == (e.Lord().Length > 0)), "every desecrated modifier has its lord, no other has one");
             Check(mods.For("Ring").All(m => m.Groups.Count > 0), "every modifier has its group");
 
             // by hand: with a full item and one target the chance is half the share on its own side
