@@ -278,9 +278,9 @@ namespace AutoCraft
             o = tab.List.Last;
             // one tablet of the picture
             view = "found"; Render(); UpdateLayout();
-            TabletSeen one = CameOut(MakePlan(tab)).First(x => x.Kind.Good).All[0];
-            toast.Child = TabletCard(one, () => { }); take("27-tab-slot"); Press(this, "Add price");
-            if (mix == null || mix.Mods.Count != one.Item.Mods.Count || mixFrom != "found") throw new Exception("the tablet is not on the combination page");
+            TabletSeen square = CameOut(MakePlan(tab)).First(x => x.Kind.Good).All[0];
+            toast.Child = TabletCard(square, () => { }); take("27-tab-slot"); Press(this, "Add price");
+            if (mix == null || mix.Mods.Count != square.Item.Mods.Count || mixFrom != "found") throw new Exception("the tablet is not on the combination page");
             toast.Child = null; take("27-tab-slot-add"); Press(this, "Cancel");
             if (view != "found" || mix != null) throw new Exception("cancel does not go back to the picture");
             // shared combinations
