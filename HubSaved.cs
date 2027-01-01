@@ -114,7 +114,7 @@ namespace AutoCraft
                 string say = tab.List.Prices.Count + " tablet prices, " + kept + " count: plan " + clock.ElapsedMilliseconds + " ms";
                 if (kept != tab.List.Prices.Count) throw new Exception(say);
                 foreach (string page2 in new[] { "prices", "craft", "found", "plan", "orbs", "numbers", "worth" }) { view = page2; clock.Restart(); Render(); UpdateLayout(); say += ", " + page2 + " " + clock.ElapsedMilliseconds; }
-                Console.WriteLine(say);
+                System.IO.File.AppendAllText(System.IO.Path.Combine(ShotDir, "times-tablets.txt"), say + " ms\r\n");
             }
             tab.List.Prices = own; view = was; Render(); UpdateLayout();
         }

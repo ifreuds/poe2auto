@@ -1,3 +1,1 @@
-Mod book: press "Find one to buy", click the tiers you want, and the trade site opens with the search filled in.
-Mod book: "Any element" also finds resistances and added damage of the same tier, and you can choose a base and an item level.
-Price check: modifiers like "60-56% reduced Poison Duration" now search from the lower number.
+Tablets: all your prices count now. Before, the app silently left out the cheapest ones when a list had more than 64 different modifiers and lowest rolls.
