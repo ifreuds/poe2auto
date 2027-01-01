@@ -31,12 +31,14 @@ namespace AutoCraft
             var head = Ui.Split(Ui.Col(Ui.Text("Saved prices", 22, null, true), Ui.Hint("What you typed in for " + l.Type + " tablets. The app sorts your tab by them.")), links.Top());
 
             var rows = Ui.Col();
-            Action<string, string, Brush, IEnumerable<TabletPrice>> part = (title, hint, ink, prices) =>
+            var used = new HashSet<TabletPrice>(plan0.Prices);
+            Action<string, string, Brush, List<TabletPrice>> part = (title, hint, ink, all) =>
             {
-                List<TabletPrice> all = prices.ToList();
                 if (all.Count == 0) return;
                 rows.Children.Add(Ui.Row(Ui.Text(title, 16, ink, true), Ui.Hint(hint).At(10, 1)).At(2, rows.Children.Count == 0 ? 0 : 16, 0, 8));
-                foreach (TabletPrice p in all) rows.Children.Add(pool.Contains(p) ? SharedLine(p) : SavedLine(p, plan0, ended));
+                var lines = new StackPanel();
+                FillRows(lines, "planprices", 56, all.Select(p => (Func<UIElement>)(() => all == pool ? SharedLine(p) : SavedLine(p, used.Contains(p), ended))).ToList());
+                rows.Children.Add(lines);
             };
             if (own.Count + pool.Count == 0)
                 rows.Children.Add(Ui.Col(Ui.Text("No prices yet", 20, null, true).Center(), Ui.Text("They come from step 3, after a run. You can also add a combination you know by hand.", 15, Ui.Dim).Center().At(0, 6)).At(0, 60));
@@ -52,10 +54,10 @@ namespace AutoCraft
         }
 
         // One price: what is on the tablet, when it was typed in, and the field.
-        FrameworkElement SavedLine(TabletPrice p, TabletPlan plan, Action ended)
+        FrameworkElement SavedLine(TabletPrice p, bool used, Action ended)
         {
             TabletList l = tab.List;
-            bool unused = p.Mods.Any(m => l.LevelOf(m.Mod) == 0) && !plan.Prices.Contains(p);
+            bool unused = p.Mods.Any(m => l.LevelOf(m.Mod) == 0) && !used;
             var what = Ui.Col(p.Magic ? (UIElement)Ui.Columns(new double[] { 62, 0 }, Rarity(true).Middle(), Chips(p.Mods)) : Chips(p.Mods), unused ? Ui.Text("Not used: one of these is not marked as good", 13, Ui.Dim).At(1, 2) : null);
             what.VerticalAlignment = VerticalAlignment.Center;
             var when = Ui.Col(Ui.Text(Seen(p), 13, IsOld(p) ? Ui.Amber : Ui.Dim), IsOld(p) ? StillRight(Brief(p.Mods), new[] { p }).At(-6) : null);

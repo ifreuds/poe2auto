@@ -927,9 +927,8 @@ namespace AutoCraft
             heads.Add(title("After regal, exalt")); heads.Add(title("After alchemy"));
             var rows = Ui.Col();
             List<TabletPlan.Row> main = plan.Rows.Where(r => r.Choice != TabletPlan.Alchemy || r.Choice != r.Best).ToList(), rest = plan.Rows.Except(main).ToList();
-            foreach (TabletPlan.Row x in planAll ? main.Concat(rest) : main)
+            Func<TabletPlan.Row, UIElement> line = r =>
             {
-                TabletPlan.Row r = x;
                 string named = r.Mods.Count == 0 ? "Nothing good" : Brief(r.Mods);
                 var cells = new List<UIElement> { Chips(r.Mods, "No marked modifier") };
                 TextBlock often = Ui.Text(SayShare(r.Share), 14, Ui.Dim); often.VerticalAlignment = VerticalAlignment.Center;
@@ -956,9 +955,12 @@ namespace AutoCraft
                 why.VerticalAlignment = VerticalAlignment.Center; why.ToolTip = "Where these numbers come from";
                 AutomationProperties.SetName(why, "Why, " + named);
                 cells.Add(why);
-                rows.Children.Add(new Border { BorderBrush = Ui.Raised, BorderThickness = new Thickness(0, 1, 0, 0), Padding = new Thickness(0, 5, 0, 5), Child = Ui.Columns(cols, cells.ToArray()) });
-                if (open) rows.Children.Add(Why(plan, r));
-            }
+                var all = new Border { BorderBrush = Ui.Raised, BorderThickness = new Thickness(0, 1, 0, 0), Padding = new Thickness(0, 5, 0, 5), Child = Ui.Columns(cols, cells.ToArray()) };
+                return open ? Ui.Col(all, Why(plan, r)) : (UIElement)all;
+            };
+            var lines = new StackPanel();
+            FillRows(lines, "plan", 43, (planAll ? main.Concat(rest) : main).Select(r => (Func<UIElement>)(() => line(r))).ToList());
+            rows.Children.Add(lines);
             if (rest.Count > 0)
             {
                 Button more2 = Ui.Raw(Ui.Row(Ui.Text((planAll ? "Hide the ones that get an alchemy" : "Everything else gets an alchemy: " + Many(rest.Count, "more kind")), 14, Ui.Dim), Ui.Line(planAll ? "M6 15l6-6 6 6" : "M6 9l6 6 6-6", 16, Ui.Dim).At(8)), () => { planAll = !planAll; refresh(); }, Ui.None, Ui.Raised, Ui.Hover, 10, 38, 8);
