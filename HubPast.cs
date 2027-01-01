@@ -87,8 +87,8 @@ namespace AutoCraft
             {
                 TabletPast p = x;
                 TextBlock gain = Right(Ui.Text(Gain(p), 15, GainInk(p), true)); gain.TextWrapping = TextWrapping.NoWrap;
-                var words = Ui.Col(Cut(Ui.Text(p.Name, 16, null, true)), Ui.Hint(DayOf(p) + ", " + Many(p.Count, "tablet"))); words.VerticalAlignment = VerticalAlignment.Center;
-                Button row = Ui.ListRow(Ui.Columns(new double[] { 46, 0, 128 }, Icons.Get(TabletIcon(p.Type), 36).At(-8), words, gain), p == now, () => { pastAt = p.When + p.Type; Render(); }, 60);
+                var words = Ui.Col(Cut(Ui.Text(p.Name, 16, null, true)), Ui.Hint(DayOf(p))); words.VerticalAlignment = VerticalAlignment.Center;
+                Button row = Ui.ListRow(Ui.Columns(new double[] { 46, 0, 128 }, Icons.Get(TabletIcon(p.Type), 36).At(-8), words, Ui.Col(gain, Right(Ui.Hint(Many(p.Count, "tablet")))).Middle()), p == now, () => { pastAt = p.When + p.Type; Render(); }, 60);
                 AutomationProperties.SetName(row, "Run of " + p.Name + ", " + DayOf(p));
                 rows.Children.Add(row.At(0, 0, 0, 4));
             }
@@ -119,15 +119,15 @@ namespace AutoCraft
             string were = string.Join(", ", new[] { new { N = p.Normal, S = "normal" }, new { N = p.Magic, S = "magic" }, new { N = p.Rare, S = "rare" } }.Where(x => x.N > 0).Select(x => x.N + " " + x.S).ToArray());
             var head = Ui.Columns(new double[] { 0, 44 }, Ui.Col(Ui.Text(title, 24, p.Known && p.More < 0 ? Ui.Amber : null, true),
                 Ui.Text(Many(p.Count, p.Type + " tablet") + (p.Time.Length > 0 ? " in " + p.Time : "") + ". " + DayOf(p) + (p.League.Length > 0 ? ", " + p.League : "") + ".", 15, Ui.Dim).At(0, 3),
-                p.Open > 0 ? Ui.Text(Many(p.Open, "good tablet") + " had no price of " + (p.Open == 1 ? "its" : "their") + " own, so the real value is higher.", 14, Ui.Amber).At(0, 3) : null), last ? null : bin.Top());
+                null), last ? null : bin.Top());
 
             double most = Math.Max(1, Math.Max(p.Start, Math.Max(p.Now, p.Orbs)));
             var bars = Ui.Col();
-            Action<string, string, double, Brush> bar = (name, hint, v, color) => bars.Children.Add(Ui.Col(Ui.Split(Ui.Row(Ui.Text(name, 15), Ui.Hint(hint).At(8, 1)), Right(Ui.Text(CashOf(p, v), 16, null, true))),
-                new Border { Height = 12, CornerRadius = new CornerRadius(6), Background = Ui.Raised, Child = Ui.Columns(new double[] { 0, 0 }, new Border { Background = color, CornerRadius = new CornerRadius(6) }, null) }.At(0, 6, 0, 16)));
+            Action<string, string, double, Brush> bar = (name, hint, v, color) => bars.Children.Add(Ui.Col(Ui.Split(Ui.Text(name, 15), Right(Ui.Text(CashOf(p, v), 16, null, true))),
+                new Border { Height = 12, CornerRadius = new CornerRadius(6), Background = Ui.Raised, Child = Ui.Columns(new double[] { 0, 0 }, new Border { Background = color, CornerRadius = new CornerRadius(6) }, null) }.At(0, 6, 0, hint.Length > 0 ? 3 : 14), hint.Length > 0 ? Ui.Text(hint, 13, Ui.Dim).At(0, 0, 0, 12) : null));
             Action<double> width = share => { var g = (Grid)((Border)((StackPanel)bars.Children[bars.Children.Count - 1]).Children[1]).Child; g.ColumnDefinitions[0].Width = new GridLength(Math.Max(0.02, share), GridUnitType.Star); g.ColumnDefinitions[1].Width = new GridLength(Math.Max(0, 1 - share), GridUnitType.Star); };
             if (p.Known) { bar("Sold as they were", were, p.Start, Ui.Quiet); width(p.Start / most); }
-            bar("Crafted", p.Open > 0 ? "at least" : "", p.Now, Ui.Fill); width(p.Now / most);
+            bar("Crafted", p.Open > 0 ? "at least, " + Many(p.Open, "good tablet") + " without a price" : "", p.Now, Ui.Fill); width(p.Now / most);
             bar("Orbs used", "", p.Orbs, Ui.Amber); width(p.Orbs / most);
             bars.Children.Add(Ui.Hint(last ? "Your last run. It follows your prices until the next run." : "With your prices of that day."));
             if (last) bars.Children.Add(AtLeft(Link("Change the prices", () => { int at = tab.Lists.FindIndex(l => l.Type == p.Type && l.Last != null && l.Last.Born == p.When); OpenList(at); Go("craft", "found"); })).At(-12, 2));
