@@ -80,6 +80,7 @@ namespace AutoCraft
         public string Text;
         public TradeStat Stat;
         public bool Same;                // another number is another item, like the one of a timeless jewel
+        public double Plain, Lifted;     // the roll without and with the quality of a catalyst; Value is one of them
         public double Floor, Value, Min; // the lowest roll of the tier, the roll of the item, what the search asks for
     }
 
@@ -124,8 +125,12 @@ namespace AutoCraft
             if (!CanTier) return l.Value;
             string f = PriceSearch.Split(PriceSearch.Lows(Roll.Mod.Tiers[tier - 1].Text)).FirstOrDefault(x => CraftParser.Normalize(x) == CraftParser.Normalize(l.Text));
             double v = f == null ? 0 : PriceSearch.Number(f);
-            return v <= 0 || v > l.Value ? l.Value : v;
+            return v <= 0 || v > (Up > 0 ? l.Plain : l.Value) ? l.Value : Raised(f);
         }
+
+        internal int Up;                 // what a catalyst adds, in percent; 0 = nothing, or the player left it out
+        double Raised(string line) { return PriceSearch.Number(Up > 0 ? CatalystQuality.Raise(line, Up, Roll.Tenths) : line); }
+        internal double Low(int tier) { return Raised(PriceSearch.Lows(Roll.Mod.Tiers[Math.Max(1, Math.Min(tier, Roll.Mod.Tiers.Count)) - 1].Text)); }
 
         // The rows of one cluster can be met by the same modifiers of a listing.
         internal string Cluster { get { return Group.Replace(PriceSearch.OrChaos, ""); } }
@@ -142,7 +147,7 @@ namespace AutoCraft
         }
 
         // What the search asks from another modifier of the family.
-        internal double MinOf(JewelMod m) { return ByTier ? PriceSearch.FloorOf(m, Tier) : Lines[0].Min; }
+        internal double MinOf(JewelMod m) { return ByTier ? m.Text == Roll.Mod.Text ? Low(Tier) : PriceSearch.FloorOf(m, Tier) : Lines[0].Min; }
 
         public string Key() { return Similar ? Group : Roll.IsPrefix + ": " + string.Join(" / ", Lines.Select(l => CraftParser.Normalize(l.Text)).ToArray()); }
     }
@@ -165,7 +170,7 @@ namespace AutoCraft
         {
             if (way == PriceSearch.AnyRoll) return 0;
             return From.Sum(r => r.Resist * (way == PriceSearch.ThisRoll ? r.Lines[0].Value : r.FloorAt(r.Lines[0], way == PriceSearch.OneLower ? r.Lower : r.OwnTier)))
-                + Search.Rows.Where(Search.AsElement).Sum(r => PriceSearch.ChaosWorth * (way == PriceSearch.ThisRoll ? r.Lines[0].Value : PriceSearch.FloorOf(r.Roll.Mod, r.Tier)))
+                + Search.Rows.Where(Search.AsElement).Sum(r => PriceSearch.ChaosWorth * (way == PriceSearch.ThisRoll ? r.Lines[0].Value : r.Low(r.Tier)))
                 + (WithImplicit ? Fixed : 0);
         }
         public void Set(int way) { Way = way; }
@@ -395,7 +400,7 @@ namespace AutoCraft
             s.Base = BaseOf(it, mods);
             // a magic item has its modifiers in its name, so its type was only a guess
             if (s.Base != null) it.Kind = s.Base.Kind;
-            if (s.Base != null || it.Kind.Length == 0) it.Mods = CraftParser.Parse(it.Text).Select(b => mods.Find(it.Kind, b)).ToList();
+            if (s.Base != null || it.Kind.Length == 0) it.Mods = mods.Rolls(it.Kind, it.Text);
             s.SameBase = (!s.AnyBase || s.Unidentified) && !s.Waystone;
             s.OnlyUnidentified = s.Unidentified && !s.Unique; // nobody knows its modifiers, so identified ones have other prices; a unique is known by its name
             s.SameCorrupted = s.Waystone;
@@ -416,9 +421,34 @@ namespace AutoCraft
             s.Values = s.Other ? s.Numbers() : s.Unidentified ? s.Levels() : PriceSheet.Of(s);
             s.Sockets();
             foreach (PriceRow r in s.Rows) if (s.Inside(r) != null) r.On = false; // the armour or the damage asks for it already, fractured or not
-            var total = new PriceTotal { From = s.Rows.Where(r => r.Resist > 0).ToList(), Search = s, Elements = it.Fixed.Sum(l => Elements(l) * Number(l)), Chaos = it.Fixed.Where(l => CraftParser.Normalize(l) == PlainChaos || Worth(l) > Elements(l)).Sum(l => Number(l)) };
+            var total = new PriceTotal { From = s.Rows.Where(r => r.Resist > 0).ToList(), Search = s };
+            s.FixedResistance(total);
             if (!s.Unique && (total.From.Count > 0 || total.Elements > 0)) { total.On = total.From.Count > 0; total.Set(ThisTier); s.Total = total; }
+            s.SetQuality(true);
             return s;
+        }
+
+        // A catalyst makes some modifiers stronger. The game copies them without it, but shows them with it, and so does the trade site.
+        public bool WithQuality = true;
+        public bool HasQuality { get { return Rows.Any(r => r.Roll.More > 0) || Total != null && !Item.Fixed.SequenceEqual(Item.FixedShown); } }
+        public void SetQuality(bool with)
+        {
+            WithQuality = with;
+            foreach (PriceRow r in Rows.Where(r => r.Roll.More > 0))
+            {
+                r.Up = with ? r.Roll.More : 0;
+                foreach (PriceLine l in r.Lines) l.Value = with ? l.Lifted : l.Plain;
+                foreach (PriceLine l in r.Lines) l.Floor = r.FloorAt(l, r.OwnTier);
+                if (r.Way != Typed) r.Set(r.Way);
+            }
+            if (Total != null) FixedResistance(Total);
+        }
+
+        void FixedResistance(PriceTotal t)
+        {
+            List<string> l = WithQuality ? Item.FixedShown : Item.Fixed;
+            t.Elements = l.Sum(x => Elements(x) * Number(x));
+            t.Chaos = l.Where(x => CraftParser.Normalize(x) == PlainChaos || Worth(x) > Elements(x)).Sum(x => Number(x));
         }
 
         // How many sockets Artificer's Orbs can make. An exceptional base and a lucky corruption have one more, and that makes the price.
@@ -444,6 +474,7 @@ namespace AutoCraft
         {
             bool jewel = Item.ItemClass == "Jewels", body = false, counted = false;
             string head = "";
+            CatalystQuality quality = CatalystQuality.Of(Item.Text);
             string[] lines = Item.Text.Replace("\r\n", "\n").Split('\n').Select(l => l.Trim()).ToArray();
             for (int i = 0; i < lines.Length; i++)
             {
@@ -488,6 +519,12 @@ namespace AutoCraft
                 row.Lines.Add(new PriceLine { Text = text, Stat = st, Value = Number(text), Floor = Number(text), Same = seed });
                 row.Note = seed ? "Each number is another jewel" : picked ? "Differs from copy to copy" : ranges.Count > 0 ? "Rolls " + string.Join(", ", ranges.Select(m => m.Groups[1].Value + " to " + m.Groups[2].Value).ToArray()) + (outside && Item.Corrupted ? ", changed by corruption" : "") : extra ? "Added to this one" : "Unique modifier";
                 if (kind.Length > 0) row.Note += ", " + kind;
+                string shown = quality.Show(raw, head, new string[0], false);
+                if (shown != text)
+                {
+                    row.Roll.Shown = shown; row.Roll.More = quality.For(head, new string[0]);
+                    row.Lines[0].Plain = Number(text); row.Lines[0].Lifted = Number(shown);
+                }
                 row.Set(AnyRoll);
                 Rows.Add(row);
             }
@@ -588,11 +625,12 @@ namespace AutoCraft
         {
             if (r.Kind.StartsWith("unrevealed")) return null;
             var row = new PriceRow { Roll = r };
+            string[] seen = Split(r.Seen);
             foreach (string line in Split(r.Text))
             {
                 TradeStat st = stats.Find(line, itemClass);
                 if (st == null) return null;
-                row.Lines.Add(new PriceLine { Text = line, Stat = st, Value = Number(line) });
+                row.Lines.Add(new PriceLine { Text = line, Stat = st, Value = Number(line), Plain = Number(line), Lifted = Number(seen[Math.Min(row.Lines.Count, seen.Length - 1)]) });
             }
             if (r.Mod != null)
             {
@@ -793,7 +831,7 @@ namespace AutoCraft
         public List<string> Asked()
         {
             var total = AsTotal && Total != null && Total.On ? new[] { Total.Min.ToString("0.##", CultureInfo.InvariantCulture) + "%+ total resistance" + (Total.WithImplicit ? "" : " without implicits") } : new string[0];
-            return (OnlyUnidentified ? new[] { "unidentified" } : new string[0]).Concat(Values.Where(v => v.On).Select(v => v.Same ? v.Name + " " + v.Say() : (v.Min > 0 ? v.Min.ToString("0.##", CultureInfo.InvariantCulture) + "+ " : "any ") + v.Name)).Concat(total).Concat(Asking.Select(r => (r.Similar ? (r.ByTier ? "T" + r.Tier + "+ " : r.Lines[0].Min > 0 ? r.Lines[0].Min.ToString("0.##", CultureInfo.InvariantCulture) + "+ " : "") + Regex.Replace(r.Roll.Mod.Text, Words, r.Chaos ? "chaos or elemental" : r.Any == "Any element" ? "any-element" : "any-type").Replace("+#% to ", "").Replace("Adds # to # ", "added ") : r.Roll.Text) + (r.OnlyFractured && r.CanFracture ? " (fractured)" : ""))).ToList();
+            return (OnlyUnidentified ? new[] { "unidentified" } : new string[0]).Concat(Values.Where(v => v.On).Select(v => v.Same ? v.Name + " " + v.Say() : (v.Min > 0 ? v.Min.ToString("0.##", CultureInfo.InvariantCulture) + "+ " : "any ") + v.Name)).Concat(total).Concat(Asking.Select(r => (r.Similar ? (r.ByTier ? "T" + r.Tier + "+ " : r.Lines[0].Min > 0 ? r.Lines[0].Min.ToString("0.##", CultureInfo.InvariantCulture) + "+ " : "") + Regex.Replace(r.Roll.Mod.Text, Words, r.Chaos ? "chaos or elemental" : r.Any == "Any element" ? "any-element" : "any-type").Replace("+#% to ", "").Replace("Adds # to # ", "added ") : WithQuality ? r.Roll.Seen : r.Roll.Text) + (r.OnlyFractured && r.CanFracture ? " (fractured)" : ""))).ToList();
         }
     }
 

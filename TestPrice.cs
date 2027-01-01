@@ -194,6 +194,21 @@ namespace AutoCraft
             s = PriceSearch.Of("Item Class: Helmets\r\nRarity: Unique\r\nBlood Price\r\nFierce Greathelm\r\n--------\r\nSockets: S S \r\n--------\r\nItem Level: 81\r\n--------\r\n{ Unique Modifier }\r\n74(80-100)% increased Armour\r\n{ Unique Modifier }\r\n+200(180-220) to maximum Life\r\n{ Unique Modifier }\r\nBlood Magic\r\n--------\r\nCorrupted\r\n", mods, stats, new string[0]).With(stats);
             Check(s.Rows.Count == 3 && s.Rows.All(r => !r.On) && s.Rows[0].Note == "Rolls 80 to 100, changed by corruption" && s.Rows[1].Note == "Rolls 180 to 220" && s.Rows[2].Note == "Unique modifier" && Json(s).Contains("\"rune_sockets\":{\"min\":2}") && !Json(s).Contains("stat_"), "a corrupted unique with two sockets: " + Json(s));
 
+            // a catalyst: the game copies +3 and shows +4
+            Func<string, int, string, PriceSearch> rich = (type, n, blocks) => PriceSearch.Of("Item Class: Amulets\r\nRarity: Rare\r\nSpirit Collar\r\nAmber Amulet\r\n--------\r\nQuality (" + type + " Modifiers): +" + n + "% (augmented)\r\n--------\r\nItem Level: 82\r\n--------\r\n" + blocks, mods, stats, new string[0]).With(stats);
+            s = rich("Attack", 34, Block("Suffix", 1, "+3 to Level of all Melee Skills") + Block("Prefix", 2, "+139(120-149) to maximum Life"));
+            PriceRow melee = s.Rows[0], life = s.Rows[1];
+            Check(s.HasQuality && melee.Lines[0].Min == 4 && melee.OwnTier == 1 && life.Lines[0].Value == 139 && life.Lines[0].Min < 139 && s.Asked().Any(a => a.StartsWith("+4 ")), "quality makes +4 of +3, and leaves life alone: " + Json(s));
+            s.SetAll(PriceSearch.ThisRoll);
+            Check(melee.Lines[0].Min == 4, "this roll is the one with quality too");
+            s.SetQuality(false);
+            Check(melee.Lines[0].Min == 3 && melee.Way == PriceSearch.ThisRoll && s.Asked().Any(a => a.StartsWith("+3 ")), "without it +3");
+            Check(rich("Attack", 33, Block("Suffix", 1, "+3 to Level of all Melee Skills")).Rows[0].Lines[0].Min == 3, "33% is not enough for +4");
+            s = rich("Life", 20, Block("Prefix", 2, "+139(120-149) to maximum Life"));
+            double low = s.Rows[0].Lines[0].Min; s.SetQuality(false);
+            Check(s.Rows[0].Lines[0].Min > 0 && low == Math.Floor(s.Rows[0].Lines[0].Min * 1.2), "the lowest roll of the tier gets the quality too: " + s.Rows[0].Lines[0].Min + ", " + low);
+            Check(!Read("Amulets", "Amber Amulet", Block("Suffix", 1, "+3 to Level of all Melee Skills")).HasQuality, "no catalyst, no choice");
+
             // local or global: the same text, another id
             Func<string, string, string, string> asks = (cls, on, line) => { PriceSearch q = Read(cls, on, Block("Prefix", 1, line)); foreach (PriceRow r in q.Rows) r.On = true; return Json(q); };
             Check(asks("Boots", "Vaal Greaves", "98% increased Armour").Contains("explicit.stat_1062208444") && asks("Amulets", "Gold Amulet", "30% increased Armour").Contains("explicit.stat_2866361420"), "increased armour on boots is local, on an amulet global");
