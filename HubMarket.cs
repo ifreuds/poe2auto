@@ -255,7 +255,7 @@ namespace AutoCraft
             if (rows.Count == 0) { pinsHere.Content = null; return; }
             FrameworkElement all = Draggable(p, rows, (a, b) => MovePin(ids[a], ids[b]));
             if (pinsThin) pinsHere.Content = Ui.Col(new Border { Height = 1, Background = Ui.Hover, Margin = new Thickness(19, 6, 19, 5) }, all);
-            else pinsHere.Content = new Border { Background = PinsBack, CornerRadius = new CornerRadius(12), Padding = new Thickness(2, 4, 2, 4), Margin = new Thickness(0, 6, 0, 10), Child = all };
+            else pinsHere.Content = new Border { Background = PinsBack, CornerRadius = new CornerRadius(12), Padding = new Thickness(2, 4, 2, 4), Margin = new Thickness(0, 0, 0, 8), Child = all };
         }
 
         void MovePin(string id, string to)
