@@ -35,10 +35,39 @@ namespace AutoCraft
         void OpenGift()
         {
             string text = null;
-            try { text = Clipboard.ContainsText() ? Clipboard.GetText() : null; } catch (Exception) { }
+            // another program can hold the clipboard for a moment
+            for (int i = 0; i < 5; i++) try { text = Clipboard.ContainsText() ? Clipboard.GetText() : null; break; } catch (Exception) { System.Threading.Thread.Sleep(40); }
+            if (string.IsNullOrEmpty(text)) try { text = ClipboardUtil.GetText(); } catch (Exception) { }
             TabletBook b = TabletBook.Read(text, tabMods);
-            if (b == null) { Toast("Copy the whole text from your friend first, then click here again.", null, null); return; }
-            OpenGift(b);
+            if (b != null) { OpenGift(b); return; }
+            gift = null;
+            // what was copied for something else is not shown
+            giftText = text != null && text.Contains("ACP") && text.Length < 20000 ? text : "";
+            Go("craft", "book");
+        }
+
+        string giftText = ""; // the text in the box
+
+        // A box for the text, and what is wrong with it.
+        FrameworkElement GiftBox()
+        {
+            TextBlock say = Ui.Text("", 15, Ui.Amber);
+            TextBox box = null;
+            Action read = () =>
+            {
+                string why;
+                TabletBook b = TabletBook.Read(giftText, tabMods, out why);
+                if (b != null) { OpenGift(b); return; }
+                say.Text = why; say.Foreground = giftText.Trim().Length == 0 ? Ui.Dim : Ui.Amber;
+            };
+            box = Ui.Input(giftText, s => { giftText = s; if (box != null) read(); }, 14);
+            box.AcceptsReturn = true; box.TextWrapping = TextWrapping.Wrap; box.MaxLength = 0; box.Height = 200; box.MaxHeight = 200; box.VerticalContentAlignment = VerticalAlignment.Top; box.VerticalScrollBarVisibility = ScrollBarVisibility.Auto;
+            AutomationProperties.SetName(box, "The text from your friend");
+            box.Loaded += delegate { box.Focus(); };
+            read();
+            var p = Ui.Col(Ui.Text("Paste the text from your friend", 26, null, true), Ui.Text("Copy the whole message, click into the box and press Ctrl+V. You see everything before it is added.", 16, Ui.Dim).At(0, 4, 0, 18), box, say.At(2, 10, 0, 0));
+            p.MaxWidth = 760; p.HorizontalAlignment = HorizontalAlignment.Left;
+            return Ui.Box(p, 28).At(28, 4, 24, 24).Top();
         }
 
         void OpenGift(TabletBook b) { gift = b; bookTo = -1; Go("craft", "book"); }

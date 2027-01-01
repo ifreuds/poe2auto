@@ -271,6 +271,27 @@ namespace AutoCraft
             TabletBook present = TabletBook.Read(TabletBook.Of(tab.List, app.League).Message(), tabMods);
             if (present == null || present.Prices.Count != tab.List.Prices.Count) throw new Exception("the price book is not complete");
             int listsBefore = tab.Lists.Count;
+            gift = null; giftText = ""; view = "book"; take("26-tab-book-box"); giftText = TabletBook.Of(tab.List, app.League).Message().Replace("_", "").Replace("-", "").Replace("ACP1:", "ACP1:x"); take("26-tab-book-damaged"); giftText = "";
+            // what a friend without any list does, with the real clipboard
+            if (Environment.GetEnvironmentVariable("GITHUB_ACTIONS") == "true")
+            {
+                List<TabletList> ownLists = tab.Lists; var big = new TabletList { Type = "Abyss" }; var luck = new Random(3); List<TabletMod> can = tabMods.For("Abyss");
+                while (big.Prices.Count < 50) { var x = new TabletPrice { Price = luck.Next(1, 90), Coin = TabletConfig.Chaos, Date = DateTime.Now.ToString("yyyy-MM-dd"), League = app.League, Mods = can.OrderBy(m => luck.Next()).Take(3).Select(m => new WantedMod { Mod = m.Text }).ToList() }; if (x.Problem(tabMods).Length == 0) big.Put(x); }
+                tab.Lists = new List<TabletList>();
+                foreach (string end in new[] { "", "\r\nhave fun" })
+                {
+                    Clipboard.SetText(TabletBook.Of(big, app.League).Message() + end);
+                    view = "lists"; Render(); UpdateLayout(); Press(this, "Add a friend's prices"); UpdateLayout();
+                    if (gift == null || gift.Prices.Count != 50) throw new Exception("the copied prices were not found");
+                    Press(this, "Add as a new list"); toast.Child = null;
+                    if (tab.Lists.Count != 1 || tab.Lists[0].Prices.Count != 50) throw new Exception("the copied prices were not added");
+                    tab.Lists.Clear();
+                }
+                Clipboard.SetText("something else"); view = "lists"; Render(); UpdateLayout(); Press(this, "Add a friend's prices"); UpdateLayout();
+                Inside<TextBox>(this).First(x => System.Windows.Automation.AutomationProperties.GetName(x) == "The text from your friend").Text = TabletBook.Of(big, app.League).Message(); UpdateLayout();
+                if (gift == null || gift.Prices.Count != 50) throw new Exception("the pasted prices were not found");
+                gift = null; tab.Lists = ownLists; tab.ListAt = 0; Console.WriteLine("price book through the clipboard: ok");
+            }
             OpenGift(present); take("26-tab-book"); Press(this, "Into " + tab.List.Name); take("26-tab-book-into"); Press(this, "A new list"); Press(this, "Add as a new list");
             if (tab.Lists.Count != listsBefore + 1 || tab.List.Prices.Count != present.Prices.Count) throw new Exception("the price book is not a new list");
             Press(this, "Undo"); toast.Child = null;
