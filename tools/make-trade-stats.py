@@ -129,6 +129,9 @@ for name, m in mods.items():
         for size, stat in added.items():
             out.setdefault(size + ' passive skills in radius also grant ' + line, {'ids': [site_id(ids + [stat])], 'kinds': {'e'}, 'minus': out[line]['minus']})
 
+for name in ('UniqueJewelRadiusGrantStatsFromNonNotables', 'UniqueJewelRadiusAllocatedNonNotablesGrantNothing'):
+    out.setdefault(norm(plain(mods[name]['text'])), {'ids': [site_id([s['id'] for s in mods[name]['stats']])], 'kinds': {'e'}, 'minus': False})
+
 # The translation has no id for this one, but its name gives it.
 out['charms: #% increased duration'] = {'ids': [site_id(['local_charm_duration_+%'])], 'kinds': {'e'}, 'minus': False}
 
