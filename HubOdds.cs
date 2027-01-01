@@ -80,7 +80,7 @@ namespace AutoCraft
                 {
                     oddsState = got == null ? "failed" : "done";
                     if (got != null) { tabOdds = got; Write(OddsFile, got); }
-                    if (page == "craft" && Tablets && !running && (view == "odds" || view == "plan" || view == "prices")) Render();
+                    if (page == "craft" && Tablets && !running && (view == "odds" || view == "plan" || view == "orbs" || view == "numbers" || view == "prices")) Render();
                 });
             }) { IsBackground = true }.Start();
         }

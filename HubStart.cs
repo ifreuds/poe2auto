@@ -180,7 +180,7 @@ namespace AutoCraft
             if (view != "craft") throw new Exception("the marks open " + view);
             take("24-tab-craft-setup");
             foreach (Spot s in Spots().Where(x => !x.Ok).ToList()) s.Tab.Tab = new Pt(740, 300);
-            tab.ChangeGridSize(24); take("24-tab-craft"); tab.List.Gaps = TabletLayout.Scroll; take("24-tab-craft-scroll"); tab.List.Gaps = TabletLayout.Auto;
+            tab.ChangeGridSize(24); take("24-tab-craft"); Press(this, "Exact amount"); take("24-tab-craft-exact"); if (tab.StoneLimit != 20) throw new Exception("exact amount starts with " + tab.StoneLimit); Press(this, "Test 10"); if (tab.StoneLimit != 10) throw new Exception("test 10 is " + tab.StoneLimit); Press(this, "Space between prices"); take("24-tab-craft-gaps"); Press(this, "Space between prices"); Press(this, "Auto detect"); if (tab.StoneLimit != 0) throw new Exception("auto detect is " + tab.StoneLimit);
             running = true; now = Step.Of("Regal Orb: 12 of 38", true); take("24-tab-running"); running = false;
             view = "found"; take("25-tab-found-none");
             // a run with made-up tablets, sorted the way the app sorts them
@@ -350,14 +350,20 @@ namespace AutoCraft
             if (pastRuns.Count != 5) throw new Exception("undo did not bring the run back");
             pastRuns.Clear(); OpenPast("");
             view = "craft"; take("25-tab-where");
-            Press(this, "See the numbers");
-            if (view != "plan") throw new Exception("the numbers open " + view);
+            view = "plan"; take("23-tab-saved"); root.Width = 1920; root.Height = 1010; take("23-tab-saved-big"); root.Width = MenuWidth + PageWidth; root.Height = 740;
+            int savedNow = tab.List.Prices.Count; TabletPrice firstOne = tab.List.Prices.OrderByDescending(x => tab.InChaos(x)).First();
+            Press(this, "Delete the price of " + Brief(firstOne.Mods)); if (tab.List.Prices.Count != savedNow - 1) throw new Exception("the price was not deleted"); Press(this, "Undo"); toast.Child = null;
+            if (tab.List.Prices.Count != savedNow) throw new Exception("undo did not bring the price back");
+            Press(this, "How the app picks the orb"); take("23-tab-orbs"); tab.List.StopMagic = true; take("23-tab-orbs-magic"); tab.List.StopMagic = false; Render(); UpdateLayout();
+            Press(this, "All numbers behind it");
+            if (view != "numbers") throw new Exception("the numbers open " + view);
             take("23-tab-plan");
             planOpen = MakePlan(tab).Rows[0].Key; take("23-tab-plan-why"); planAll = true; planOpen = null; take("23-tab-plan-all"); root.Width = 1920; root.Height = 1010; take("23-tab-plan-big"); root.Width = MenuWidth + PageWidth; root.Height = 740; planAll = false; Render(); UpdateLayout();
             tab.List.StopMagic = true; take("23-tab-plan-magic"); tab.List.StopMagic = false;
             TabletOdds keepOdds = tabOdds; tabOdds = null; take("23-tab-plan-guess"); tabOdds = keepOdds; Render(); UpdateLayout();
-            Press(this, "Back to crafting");
-            if (view != "craft") throw new Exception("back from the plan opens " + view);
+            Press(this, "Back"); Press(this, "Back to saved prices");
+            if (view != "plan") throw new Exception("back from the numbers opens " + view);
+            view = "craft"; Render(); UpdateLayout();
             last = new RunResult { Tablets = true, Error = true, End = "Out of currency: Regal Orb.", Count = 41, Time = "6 min", Used = new Dictionary<string, int> { { "Regal Orb", 12 } } }; take("25-tab-stopped"); last = null;
             tab.Lists.Add(new TabletList { Name = "Breach hiveblood", Type = "Breach", Marks = { new TabletMark { Mod = "(30-60)% increased Quantity of Hiveblood found in Map", Level = TabletMark.Top } }, Prices = { new TabletPrice { Price = 40, Date = "2026-12-01", League = app.League, Mods = { new WantedMod { Mod = "(30-60)% increased Quantity of Hiveblood found in Map" } } } } });
             view = "lists"; take("21-tab-lists");

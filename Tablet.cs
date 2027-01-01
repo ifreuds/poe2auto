@@ -287,6 +287,7 @@ namespace AutoCraft
         // Prices that were typed into the filters and the quick setup of older versions become lists, one for each tablet type.
         public void Upgrade(TabletMods mods)
         {
+            foreach (TabletList l in Lists) if (l.Gaps == TabletLayout.Scroll) l.Gaps = TabletLayout.Auto; // not offered any more since 1.35
             if (Version >= 4) return;
             if (Version < 3) PricesFromFilters(mods);
             Version = 4;
