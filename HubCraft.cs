@@ -390,7 +390,7 @@ namespace AutoCraft
                 }, 1, "Yes", 0, "No");
             }
             var words = Ui.Col(Ui.Text(other != null ? name : name + " used?", 16, null, true), Ui.Hint(about).At(0, 1, 0, 8), answer);
-            return new Border { Background = Ui.Raised, CornerRadius = new CornerRadius(14), Padding = new Thickness(12, 10, 12, 12), BorderThickness = new Thickness(1.5), BorderBrush = r.AsksEcho(s) ? Ui.Amber : Ui.None, Child = Ui.Columns(new double[] { 44, 0 }, (m == null ? AbyssIcon(32) : Icons.Art(m.Art, 34)).At(-4).Top(), words) };
+            return new Border { CornerRadius = new CornerRadius(14), Padding = new Thickness(12, 10, 12, 12), BorderThickness = new Thickness(1.5), BorderBrush = r.AsksEcho(s) ? Ui.Amber : Ui.Raised, Child = Ui.Columns(new double[] { 44, 0 }, (m == null ? AbyssIcon(32) : Icons.Art(m.Art, 34)).At(-4).Top(), words) };
         }
 
         Button OmenButton(Material m, Action click)
