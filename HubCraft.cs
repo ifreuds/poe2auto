@@ -151,7 +151,8 @@ namespace AutoCraft
             bool open = s.Uses.Count == 0;
             var pics = new Grid { Width = 30, HorizontalAlignment = HorizontalAlignment.Left };
             if (open) pics.Children.Add(Ui.Text("?", 22, Ui.Amber, true).Center()); else pics.Children.Add(UseIcon(s.Uses[0], 28));
-            var price = open ? null : Ui.Text(s.Uses.All(u => u.Free) ? "free" : s.Cost() > 0 ? Money(s.Cost()) : "no price", 14, s.Cost() > 0 ? Ui.Ember : Ui.Dim, true);
+            bool asks = r.Status == CraftRecord.Crafting && r.AsksEcho(s);
+            var price = open ? null : asks ? Ui.Text("Echoes?", 14, Ui.Amber, true) : Ui.Text(s.Uses.All(u => u.Free) ? "free" : s.Cost() > 0 ? Money(s.Cost()) : "no price", 14, s.Cost() > 0 ? Ui.Ember : Ui.Dim, true);
             var words = Ui.Col(Ui.Limit(Ui.Text(number + "  " + (open ? "What was it?" : CraftRecord.Say(s.Uses.Take(1))), 15, open ? Ui.Amber : null, true), 200));
             FrameworkElement change = new Grid();
             if (s.Uses.Count > 1) words.Children.Add(Ui.Limit(Ui.Hint("+ " + CraftRecord.Say(s.Uses.Skip(1))), 190));
@@ -348,6 +349,7 @@ namespace AutoCraft
                 p.Children.Add(Ui.Columns(new double[] { 42, 0 }, UseIcon(u, 32).At(-6), name).At(0, 4));
                 if (!u.Free) p.Children.Add(CountField(u, () => { see(); s.Auto = false; Save(); }, () => { s.Uses.Remove(u); Changed(); }).At(32, 0, 0, 4));
             }
+            if (s.IsReveal()) p.Children.Add(EchoCard(r, s).At(0, 8, 0, 0));
             List<Material> omens = fit != null ? fit.Omens(s.Uses) : materials.OmensFor(s.Uses);
             if (omens.Count > 0)
             {
@@ -357,6 +359,38 @@ namespace AutoCraft
                 p.Children.Add(w);
             }
             return p;
+        }
+
+        // Only a reveal uses up an Omen of Abyssal Echoes, so it is asked here and not with the bone.
+        FrameworkElement EchoCard(CraftRecord r, CraftStep s)
+        {
+            Material m = materials.Get(CraftUse.Echo);
+            string name = m == null ? "Omen of Abyssal Echoes" : m.Name;
+            CraftStep other = r.EchoElsewhere(s);
+            UIElement answer; string about;
+            if (other != null)
+            {
+                about = "Counted in step " + r.Number(other) + " now.";
+                answer = Ui.Second("Move it to this step", () =>
+                {
+                    List<CraftStep> steps = r.Steps.ToList(); List<CraftUse> there = other.Uses.ToList(), here = s.Uses.ToList(); bool no = s.NoEcho;
+                    r.MoveEcho(s); stepAt = s; Changed();
+                    Toast(name + " moved to the reveal.", "Undo", () => { r.Steps = steps; other.Uses = there; s.Uses = here; s.NoEcho = no; Changed(); });
+                });
+            }
+            else
+            {
+                double each = PriceOf(CraftUse.Echo);
+                about = each > 0 ? prices.Say(each) + " now" : "No price yet";
+                answer = Ui.Seg(s.HasEcho() ? 1 : s.NoEcho ? 0 : -1, v =>
+                {
+                    s.Uses = s.Uses.Where(u => u.Id != CraftUse.Echo).ToList(); s.NoEcho = v == 0;
+                    if (v == 1) s.Uses.Add(new CraftUse { Id = CraftUse.Echo, Name = name, Each = each });
+                    Changed();
+                }, 1, "Yes", 0, "No");
+            }
+            var words = Ui.Col(Ui.Text(other != null ? name : name + " used?", 16, null, true), Ui.Hint(about).At(0, 1, 0, 8), answer);
+            return new Border { Background = Ui.Raised, CornerRadius = new CornerRadius(14), Padding = new Thickness(12, 10, 12, 12), BorderThickness = new Thickness(1.5), BorderBrush = r.AsksEcho(s) ? Ui.Amber : Ui.None, Child = Ui.Columns(new double[] { 44, 0 }, (m == null ? AbyssIcon(32) : Icons.Art(m.Art, 34)).At(-4).Top(), words) };
         }
 
         Button OmenButton(Material m, Action click)
@@ -375,7 +409,19 @@ namespace AutoCraft
         FrameworkElement UseIcon(CraftUse u, double size)
         {
             Material m = materials.Get(u.Id);
-            return m == null ? Icons.Get(ChaosOrbs.Divine, size) : Icons.Art(m.Art, size);
+            return u.IsReveal() ? AbyssIcon(size) : m == null ? Icons.Get(ChaosOrbs.Divine, size) : Icons.Art(m.Art, size);
+        }
+
+        // The round Abyss sign, which is the middle of the picture of an Abyss Tablet.
+        static FrameworkElement AbyssIcon(double size)
+        {
+            double all = size / 0.54;
+            Image i = Icons.Art("Art/2DItems/Currency/PrecursorTablets/PrecursorTabletAbyss", all);
+            i.Width = all;
+            Canvas.SetLeft(i, size / 2 - 0.405 * all); Canvas.SetTop(i, size / 2 - 0.455 * all);
+            var c = new Canvas { Width = size, Height = size, Clip = new EllipseGeometry(new Point(size / 2, size / 2), size / 2, size / 2), HorizontalAlignment = HorizontalAlignment.Left, VerticalAlignment = VerticalAlignment.Center };
+            c.Children.Add(i);
+            return c;
         }
 
         // ---------- what was used ----------
@@ -523,6 +569,29 @@ namespace AutoCraft
 
         // ---------- snapshot, F7 ----------
 
+        // Part of the check on Windows: a bone, the reveal, and the omen that only the reveal uses up.
+        void DemoReveal(Action<string> take, Action<string> press)
+        {
+            string head = "Item Class: Amulets\nRarity: Rare\nSpirit Collar\nBloodstone Amulet\n--------\nItem Level: 82\n--------\n{ Prefix Modifier \"Virile\" (Tier: 2) }\n+139(120-139) to maximum Life\n{ Suffix Modifier \"of the Titan\" (Tier: 1) }\n+32(31-33) to Strength\n";
+            Action<bool, string> must = (ok, what) => { if (!ok) throw new Exception("the reveal: " + what); };
+            Material echo = materials.Get(CraftUse.Echo), bone = materials.Named("Preserved Collarbone");
+            NewCraft();
+            Snapped(head, null);
+            Snapped(head + "{ Suffix Modifier \"Veiled\" }\nDesecrated Suffix\n", null);
+            CraftRecord r = craftAt;
+            r.Steps[0].Uses = new List<CraftUse> { new CraftUse { Id = bone.Id, Name = bone.Name, Each = 0.06 } }; take("78-reveal-bone");
+            Snapped(head + "{ Desecrated Suffix Modifier \"of Ulaman\" (Tier: 1) }\n+16(13-17)% to Lightning and Chaos Resistances\n", null);
+            must(r.Steps.Count == 2 && r.Steps[1].IsReveal() && r.AsksEcho(r.Steps[1]), "it was not filled in, or does not ask"); take("78-reveal-asks");
+            press("No"); must(r.Steps[1].NoEcho && !r.AsksEcho(r.Steps[1]), "No does not count"); take("78-reveal-no");
+            press("Yes"); must(r.Steps[1].HasEcho() && !r.Steps[1].NoEcho && Math.Abs(r.Steps[1].Cost() - PriceOf(echo.Id)) < 1e-9, "Yes does not add the omen"); take("78-reveal-yes");
+            // as it was written down before: the omen as its own step
+            r.Steps[1].Uses.RemoveAt(1); r.Steps.Add(new CraftStep { Uses = { new CraftUse { Id = echo.Id, Name = echo.Name, Each = 2.88 } } });
+            stepAt = r.Steps[1]; double was = r.Spent(); take("78-reveal-elsewhere");
+            press("Move it to this step"); must(r.Steps.Count == 2 && r.Steps[1].HasEcho() && Math.Abs(r.Spent() - was) < 1e-9, "moving the omen changed the cost"); take("78-reveal-moved");
+            press("Undo"); must(r.Steps.Count == 3 && !r.Steps[1].HasEcho() && Math.Abs(r.Spent() - was) < 1e-9, "Undo did not bring the step back");
+            toast.Child = null; crafts.Remove(r); craftAt = null; ShowNewest(); Render();
+        }
+
         // One key press reads the item under the mouse once.
         void Snapshot() { ReadUnderMouse(K("item"), (text, problem, at) => Snapped(text, problem)); }
 
@@ -557,8 +626,10 @@ namespace AutoCraft
                 {
                     var fit = new CraftFit(r.Before(s), shot, materials, jewelMods, library);
                     if (did == CraftRecord.Snap.Open && fit.Ways.Count == 1 && !fit.Ways[0].Several) { s.Uses = Priced(fit.Ways[0].Uses); s.Auto = true; side = Money(r.Spent()); }
+                    if (s.Uses.Count > 0 && s.Uses.All(u => u.Id == CraftUse.Echo) && fit.Ways.Count == 1 && fit.Ways[0].Uses[0].IsReveal()) s.Uses.Insert(0, fit.Ways[0].Uses[0].Copy()); // the omen was picked before the reveal
                     what = "Step " + r.Number(s) + ": " + fit.Short() + (s.Uses.Count > 0 ? ", " + s.Say() : "");
                     if (s.Uses.Count == 0) { side = fit.Ways.Count > 0 ? fit.Ways.Count + " materials fit" : "What was it?"; dot = Ui.Amber; }
+                    else if (r.AsksEcho(s)) { side = "Echoes used?"; dot = Ui.Amber; }
                 }
                 foreach (string k in new[] { "craft-", "sheet-", "step-" }) scrolled.Remove(k + r.Start);
             }
