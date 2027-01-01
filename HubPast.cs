@@ -136,7 +136,7 @@ namespace AutoCraft
             for (int i = 0; i < p.Groups.Count; i++) foreach (int s in p.Groups[i].Slots) color2[s] = ColorIn(p, i);
             var cells = new Dictionary<int, Border>();
             Brush of;
-            FrameworkElement picture = Slots(p.Rows > 0 ? p.Rows : 24, 250, slot => color2.TryGetValue(slot, out of) ? of : Ui.Bg, cells, null);
+            FrameworkElement picture = Slots(p.Rows > 0 ? p.Rows : 24, 250, slot => color2.TryGetValue(slot, out of) ? of : Ui.Bg, cells, new Dictionary<int, TabletSeen>());
 
             var got = Ui.Col(Ui.Text("What you got", 18, null, true).At(0, 0, 0, 6));
             for (int i = 0; i < p.Groups.Count; i++)
