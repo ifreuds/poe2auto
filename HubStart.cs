@@ -296,7 +296,13 @@ namespace AutoCraft
             if (tab.Shared.Count != 1 || !tab.List.Prices.Contains(general)) throw new Exception("undo did not bring the price back");
             tab.List.Prices = ownPrices;
             StartMix(); mixAll = true; mix.Mods.AddRange(new[] { eff, shr }.Select(m => new WantedMod { Mod = m })); take("27-tab-mix-every"); mix = null; mixAll = false;
-            view = "plan"; take("27-tab-plan-shared"); view = "lists"; take("27-tab-lists-one"); tab.Shared.Clear();
+            view = "plan"; take("27-tab-plan-shared");
+            TabletPrice aged = tab.List.Prices[0]; string agedDate = aged.Date, agedLeague = aged.League;
+            aged.Date = "2026-11-12"; aged.League = "Old League"; tab.List.Normal.Date = ""; tab.List.Normal.League = ""; tab.Shared[0].League = "Old League"; tab.Shared[0].Date = "2026-11-12";
+            take("28-tab-old-saved"); view = "found"; take("28-tab-old-found"); view = "prices"; take("28-tab-old-marks"); view = "shared"; take("28-tab-old-shared"); view = "plan"; Render(); UpdateLayout();
+            Press(this, "Still right, " + Brief(aged.Mods)); toast.Child = null;
+            if (aged.League != app.League || IsOld(aged)) throw new Exception("still right did not date the price");
+            aged.Date = agedDate; aged.League = agedLeague; Date(tab.List.Normal); view = "lists"; take("27-tab-lists-one"); tab.Shared.Clear();
             view = "worth"; take("25-tab-result");
             var clock2 = System.Diagnostics.Stopwatch.StartNew(); for (int i = 0; i < 10; i++) MakePlan(tab); Console.WriteLine("a tablet plan takes " + clock2.ElapsedMilliseconds / 10.0 + " ms");
             view = "craft"; take("25-tab-where");

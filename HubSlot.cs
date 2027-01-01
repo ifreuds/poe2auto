@@ -55,7 +55,7 @@ namespace AutoCraft
         string Value(TabletItem it)
         {
             TabletKind k = MakePlan(tab).Kind(it);
-            return k.Own != null ? SayPrice(k.Own) : !k.Good ? "Nothing good by your marks and prices" : k.Low != null ? "At least " + SayPrice(k.Low) : "No price yet";
+            return k.Own != null ? SayPrice(k.Own) + ", " + Seen(k.Own) : !k.Good ? "Nothing good by your marks and prices" : k.Low != null ? "At least " + SayPrice(k.Low) : "No price yet";
         }
 
         FrameworkElement TabletCard(TabletSeen t, Action close)
@@ -73,7 +73,7 @@ namespace AutoCraft
             Button search = Ui.Second("Trade search", () => { close(); CheckPrice(any, magic ? "magic" : "rare"); }), better = Ui.Second("With these rolls", () => { close(); CheckPrice(rolls, magic ? "magic" : "rare"); }), add = Ui.Primary("Add price", () => { close(); MixOf(it); });
             search.ToolTip = "Tablets with exactly these modifiers and any roll"; better.ToolTip = "The same modifiers, with these rolls or higher";
             p.Children.Add(Ui.Row(search.At(0, 0, 8), better.At(0, 0, 8), add).At(0, 14, 0, 0));
-            return new Border { Background = Ui.Raised, BorderBrush = Ui.Picked, BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(14), Padding = new Thickness(16, 12, 16, 14), MaxWidth = 470, Child = p };
+            return new Border { Background = Ui.Panel, BorderBrush = Ui.Track, BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(14), Padding = new Thickness(16, 12, 16, 14), MaxWidth = 470, Child = p };
         }
 
         // The page "Add a combination" with the modifiers of this tablet.

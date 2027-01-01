@@ -108,6 +108,8 @@ One list for each kind of tablet. A run uses only the list you open.
 
 In the picture of the tab, point at a tablet to see what is on it. A click offers a trade search with exactly its modifiers, and **Add price**, which opens the combination page with them filled in.
 
+Every price shows its date and league. One that is older than a week or from another league is yellow and still counts, until you type a new one or click **Still right**.
+
 **Share** copies the marks and prices of a list as text for a friend: the prices of the current league with their dates, no logs, no stash positions, not even the name of the list. The friend copies that text and clicks **Add a friend's prices** on the page with all lists. It shows everything first. It becomes a new list, or fills the gaps of a list that is there; own prices and marks always stay.
 
 **See the numbers** on the second page shows which orb a magic tablet gets: regal and exalt, or alchemy. The app takes the better average, orbs already paid, and you can click the other one. Where a price is missing it guesses from your marks. All saved prices are here too. **Allow stopping at magic** adds the choice to leave a good magic tablet as it is, when you typed a price for it.
