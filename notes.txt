@@ -1,3 +1,1 @@
-Crafting log: a reveal at the Well of Souls shows the Abyss symbol instead of a Divine Orb.
-Crafting log: a reveal asks with one click whether an Omen of Abyssal Echoes was used, also on saved items.
-Crafting log: an omen that you logged as its own step can be moved to the reveal, so it is never counted twice.
+Price check: the quality of a catalyst counts, so +3 skill levels that the game shows as +4 are searched as +4. You can leave the quality out with one click.
