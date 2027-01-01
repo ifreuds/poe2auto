@@ -1758,6 +1758,9 @@ namespace AutoCraft
         [STAThread]
         public static int Main(string[] args)
         {
+            // a Thai or Arabic Windows counts other years. The app writes down dates, so it needs the same ones everywhere
+            var words = (System.Globalization.CultureInfo)System.Globalization.CultureInfo.CurrentCulture.Clone();
+            if (!(words.DateTimeFormat.Calendar is System.Globalization.GregorianCalendar)) try { words.DateTimeFormat.Calendar = new System.Globalization.GregorianCalendar(); System.Globalization.CultureInfo.DefaultThreadCurrentCulture = System.Threading.Thread.CurrentThread.CurrentCulture = words; } catch (ArgumentException) { }
             // Per-monitor-v2 DPI awareness: on mixed-DPI multi-monitor setups, plain
             // system-DPI awareness makes GetCursorPos return virtualized coordinates that
             // don't match SendInput's physical coordinate space — clicks would land at the

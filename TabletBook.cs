@@ -17,6 +17,7 @@ namespace AutoCraft
     public class TabletBook
     {
         public const string Tag = "ACP1:"; // the text starts with it, the number goes up when an older app can't read it any more
+        const string End = "."; // the last line since 1.34, so a cut off text is noticed. Older apps skip it
         const int Biggest = 200000, Most = 400;
 
         public string Type = "", League = "";
@@ -55,7 +56,7 @@ namespace AutoCraft
             foreach (TabletPrice p in Prices) price("p", p);
             foreach (TabletPrice p in Alone) price("a", p);
             price("n", Normal); price("g", Magic); price("r", Nothing);
-            string text = Type + "\n" + League + "\n" + string.Join("\n", names.Select(n => "+" + n).Concat(lines).ToArray());
+            string text = Type + "\n" + League + "\n" + string.Join("\n", names.Select(n => "+" + n).Concat(lines).Concat(new[] { End }).ToArray());
             using (var to = new MemoryStream())
             {
                 using (var zip = new DeflateStream(to, CompressionMode.Compress)) { byte[] b = Encoding.UTF8.GetBytes(text); zip.Write(b, 0, b.Length); }
@@ -63,21 +64,49 @@ namespace AutoCraft
             }
         }
 
-        // What goes to the clipboard: a person can see what it is, the app finds its part.
+        // What goes to the clipboard: a person can see what it is, the app finds its part. Chat apps read _this_ as italic
+        // and take the signs away, but leave everything between three ` alone.
         public string Message()
         {
-            return "AutoCraft prices for " + Type + " tablets, " + League + ", " + Prices.Count + " combination" + (Prices.Count == 1 ? "" : "s") + ". Copy this whole text, then in AutoCraft: Tablets > Add a friend's prices.\r\n" + Write();
+            return "AutoCraft prices for " + Type + " tablets, " + League + ", " + Prices.Count + " combination" + (Prices.Count == 1 ? "" : "s") + ". Copy this whole text, then in AutoCraft: Tablets > Add a friend's prices.\r\n```\r\n" + Write() + "\r\n```";
         }
 
         // Null when the text has no price book. It comes from someone else, so everything in it is checked.
-        public static TabletBook Read(string text, TabletMods mods)
+        public static TabletBook Read(string text, TabletMods mods) { string why; return Read(text, mods, out why); }
+
+        // why: what is wrong with the text, in words for the player.
+        public static TabletBook Read(string text, TabletMods mods, out string why)
         {
-            if (text == null || text.Length > Biggest) return null;
-            Match found = Regex.Match(text, Regex.Escape(Tag) + "([A-Za-z0-9_-]+)");
-            if (!found.Success) return null;
+            why = "";
+            if (string.IsNullOrWhiteSpace(text)) { why = "There is no text yet. Copy the whole message from your friend."; return null; }
+            if (text.Length > Biggest) { why = "This text is too long to be a price list."; return null; }
+            Match tag = Regex.Match(text, "ACP([0-9]+):");
+            if (!tag.Success) { why = "This is not a price list from AutoCraft. The right text has ACP1: in it. Copy the whole message from your friend."; return null; }
+            if (tag.Value != Tag) { why = "This text is from a newer AutoCraft. Update yours first."; return null; }
+            // chat apps break long lines, also in the middle. First without the breaks, then as it is
+            string rest = text.Substring(tag.Index + tag.Length);
+            string letters = "^[A-Za-z0-9_-]+";
+            string one = Regex.Match(rest, letters).Value, joined = Regex.Match(Regex.Replace(rest, "[\\s\u200b-\u200d\u2060\ufeff\u00ad>]", ""), letters).Value;
+            TabletBook cut = null;
+            foreach (string code in new[] { one, joined }.Distinct())
+            {
+                bool whole;
+                TabletBook b = Unpack(code, mods, out whole);
+                if (b != null && whole) return b;
+                cut = cut ?? b;
+            }
+            // texts from before 1.34 have no last line
+            if (cut != null && !text.Contains("```")) return cut;
+            why = "The text is damaged: a part is missing, or the chat app changed it. Ask your friend to update AutoCraft, share the prices again and send them as a new message.";
+            return null;
+        }
+
+        static TabletBook Unpack(string code, TabletMods mods, out bool whole)
+        {
+            whole = false;
             try
             {
-                string s = found.Groups[1].Value.Replace('-', '+').Replace('_', '/');
+                string s = code.Replace('-', '+').Replace('_', '/');
                 var b = new TabletBook();
                 string plain;
                 using (var zip = new DeflateStream(new MemoryStream(Convert.FromBase64String(s + new string('=', (4 - s.Length % 4) % 4))), CompressionMode.Decompress))
@@ -87,6 +116,7 @@ namespace AutoCraft
                     plain = Encoding.UTF8.GetString(all.ToArray());
                 }
                 string[] lines = plain.Split('\n');
+                whole = lines[lines.Length - 1] == End;
                 if (lines.Length < 3 || !TabletMods.Types.Contains(lines[0])) return null;
                 b.Type = lines[0]; b.League = Regex.Replace(lines[1], "[^\\w '()-]", "").Trim(); if (b.League.Length > 60) b.League = b.League.Substring(0, 60);
                 var fits = new HashSet<string>(mods.For(b.Type).Select(m => m.Text));

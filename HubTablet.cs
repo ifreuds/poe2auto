@@ -165,7 +165,7 @@ namespace AutoCraft
             Action lists = () => Go("craft", "lists");
             int open = Spots().Count(s => !s.Ok) + (app.Currency.Tab.Set ? 0 : 1);
             if (view == "setup") return Page(TopBar("Tablet setup", null, Link(tab.List == null ? "Tablet lists" : "Back to " + tab.List.Name, () => { if (tab.List == null) lists(); else OpenList(tab.ListAt); })), Setup());
-            if (view == "book" && gift != null && !running) return Page(TopBar("A friend's prices", null, Link("All lists", () => { gift = null; lists(); })), GiftPage());
+            if (view == "book" && !running) return Page(TopBar("A friend's prices", null, Link("All lists", () => { gift = null; lists(); })), gift == null ? GiftBox() : GiftPage());
             if (view == "shared" && !running) return Page(TopBar("Shared combinations", null, Link("All lists", () => { mix = null; lists(); })), SharedPage());
             if (view == "past" && !running) return Page(TopBar("Past runs", null, Right(Ui.Row(tab.List == null ? null : Link("Back to " + tab.List.Name, () => Go("craft", "found")), Link("All lists", lists)))), PastPage());
             if (tab.List == null || view == "lists" && !running)

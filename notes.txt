@@ -1,3 +1,3 @@
-New: Past runs. Every tablet run is kept with its date, what came out, what selling the tablets as they were would have brought, and how the tab looked. Open it from Tablets or from step 2 and 3.
-Tablets, step 2: set the tablet tab and the currency tab right there. No way back to all lists needed.
-The pinned market prices are at the bottom of the left menu now, above Settings.
+Sharing tablet prices: some chat apps removed signs from the text, so a friend could not add it. The text is protected now. Both of you should update, then share again.
+Add a friend's prices: there is a box to paste the text into, and it says what is wrong when a text does not work.
+Dates are right on a Windows with another calendar, such as Thai.

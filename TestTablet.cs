@@ -514,6 +514,11 @@ namespace AutoCraft
             b.Into(mine); Check(mine.Prices.Count == 2 && mine.Alone.Count == 1, "adding it twice changes nothing");
             Check(TabletBook.Read(null, mods) == null && TabletBook.Read("hello", mods) == null && TabletBook.Read("ACP1:abcd", mods) == null && TabletBook.Read(text.Substring(0, text.Length - 40), mods) == null, "other or damaged text is refused");
             Check(TabletBook.Read(Packed("Abyss\nTest\n+Unknown modifier\np 5 0 20261231 00 0:0\np 9999999 0 20261231 00 0:0\nn 7 0 20261231 00"), mods).Skipped == 2 && TabletBook.Read(Packed("Abyss\nTest\n+Unknown modifier\np 5 0 20261231 00 0:0\nn 7 0 20261231 00"), mods).Skipped == 1 && TabletBook.Read(Packed("Abyss\nTest\n+" + new string('x', 500000)), mods) == null, "unknown modifiers are left out, nonsense and huge texts are refused");
+            string why;
+            Check(TabletBook.Read(text.Replace("\r\n```", ""), mods) != null && TabletBook.Read("> " + text.Insert(text.IndexOf("ACP1:") + 60, "\r\n> ").Insert(text.IndexOf("ACP1:") + 30, " "), mods) != null, "line breaks and spaces in the text do no harm");
+            TabletBook.Read("hello", mods, out why); string first = why; TabletBook.Read(text.Replace("ACP1:", "ACP2:"), mods, out why); string newer = why; TabletBook.Read(text.Remove(text.IndexOf("ACP1:") + 40, 2), mods, out why);
+            Check(first.Contains("not a price list") && newer.Contains("newer") && why.Contains("damaged"), "it says what is wrong with a text");
+            Check(TabletBook.Read(Packed("Abyss\nTest\nn 7 0 20261231 00"), mods) != null, "texts of older apps still work");
             var many = new TabletList { Type = "Abyss" }; var dice = new Random(4); List<TabletMod> can = mods.For("Abyss");
             while (many.Prices.Count < 40) { TabletPrice p = dated(P(dice.Next(1, 90), false, can.OrderBy(m => dice.Next()).Take(3).Select(m => W(m.Text, 0)).ToArray())); if (p.Problem(mods).Length == 0) many.Put(p); }
             text = TabletBook.Of(many, "Test").Message();
@@ -522,7 +527,7 @@ namespace AutoCraft
 
         static string Plain(string text)
         {
-            string s = text.Substring(text.IndexOf(TabletBook.Tag) + 5).Trim().Replace('-', '+').Replace('_', '/');
+            string s = System.Text.RegularExpressions.Regex.Match(text.Substring(text.IndexOf(TabletBook.Tag) + 5), "^[A-Za-z0-9_-]+").Value.Replace('-', '+').Replace('_', '/');
             using (var z = new StreamReader(new System.IO.Compression.DeflateStream(new MemoryStream(Convert.FromBase64String(s + new string('=', (4 - s.Length % 4) % 4))), System.IO.Compression.CompressionMode.Decompress))) return z.ReadToEnd();
         }
 
