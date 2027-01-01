@@ -183,6 +183,8 @@ namespace AutoCraft
         public string Group = "equipment_filters"; // where the site has it; "pseudo" = with the modifiers
         public bool Plain;               // printed on the item as it is, so there are no tiers and no quality
         public bool Same;                // the listing must have exactly this number
+        public string Note = "";         // what the window says behind the number
+        public bool Exactly;             // a saved price is only for this number
         public double Step = 1;          // the search starts from a round number: 117 -> 110
 
         public double Of(int way)
@@ -378,6 +380,8 @@ namespace AutoCraft
 
         public string Category { get { string c; return Categories.TryGetValue(Item.ItemClass, out c) || Others.TryGetValue(Item.ItemClass, out c) ? c : ""; } }
         public bool Unique { get { return Item.Rarity == "Unique"; } }
+        bool Shield { get { return Regex.IsMatch(Item.ItemClass, "Shields$|^Targes$"); } }
+        public bool CanCorrupt { get { return Waystone || !Other && !Unidentified; } }
         public bool AnyBase { get { return Categories.ContainsKey(Item.ItemClass) && !Unique; } }
 
         // ---------------- from the item ----------------
@@ -410,10 +414,27 @@ namespace AutoCraft
                 s.Rows.Add(row);
             }
             s.Values = s.Other ? s.Numbers() : s.Unidentified ? s.Levels() : PriceSheet.Of(s);
+            s.Sockets();
             foreach (PriceRow r in s.Rows) if (s.Inside(r) != null) r.On = false; // the armour or the damage asks for it already, fractured or not
             var total = new PriceTotal { From = s.Rows.Where(r => r.Resist > 0).ToList(), Search = s, Elements = it.Fixed.Sum(l => Elements(l) * Number(l)), Chaos = it.Fixed.Where(l => CraftParser.Normalize(l) == PlainChaos || Worth(l) > Elements(l)).Sum(l => Number(l)) };
             if (!s.Unique && (total.From.Count > 0 || total.Elements > 0)) { total.On = total.From.Count > 0; total.Set(ThisTier); s.Total = total; }
             return s;
+        }
+
+        // How many sockets Artificer's Orbs can make. An exceptional base and a lucky corruption have one more, and that makes the price.
+        int NormalSockets()
+        {
+            return Regex.IsMatch(Item.ItemClass, "^(Body Armours|Two Hand .*|Bows|Crossbows|Quarterstaves|Staves|Talismans)$") ? 2 : Regex.IsMatch(Item.ItemClass, "^(Rings|Amulets|Belts|Quivers|Sceptres)$") ? 0 : 1;
+        }
+
+        void Sockets()
+        {
+            Match m = Regex.Match(Item.Text, "^Sockets: (.+)$", RegexOptions.Multiline);
+            int n = m.Success ? Regex.Matches(m.Groups[1].Value, "\\S+").Count : 0, more = n - NormalSockets();
+            if (n == 0 || !Categories.ContainsKey(Item.ItemClass) && !Shield || Item.ItemClass == "Jewels") return;
+            var v = new PriceValue { Id = "rune_sockets", Name = n == 1 ? "Socket" : "Sockets", At = way => n, Plain = true, Exactly = true, On = more > 0, Note = more > 0 ? ", " + more + " more than normal" : "" };
+            v.Set(ThisTier);
+            Values.Add(v);
         }
 
         // What can differ between two copies of a unique item: rolls, the passive skill of a jewel, modifiers picked at random.
@@ -458,10 +479,14 @@ namespace AutoCraft
 
                 string text = JewelMods.Clean(raw), kind = extra ? Regex.Match(head, "Desecrated|Fractured|Crafted", RegexOptions.IgnoreCase).Value.ToLowerInvariant() : "";
                 bool seed = st.Choice && Number(text) > 0;
-                var row = new PriceRow { Roll = new JewelRoll { Text = text, Kind = kind }, On = jewel || extra || st.Choice && !enchant };
+                // a keystone is the same on every copy, except on the one unique that gets a random one
+                bool picked = st.Choice && !enchant && (jewel || Item.Name == "Flesh Crucible");
+                var row = new PriceRow { Roll = new JewelRoll { Text = text, Kind = kind }, On = jewel || extra || picked };
+                double own = Number(text);
+                bool outside = ranges.Count == 1 && !Regex.IsMatch(text, "\\d to \\d") && (own < ranges.Min(r => Math.Min(Num(r.Groups[1].Value), Num(r.Groups[2].Value))) || own > ranges.Max(r => Math.Max(Num(r.Groups[1].Value), Num(r.Groups[2].Value))));
                 row.Enchant = st.Kinds.IndexOf('n') >= 0 && (enchant || jewel); // the site has the passive skills of a jewel as enchantments too
                 row.Lines.Add(new PriceLine { Text = text, Stat = st, Value = Number(text), Floor = Number(text), Same = seed });
-                row.Note = seed ? "Each number is another jewel" : st.Choice ? "Differs from copy to copy" : ranges.Count > 0 ? "Rolls " + string.Join(", ", ranges.Select(m => m.Groups[1].Value + " to " + m.Groups[2].Value).ToArray()) : extra ? "Added to this one" : "Unique modifier";
+                row.Note = seed ? "Each number is another jewel" : picked ? "Differs from copy to copy" : ranges.Count > 0 ? "Rolls " + string.Join(", ", ranges.Select(m => m.Groups[1].Value + " to " + m.Groups[2].Value).ToArray()) + (outside && Item.Corrupted ? ", changed by corruption" : "") : extra ? "Added to this one" : "Unique modifier";
                 if (kind.Length > 0) row.Note += ", " + kind;
                 row.Set(AnyRoll);
                 Rows.Add(row);
@@ -629,7 +654,7 @@ namespace AutoCraft
         public void SetAll(int way)
         {
             foreach (PriceRow r in Rows) r.Set(way);
-            foreach (PriceValue v in Values) v.Set(way);
+            foreach (PriceValue v in Values.Where(v => !v.Plain)) v.Set(way);
             if (Total != null) Total.Set(way);
         }
 
@@ -763,7 +788,7 @@ namespace AutoCraft
         public PriceSearch With(TradeStats stats) { list = stats; return this; }
 
         // Two items with the same key were searched for the same things, whatever the rolls.
-        public string Key() { return (Unique ? Item.Name.Length > 0 ? Item.Name : "any unique " + BaseName : Item.ItemClass + (Other && SameBase ? ", " + BaseName : "") + (Tablet ? ", " + Item.Rarity : "") + (SameCorrupted ? Item.Corrupted ? ", corrupted" : ", not corrupted" : "") + (OnlyUnidentified ? ", " + Item.Rarity + (SameBase ? " " + BaseName : "") : "")) + (OnlyUnidentified ? ", unidentified" : "") + " | " + string.Join(" | ", Asking.Select(r => r.Key()).Concat(AsTotal && Total != null && Total.On ? new[] { "total resistance" + (Total.WithImplicit ? "" : ", explicit") } : new string[0]).Concat(Values.Where(v => v.On).Select(v => v.Same ? v.Name + " " + v.Say() : v.Name)).OrderBy(k => k, StringComparer.Ordinal).ToArray()); }
+        public string Key() { return (Unique ? Item.Name.Length > 0 ? Item.Name : "any unique " + BaseName : Item.ItemClass + (Other && SameBase ? ", " + BaseName : "") + (Tablet ? ", " + Item.Rarity : "") + (SameCorrupted ? Item.Corrupted ? ", corrupted" : ", not corrupted" : "") + (OnlyUnidentified ? ", " + Item.Rarity + (SameBase ? " " + BaseName : "") : "")) + (OnlyUnidentified ? ", unidentified" : "") + " | " + string.Join(" | ", Asking.Select(r => r.Key()).Concat(AsTotal && Total != null && Total.On ? new[] { "total resistance" + (Total.WithImplicit ? "" : ", explicit") } : new string[0]).Concat(Values.Where(v => v.On).Select(v => v.Same || v.Exactly ? v.Name + " " + v.Min.ToString("0.##", CultureInfo.InvariantCulture) : v.Name)).OrderBy(k => k, StringComparer.Ordinal).ToArray()); }
 
         public List<string> Asked()
         {
