@@ -470,6 +470,7 @@ namespace AutoCraft
                 root.Width = MenuWidth + PageWidth; root.Height = 740; take("67-lords-" + kind.Split(' ')[0]);
             }
             bookKind = "Amulet"; bookLord = "Kurgal"; take("67-lords-one"); bookLord = "";
+            CheckBuying(take);
             bookSection = -1; app.BookLevel = 82; page = "jewel";
             UseKind("Wand Fire"); jewel.Now().Add(new JewelWanted { Mod = jewelMods.For("Wand Fire").First(m => library.Weight("Wand Fire", m, 1) == 0).Id() }); take("66-no-weight");
             jewel.Kind = "Amulet"; seen = null;

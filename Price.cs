@@ -75,6 +75,17 @@ namespace AutoCraft
         }
     }
 
+    // A modifier picked in the mod book: a normal one from this tier on (0 = any roll), or one of the other ways, which has a single tier.
+    public class PickedMod
+    {
+        public JewelMod Mod;
+        public LibraryMod Extra;
+        public int Tier;
+        public bool IsPrefix() { return Mod != null ? Mod.IsPrefix() : Extra.Affix == "prefix"; }
+        public string Text() { return Mod != null ? Mod.Text : Extra.Text; }
+        public string Id() { return Mod != null ? Mod.Id() : "extra " + Extra.Affix + ": " + Extra.Text; }
+    }
+
     public class PriceLine
     {
         public string Text;
@@ -383,13 +394,42 @@ namespace AutoCraft
         // "" = a magic item whose base is not known
         public string BaseName { get { return Base != null ? Base.Name : named || Unidentified || Item.Rarity != "Magic" ? Item.Base : ""; } }
 
-        public string Category { get { string c; return Categories.TryGetValue(Item.ItemClass, out c) || Others.TryGetValue(Item.ItemClass, out c) ? c : ""; } }
+        public string Category { get { string c; return Categories.TryGetValue(Item.ItemClass, out c) || Others.TryGetValue(Item.ItemClass, out c) || fromBook && BookOnly.TryGetValue(Item.ItemClass, out c) ? c : ""; } }
         public bool Unique { get { return Item.Rarity == "Unique"; } }
         bool Shield { get { return Regex.IsMatch(Item.ItemClass, "Shields$|^Targes$"); } }
         public bool CanCorrupt { get { return Waystone || !Other && !Unidentified; } }
         public bool AnyBase { get { return Categories.ContainsKey(Item.ItemClass) && !Unique; } }
 
         // ---------------- from the item ----------------
+
+        // From modifiers picked in the mod book. similar: any element or damage type of the same tier. b: null = any base, level: 0 = any.
+        public static PriceSearch Of(GearKind k, IEnumerable<PickedMod> picks, bool similar, GearBase b, int level, JewelMods mods, TradeStats stats)
+        {
+            var s = new PriceSearch { fromBook = true, Item = new JewelItem { ItemClass = k.Class, Kind = k.Id, Rarity = "Rare", Base = b == null ? "" : b.Name, Level = level }, Base = b, SameBase = b != null }.With(stats);
+            foreach (PickedMod p in picks)
+            {
+                int tier = p.Mod == null ? 0 : p.Tier == 0 ? p.Mod.Tiers.Count : p.Tier;
+                PriceRow row = Row(new JewelRoll { Mod = p.Mod, IsPrefix = p.IsPrefix(), Tier = tier, Text = Lows(p.Mod == null ? p.Extra.Text : p.Mod.Tiers[tier - 1].Text) }, k.Id, k.Class, mods, stats);
+                if (row == null) { s.Unknown++; continue; }
+                row.On = true; row.Similar = similar && !row.Chaos && row.Family.Count > 1;
+                if (p.Mod != null && p.Tier == 0) row.Set(AnyRoll);
+                s.Rows.Add(row);
+            }
+            Action<string, string, string, int> add = (group, id, name, min) => { var v = new PriceValue { Group = group, Id = id, Name = name, At = way => min, Plain = true, On = true }; v.Set(ThisTier); s.Values.Add(v); };
+            if (level > 0) add("type_filters", "ilvl", "Item level", level);
+            // the site has no filter for the attributes of armour, but only armour of that kind has the defence
+            if (b == null && k.Group == "Armour")
+                foreach (string part in k.Variant.Split(' '))
+                    if (part == "Str") add("equipment_filters", "ar", "Armour", 1); else if (part == "Dex") add("equipment_filters", "ev", "Evasion", 1); else if (part == "Int") add("equipment_filters", "es", "Energy shield", 1);
+            return s;
+        }
+
+        bool fromBook;
+        // What the site calls the other types. From the open source tool Exiled Exchange 2, not confirmed on the site, so only the mod book uses them.
+        static readonly Dictionary<string, string> BookOnly = new Dictionary<string, string> { { "Tower Shields", "armour.towershield" }, { "Targes", "armour.targe" }, { "Crest Shields", "armour.crestshield" }, { "Traps", "weapon.trap" } };
+
+        // Does the site know this modifier of the mod book?
+        public static bool CanAsk(string text, GearKind k, TradeStats stats) { return Split(Lows(text)).All(l => stats.Find(l, k.Class) != null); }
 
         // exact: the groups the player last searched as "exact"
         public static PriceSearch Of(string text, JewelMods mods, TradeStats stats, ICollection<string> exact, TabletMods tablets = null)

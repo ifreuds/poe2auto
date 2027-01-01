@@ -185,7 +185,7 @@ namespace AutoCraft
         // What makes it a different page, and not the same one after a click.
         string PageKey()
         {
-            return string.Join("/", new[] { page, page == "craft" ? kind + view + (picking ?? "") + (last != null) : page == "jewel" ? jewelView + (jewelPick ?? "") + (jewelView == "craft" ? app.CraftFolder : "") + (craftAt != null ? craftAt.Start : "") + (story != null) + (result != null) : page == "mods" ? bookKind + bookSection + app.BookView :
+            return string.Join("/", new[] { page, page == "craft" ? kind + view + (picking ?? "") + (last != null) : page == "jewel" ? jewelView + (jewelPick ?? "") + (jewelView == "craft" ? app.CraftFolder : "") + (craftAt != null ? craftAt.Start : "") + (story != null) + (result != null) : page == "mods" ? bookKind + bookSection + app.BookView + buying :
                 page == "settings" ? settingsAt : "", running ? "run" : "" });
         }
 

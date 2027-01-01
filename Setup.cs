@@ -139,6 +139,7 @@ namespace AutoCraft
         public string BookView { get; set; }              // the mod book: list, tiers or levels
         public bool BookSide { get; set; }                // the mod book: tiers on the side instead of in the list
         public int BookLevel { get; set; }                // the mod book: item level, 0 = all
+        public bool BookExact { get; set; }               // the trade search of the mod book: exactly these modifiers, not any element
         public bool PriceTotal { get; set; }               // price check: elemental resistance as one total
         public bool PriceImplicit { get; set; }            // and the implicit is part of it
         public List<string> PriceExact { get; set; }       // price check: groups of modifiers where the player changed the normal choice: not "any element", or chaos with the elements

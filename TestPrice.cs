@@ -333,6 +333,42 @@ namespace AutoCraft
             Check(bad == 0, "every modifier of every gear type gives a search, problems: " + bad);
 
             s = Read("Rings", "Sapphire Ring", Block("Suffix", 1, "+45(41-45)% to Fire Resistance"), Block("Fractured Suffix", 5, "+22(21-25)% to Cold Resistance"));
+            // picked in the mod book
+            GearLibrary library = ser.Deserialize<GearLibrary>(File.ReadAllText("gear-library.json", Encoding.UTF8));
+            Func<string, string, int, PickedMod> pick = (kind, text, tier) => new PickedMod { Mod = mods.For(kind).First(m => m.Text == text), Tier = tier };
+            Func<string, bool, string, int, PickedMod[], PriceSearch> book = (kind, like, b, level, l) => PriceSearch.Of(mods.Kind(kind), l, like, b.Length > 0 ? mods.Base(b) : null, level, mods, stats);
+            PriceSearch own = book("Ring", true, "", 0, new[] { pick("Ring", "+#% to Fire Resistance", 3), pick("Ring", "+#% to Cold Resistance", 1) });
+            Check(Fits(own, Has("E" + Cold, 31, "E" + Lightning, 41)) && !Fits(own, Has("E" + Cold, 31, "E" + Lightning, 40)) && !Fits(own, Has("E" + Lightning, 45)), "mod book: T3 and T1 of any element need two resistances, one of them T1: " + Json(own));
+            own = book("Ring", false, "", 0, new[] { pick("Ring", "+#% to Fire Resistance", 3) });
+            Check(Fits(own, Has("E" + Fire, 31)) && !Fits(own, Has("E" + Fire, 30)) && !Fits(own, Has("E" + Cold, 45)), "mod book: exactly fire, T3 or better");
+            own = book("Ring", true, "", 0, new[] { pick("Ring", "+#% to Fire Resistance", 0) });
+            Check(Fits(own, Has("E" + Lightning, 6)) && !Fits(own, Has("E" + Fire + "0", 6)), "mod book: any roll");
+            own = book("Ring", true, "", 0, new[] { pick("Ring", "Adds # to # Fire damage to Attacks", 2) });
+            Check(Json(own).Contains("\"min\":26.5") && Json(own).Contains("\"min\":14}"), "mod book: added damage goes by tier, each type with its own number: " + Json(own));
+            own = book("Ring", true, "Sapphire Ring", 80, new[] { pick("Ring", "+#% to Chaos Resistance", 1) });
+            Check(Json(own).Contains("\"type\":\"Sapphire Ring\"") && Json(own).Contains("\"ilvl\":{\"min\":80}") && !Json(own).Contains("count"), "mod book: base, item level, and chaos resistance by itself: " + Json(own));
+            own = book("Boots Str Int", true, "", 0, new PickedMod[0]);
+            Check(Json(own).Contains("\"ar\":{\"min\":1}") && Json(own).Contains("\"es\":{\"min\":1}") && !Json(own).Contains("\"ev\""), "mod book: armour of two attributes: " + Json(own));
+            int silent = 0, extras = 0, unknown = 0;
+            foreach (GearKind k in mods.Kinds)
+            {
+                foreach (JewelMod m in mods.For(k.Id))
+                    for (int t = 0; t <= m.Tiers.Count; t++)
+                    {
+                        PriceSearch one = book(k.Id, true, "", 0, new[] { new PickedMod { Mod = m, Tier = t } });
+                        if (one.Rows.Count != 1 || one.Category.Length == 0 || !Json(one).Contains("stat_") || t > 0 && one.Rows[0].Lines.Any(x => x.Value > 0 && x.Min <= 0)) { silent++; if (silent < 6) Console.WriteLine("      " + k.Id + ": T" + t + " " + m.Text); }
+                    }
+                foreach (LibraryMod e in library.For(k.Id).Where(e => e.Affix.Length > 0))
+                {
+                    extras++;
+                    bool can = PriceSearch.CanAsk(e.Text, k, stats);
+                    if (!can) { unknown++; if (unknown < 9) Console.WriteLine("      not on the site's list: " + k.Id + ": " + e.Text); }
+                    else if (!Json(book(k.Id, true, "", 0, new[] { new PickedMod { Extra = e } })).Contains("stat_")) silent++;
+                }
+            }
+            Check(silent == 0, "mod book: every tier of every modifier gives a search, problems: " + silent);
+            Check(unknown * 10 < extras, "mod book: modifiers from other ways that the site does not know: " + unknown + " of " + extras);
+
             string link = TradeSite.Link("Standard", s.Query());
             Check(link.Length < 2000, "the link is " + link.Length + " characters");
             Console.WriteLine(link);

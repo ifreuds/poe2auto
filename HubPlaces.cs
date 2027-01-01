@@ -76,7 +76,7 @@ namespace AutoCraft
                 foreach (string k in scrolled.Keys.Where(k => k != "menu").ToList()) scrolled.Remove(k);
                 if (p.Id == "way" || p.Id == "tab") { last = null; picked = 0; }
                 if (p.Id == "log") { craftAt = null; craftFilter = null; tray.Clear(); ShowNewest(); }
-                if (p.Id == "mods") modsOpen.Clear();
+                if (p.Id == "mods") { modsOpen.Clear(); buying = false; }
                 if (p.Id == "market") { mktAt = mktSub = mktFind = ""; mktKind = Everything; mktShow = 40; }
                 if (p.Id == "search") searchFind = "";
                 if (p.Id == "price") priceHelp = false;
