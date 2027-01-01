@@ -238,7 +238,7 @@ namespace AutoCraft
             return c;
         }
 
-        static TabletPlan Plan(TabletConfig c, TabletOdds odds = null) { return c.Plan = new TabletPlan(c.List, mods, odds, c.InChaos); }
+        static TabletPlan Plan(TabletConfig c, TabletOdds odds = null) { return c.Plan = new TabletPlan(c.List, mods, odds, c.InChaos, null, c.PricesOf(c.List, mods)); }
 
         static TabletList Abyss()
         {
@@ -461,8 +461,35 @@ namespace AutoCraft
             l.Prices[1].Price = 10; Plan(c);
             Check(of(wide.Lowest) == of(wide.Highest) && of(wide.Lowest).Same.Count == 1 && of(wide.Highest).Mods[0].Min == 0, "the same price for high rolls: one group");
             BookTests(l, dated, me);
+            SharedTests(me);
             l = new TabletList { Type = "Abyss", Normal = P(7, false) }; l.Mark(me, TabletMark.Good); l.Put(P(3, false, W(me, 0))); l.Put(P(3, false, W(me, 0), W(pits, 0))); c = Config(l);
             Check(c.Plan.Advice(new TabletItem[0], p => true).Count == 0, "the last good mark is never taken away");
+        }
+
+        // Combinations for every tablet type.
+        static void SharedTests(string me)
+        {
+            TabletMod xp = mods.All.First(m => m.Short == "Experience"), shrine = mods.All.First(m => m.Short == "Extra Shrine"), other = mods.All.First(m => !m.IsPrefix && !m.General && m.OnType("Ritual"));
+            Func<TabletItem> hit = () => new TabletItem { IsTablet = true, Type = "Breach", Rarity = "Rare", UsesLeft = 10, Mods = { new RolledMod { Mod = mods.Get(me), IsPrefix = true, Roll = 12 }, new RolledMod { Mod = xp, IsPrefix = true, Roll = xp.Lowest }, new RolledMod { Mod = shrine, Roll = 1 } } };
+            var breach = new TabletList { Type = "Breach", Normal = P(4, false) };
+            TabletConfig c = Config(breach);
+            Check(!c.Plan.Kind(hit()).Good && c.MissingSetup(true, false, mods).Contains("a good modifier"), "nothing shared: not a good tablet");
+            c.Shared.Add(P(90, false, W(me, 0), W(xp.Text, 0), W(shrine.Text, 0)));
+            c.Shared.Add(P(70, false, W(me, 0), W(other.Text, 0)));
+            c = ser.Deserialize<TabletConfig>(ser.Serialize(c)); Plan(c);
+            TabletKind k = c.Plan.Kind(hit());
+            Check(k.Good && k.Own != null && k.Sure == 90 && c.Plan.Prices.Count == 1 && !c.MissingSetup(true, false, mods).Contains("a good modifier"), "a shared combination counts on another type without marks, one that the type can't have does not");
+            TabletItem less = hit(); less.Mods.RemoveAt(2);
+            Check(!c.Plan.Kind(less).Good, "a part of it is nothing good");
+            c.List.Put(P(30, false, W(me, 0), W(xp.Text, 0), W(shrine.Text, 0))); Plan(c);
+            Check(c.Plan.Kind(hit()).Sure == 30, "the price of the list wins");
+            c.List.Prices[0].Price = 2; c.Shared.Clear(); Plan(c);
+            Check(c.ToShare(mods, p => true).Count == 0, "below a normal tablet: not proposed for sharing");
+            c.List.Prices[0].Price = 30; c.List.Put(P(50, false, W(me, 0), W(mods.For("Breach").First(m => !m.General && !m.IsPrefix).Text, 0)));
+            Check(c.ToShare(mods, p => true).Count == 1 && c.ToShare(mods, p => true)[0].Key.Price == 30, "only general modifiers are proposed");
+            c.Share(P(30, false, W(shrine.Text, 0), W(xp.Text, 0), W(me, 0)));
+            Check(c.ToShare(mods, p => true).Count == 0, "and not when it is shared already");
+            Check(ser.Serialize(TradeSite.Tablets("", new WantedMod[0], mods, 10, "rare")).IndexOf("\"type\":\" Tablet") < 0, "the search for all types names no type");
         }
 
         // The price book for a friend.

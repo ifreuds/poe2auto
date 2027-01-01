@@ -31,10 +31,10 @@ namespace AutoCraft
         public bool Empty { get { return !All.Any() && Marks.Count == 0; } }
 
         // Only the prices of this league, the others would mislead.
-        public static TabletBook Of(TabletList l, string league)
+        public static TabletBook Of(TabletList l, string league, List<TabletPrice> prices = null)
         {
             Func<TabletPrice, TabletPrice> now = p => p.Price > 0 && p.League == league ? p : new TabletPrice();
-            return new TabletBook { Type = l.Type, League = league, Marks = l.Marks.Where(m => m.Level > 0).ToList(), Prices = l.Prices.Where(p => now(p) == p).ToList(), Alone = l.Alone.Where(p => now(p) == p).ToList(), Normal = now(l.Normal), Magic = now(l.Magic), Nothing = now(l.Nothing) };
+            return new TabletBook { Type = l.Type, League = league, Marks = l.Marks.Where(m => m.Level > 0).ToList(), Prices = (prices ?? l.Prices).Where(p => now(p) == p).ToList(), Alone = l.Alone.Where(p => now(p) == p).ToList(), Normal = now(l.Normal), Magic = now(l.Magic), Nothing = now(l.Nothing) };
         }
 
         // ---------- the text ----------
