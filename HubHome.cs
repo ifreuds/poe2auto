@@ -158,8 +158,9 @@ namespace AutoCraft
                 top.Children.Add(MenuRow(p.Icon, p.Name, at == p.Id, folded, () => Visit(p), p.Group, p.Also));
             }
             FrameworkElement pins = MarketPins(folded);
-            if (pins != null) top.Children.Add(pins);
-            var low = new StackPanel { Margin = new Thickness(0, 10, 0, 0) };
+            // prices are no section, so they stay apart from the tools, next to what is always at the bottom
+            var low = new StackPanel { Margin = new Thickness(0, 4, 0, 0) };
+            if (pins != null) low.Children.Add(pins);
             if (HasUpdate)
             {
                 Button up = MenuRow(UpdateIcon, updating ? "Updating" : "Update to " + newest.Version, false, folded, () => { if (updating) { settingsAt = "update"; Go("settings"); } else UpdateNow(); });

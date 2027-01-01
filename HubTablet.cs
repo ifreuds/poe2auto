@@ -167,13 +167,14 @@ namespace AutoCraft
             if (view == "setup") return Page(TopBar("Tablet setup", null, Link(tab.List == null ? "Tablet lists" : "Back to " + tab.List.Name, () => { if (tab.List == null) lists(); else OpenList(tab.ListAt); })), Setup());
             if (view == "book" && gift != null && !running) return Page(TopBar("A friend's prices", null, Link("All lists", () => { gift = null; lists(); })), GiftPage());
             if (view == "shared" && !running) return Page(TopBar("Shared combinations", null, Link("All lists", () => { mix = null; lists(); })), SharedPage());
+            if (view == "past" && !running) return Page(TopBar("Past runs", null, Right(Ui.Row(tab.List == null ? null : Link("Back to " + tab.List.Name, () => Go("craft", "found")), Link("All lists", lists)))), PastPage());
             if (tab.List == null || view == "lists" && !running)
-                return Page(TopBar("Tablets", null, Right(Ui.Row(Link(open > 0 ? "Setup (" + open + ")" : "Setup", () => Go("craft", "setup")), Link("Tablet chances", () => Visit("odds"))))), ListsPage());
+                return Page(TopBar("Tablets", null, Right(Ui.Row(Link("Past runs", () => OpenPast("")), Link(open > 0 ? "Setup (" + open + ")" : "Setup", () => Go("craft", "setup")), Link("Tablet chances", () => Visit("odds"))))), ListsPage());
             if (oddsState == "" && (tabOdds == null || tabOdds.Old())) FetchOdds();
             if (picking == "league") return Page(TopBar(tab.List.Name, null, null), PickPage(Ui.Scroll(LeaguePanel(() => { picking = null; Changed(); }))));
             if (view != "prices" && view != "plan" && view != "found" && view != "worth") view = "craft";
             var steps = Ui.Seg(view == "plan" ? "craft" : view == "worth" ? "found" : view, v => { last = null; Go("craft", v); }, "prices", "1. Good modifiers", "craft", "2. Craft and sort", "found", "3. Price what came out").Center();
-            return Page(TopBar(tab.List.Name, steps, Link("All lists", lists)), running ? Craft() : view == "prices" ? MarksPage() : view == "plan" ? PlanPage() : view == "found" ? FoundPage() : view == "worth" ? Better(tab.List.Last) : TabletCraft());
+            return Page(TopBar(tab.List.Name, steps, Right(Ui.Row(running || Wide() < MenuWidth + 1100 ? null : Link("Past runs", () => OpenPast(tab.List.Type)), Link("All lists", lists)))), running ? Craft() : view == "prices" ? MarksPage() : view == "plan" ? PlanPage() : view == "found" ? FoundPage() : view == "worth" ? Better(tab.List.Last) : TabletCraft());
         }
 
         // ---------- lists ----------
@@ -724,7 +725,7 @@ namespace AutoCraft
             var right = Ui.Col(Ui.Split(Ui.Text(l.Last.Few ? "Your last few tablets" : "Your tab", 18, null, true), Ui.Hint(RunNote.Ago(When(l.Last), DateTime.Now))).At(0, 0, 0, 10), Slots(size, 276, slot => { Came x; return of.TryGetValue(slot, out x) ? x.Color : Ui.Bg; }, cells, SeenAt(all)),
                 Ui.Hint("Point at a combination to see where it lies. Click a tablet for its trade search, or to add its price.").At(0, 8, 0, 14), sort, Ui.Hint(l.Last.Few ? "Only these " + Many(l.Last.Found.Count, "tablet") + ", in the order of your new prices. No orbs." : "Puts them in the order of your new prices. No orbs.").At(0, 6, 0, 0),
                 ThinLine().At(0, 14, 0, 6), Ui.Text("To compare with", 16, null, true), Compare("Normal tablet", tab.MinUses + " uses, not crafted", l.Normal, "normal", changed), Compare("Magic tablet", "Magic, " + tab.MinUses + " uses", l.Magic, "magic", changed), Compare("Rare tablet", "Rare, " + tab.MinUses + " uses. The price of one with nothing good", l.Nothing, "rare", changed),
-                l.Last.Crafted > 0 ? AtLeft(Link("Was it worth it?", () => { Save(); Go("craft", "worth"); })).At(-12, 6) : null, AtLeft(LeagueLink()).At(-12, 0, -16));
+                AtLeft(Link("Past runs", () => OpenPast(l.Type))).At(-12, 6, 0, -8), l.Last.Crafted > 0 ? AtLeft(Link("Was it worth it?", () => { Save(); Go("craft", "worth"); })).At(-12, 6) : null, AtLeft(LeagueLink()).At(-12, 0, -16));
             return Ui.Columns(new double[] { 0, 16, 320 }, Ui.Box(left, 22), null, Ui.Box(Keep("foundside", right), 22)).At(28, 4, 24, 24);
         }
 
@@ -1064,7 +1065,7 @@ namespace AutoCraft
                 foreach (Came x in came) foreach (TabletSeen t in x.All) of[t.Slot] = x.Color;
                 Brush color;
                 draw = Ui.Col(Ui.Split(Ui.Text(l.Last.Few ? "The tablets of your last run" : "Your tab after the last run", 18, null, true), Ui.Hint(RunNote.Ago(When(l.Last), DateTime.Now))).At(0, 0, 0, 12), Slots(l.Last.Rows > 0 ? l.Last.Rows : tab.GridSize, 376, slot => of.TryGetValue(slot, out color) ? color : Ui.Bg, null, SeenAt(came)),
-                    Ui.Second("Price what came out", () => Go("craft", "found")).Center().At(0, 14, 0, 0));
+                    Ui.Wrap(Ui.Second("Price what came out", () => Go("craft", "found")), Link("Past runs", () => OpenPast(l.Type))).Center().At(0, 14, 0, 0));
             }
             else
             {
@@ -1074,7 +1075,7 @@ namespace AutoCraft
                 draw = Ui.Col(Ui.Split(Ui.Text("Your tab after the run", 18, null, true), Ui.Hint("An example")).At(0, 0, 0, 12), TabPicture(groups, rows, l.Gaps == TabletLayout.Scroll));
             }
             var words2 = Ui.Hint("Each colour is one combination, the best first from the top left. The same price shares a column, so you can list it in one go. Inside a combination, the highest rolls come first. Grey: nothing good. Everything stays in this one tab, also when it is almost full.").At(0, 14);
-            var left = Keep("tabcraft", Ui.Col(top, how.At(0, 18), orbs.At(0, 18)).At(0, 0, 8));
+            var left = Keep("tabcraft", Ui.Col(top, StashBar().At(0, 12, 0, 0), how.At(0, 12, 0, 18), orbs.At(0, 18)).At(0, 0, 8));
             return Ui.Columns(new double[] { 0, 12, 420 }, left, null, Ui.Box(Ui.Col(draw, words2), 22).Top()).At(28, 4, 24, 24);
         }
 

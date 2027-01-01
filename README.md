@@ -116,11 +116,13 @@ Every price shows its date and league. One that is older than a week or from ano
 
 **Was it worth it?** shows the same for the last crafting run in detail.
 
+**Past runs** lists every crafting run with its date: what came out, the value with your prices, the orbs, and what selling the tablets as they were would have brought. It also shows the tab as it was. The last run follows your prices until the next run starts, then its values stay. The runs are kept in `tablet-runs.json` on your PC.
+
 The order of the orbs: Scroll of Wisdom, Orb of Transmutation, Orb of Augmentation (or straight to alchemy when nothing good can come any more), Regal Orb, Exalted Orb, Orb of Alchemy. Each tablet is read right before and right after every click. Rare tablets need the atlas passives Environment of the Exceptional and Divine Power for 4 modifiers.
 
 Left alone: tablets of another type, unique and corrupted ones, and tablets with fewer than 10 uses (**Setup > Options** changes that). They lie behind the others after sorting.
 
-**Setup** needs only the tab with your tablets and the currency tab.
+**Setup** needs only the tab with your tablets and the currency tab. Both can be set from **Craft and sort**.
 
 **Test first:** choose **First 5**, or type your own number, with cheap tablets. The first ones count whether they are finished or not. The app stops reading when it has them, puts them in price order in their own slots, and leaves the rest of the tab alone. **All** sorts the whole tab. Sorting picks tablets up with the cursor and puts them down in another slot. If a run stops, look at your cursor first: it may hold a tablet. Put it in an empty slot of the tab and start again. With scrolls, tablets can also still be in your inventory: put them back in the tab. Everything is written to `tablet.log`.
 

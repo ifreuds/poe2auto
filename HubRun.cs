@@ -244,6 +244,7 @@ namespace AutoCraft
             LoadSearches(ref problem);
             if (demo) { FirstWheel(); return problem; }
             priceNotes = Read<List<PriceNote>>("price-notes.json", ref problem) ?? priceNotes;
+            pastRuns = Read<List<TabletPast>>("tablet-runs.json", ref problem) ?? pastRuns;
             JewelConfig jc = Read<JewelConfig>("jewel.json", ref problem);
             if (jc != null) jewel = jc;
             else { string old_ = null; jewel.TakeOver(Read<AppConfig>("config.json", ref old_), jewelMods); }
@@ -579,7 +580,7 @@ namespace AutoCraft
                 r.End = end ?? "All done"; r.Finished = end == null; r.Error = error; r.Time = Duration(time);
                 if (tr != null && tr.Holding) r.End += (r.End.EndsWith(".") ? "" : ".") + " Your cursor may hold a tablet or scrolls: put what it holds in an empty slot.";
                 if (tr != null && !r.Finished && tr.InInventory > 0) r.End += (r.End.EndsWith(".") ? "" : ".") + " " + Many(tr.InInventory, "tablet") + (tr.InInventory == 1 ? " is" : " are") + " in your inventory: put " + (tr.InInventory == 1 ? "it" : "them") + " back in the tab.";
-                if (tr != null && r.Finished) list.Last = r.Outcome = Outcome((TabletConfig)run, tr, cost, r.Time, list.Last);
+                if (tr != null && r.Finished) { bool kept = KeepPast(list); list.Last = r.Outcome = Outcome((TabletConfig)run, tr, cost, r.Time, list.Last); if (KeepPast(list) || kept) SavePast(); }
                 last = r;
                 // the prices are next
                 if (tablets && r.Finished && list.Last.Found.Count > 0) { view = "found"; last = null; }
