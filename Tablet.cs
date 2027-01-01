@@ -401,15 +401,70 @@ namespace AutoCraft
                 OpenTab(cfg.Source);
                 few = cfg.StoneLimit > 0;
                 filled = new HashSet<int>(cfg.Filled.Count > 0 || cfg.SortUntil == 0 ? cfg.Filled : Enumerable.Range(0, cfg.SortUntil + 1)); // version 1.18 only kept the last slot
-                all = ReadAll();
-                if (!few) Keep(all.Select(t => t.Slot));
-                Choose(craft);
-                if (craft) Craft();
+                sizeKnown = cfg.GridSize != 24;
+                try { Begin(craft); }
+                catch (NormalTab) { ToNormalTab(); Begin(craft); }
+                sizeKnown = true;
                 if (few) { Count(tablets); if (sort) ArrangeFew(); }
                 else if (sort) Arrange();
                 else Count(all);
+                if (switched) Note = "This is a normal tab, not a quad tab. The app changed that setting for you." + (Note.Length > 0 ? " " + Note : "");
             }
             finally { game.HoldShift(false); }
+        }
+
+        void Begin(bool craft)
+        {
+            all = ReadAll();
+            if (!few) Keep(all.Select(t => t.Slot));
+            Choose(craft);
+            if (craft) Craft();
+        }
+
+        // ---------- a normal tab that is set as a quad tab ----------
+        // Each slot of a normal tab covers 2 x 2 slots of a quad tab, so every tablet would be read twice and more.
+
+        class NormalTab : Exception { }
+
+        bool sizeKnown, switched; // sizeKnown: no need to look any more
+        readonly HashSet<string> doubles = new HashSet<string>();                 // tablets that answer from four slots
+        readonly Dictionary<int, string> begun = new Dictionary<int, string>();   // slot and first rarity of a tablet that was crafted before the change
+        public Action OnNormalTab; // keep the new size in the settings
+
+        // While reading: two slots below each other, and the one beside them. Normal and unidentified tablets look alike, so they say nothing.
+        void LookForDoubles(int slot, List<Tab> found)
+        {
+            if (sizeKnown || slot % 2 == 0 || slot / cfg.GridSize % 2 == 1) return;
+            Tab a = found.FirstOrDefault(t => t.Slot == slot - 1), b = found.FirstOrDefault(t => t.Slot == slot);
+            if (a == null && b == null) return;
+            if (a == null || b == null || a.Item.Text != b.Item.Text) { sizeKnown = true; return; }
+            if (b.Item.Rarity == "Normal" || b.Item.Unidentified) return;
+            if (Read(cfg.GridSlot(slot - 1 + cfg.GridSize), ReadMode.Normal) != b.Item.Text) { sizeKnown = true; return; }
+            doubles.Add(b.Item.Text);
+            if (doubles.Count > 1 || b.Item.Rarity == "Rare") throw new NormalTab();
+        }
+
+        // After an orb: when the slots around it changed too, they are the same tablet.
+        void LookForDoubles(Tab t, TabletItem before)
+        {
+            if (sizeKnown || t.Slot % 2 == 1 || t.Slot / cfg.GridSize % 2 == 1) return;
+            Tab below = all.FirstOrDefault(x => x.Slot == t.Slot + 1);
+            string now = t.Item.Text;
+            if (below == null || below.Item.Text != before.Text || Read(cfg.GridSlot(t.Slot + 1), ReadMode.Sure) != now || Read(cfg.GridSlot(t.Slot + cfg.GridSize), ReadMode.Sure) != now) { sizeKnown = true; return; }
+            begun[t.Slot / 24 / 2 * 12 + t.Slot % 24 / 2] = t.From;
+            throw new NormalTab();
+        }
+
+        void ToNormalTab()
+        {
+            log("Every tablet answers from four slots, so this is a normal tab, not a quad tab. Reading it again as a normal tab.");
+            DropOrb();
+            cfg.ChangeGridSize(12);
+            sizeKnown = switched = true;
+            all.Clear(); tablets.Clear(); skipped.Clear();
+            Keep(new int[0]);
+            if (OnNormalTab != null) OnNormalTab();
+            lastText = null;
         }
 
         static void Add(Dictionary<string, int> to, string key, int by) { int n; to.TryGetValue(key, out n); to[key] = n + by; }
@@ -482,8 +537,9 @@ namespace AutoCraft
                 string so = ", " + found.Count + " tablet" + (found.Count == 1 ? "" : "s");
                 Progress(empty == 0 ? "Reading the source tab" + so : behind || everything ? "Empty slots, checking column " + (slot / cfg.GridSize + 1) : "Checking the gaps, column " + (slot / cfg.GridSize + 1));
                 int had = found.Count;
-                if (!ReadSlot(slot, found, empty >= Enough)) { empty++; continue; }
+                if (!ReadSlot(slot, found, empty >= Enough)) { empty++; LookForDoubles(slot, found); continue; }
                 empty = 0; tops = 0;
+                LookForDoubles(slot, found);
                 if (few && found.Count > had && Mine(found[had].Item) && ++work >= cfg.StoneLimit) { log("Reading ends here: the first " + work + " tablet(s) of this kind, as set."); break; }
             }
             if (found.Count == 0 && hand.Count == 0) throw new StopRun("No tablet at the start of the source tab. Put them in from the top left, and use \"Show it in the game\" to check the slots.", true);
@@ -520,7 +576,10 @@ namespace AutoCraft
                 if (it.UsesLeft < cfg.MinUses) used++; else if (it.Type != cfg.List.Type) other++;
                 bool todo = craft && cfg.Next(it, mods) != null;
                 if (todo) { t.From = TabletOutcome.Letter(it.Rarity); work++; }
-                if (todo || few && Mine(it)) tablets.Add(t);
+                string first;
+                bool again = begun.TryGetValue(t.Slot, out first);
+                if (again) t.From = first;
+                if (todo || again || few && Mine(it)) tablets.Add(t);
             }
             log(all.Count + " tablet(s) read, " + work + " to craft. Left alone: " + used + " with fewer than " + cfg.MinUses + " uses, " + other + " of another type.");
             if (craft && work == 0) Note = few ? (tablets.Count == 1 ? "The first tablet is" : "The first " + tablets.Count + " tablets are") + " finished already, so nothing was crafted. Choose a higher number or All for more." : "Every tablet is finished already, so nothing was crafted.";
@@ -647,6 +706,7 @@ namespace AutoCraft
             if (orb == Orbs.Alchemy && after.Mods.Count < TabletConfig.FullMods)
                 throw new StopRun("Orb of Alchemy gave only " + after.Mods.Count + " modifier(s). Rare tablets need the atlas passives Environment of the Exceptional and Divine Power for 4.", true);
             if (next == null) Crafted++;
+            LookForDoubles(t, before);
         }
 
         // A tablet only counts as identified when its modifiers are there.

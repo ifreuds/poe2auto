@@ -563,6 +563,7 @@ namespace AutoCraft
                     x.OnProgress = s => Progress(s, true);
                     x.OnRoll = KeepRoll;
                     x.OnFilled = l => OnUi(delegate { keepTab.Filled = l; keepTab.SortUntil = 0; Save(); });
+                    x.OnNormalTab = () => OnUi(delegate { keepTab.ChangeGridSize(12); Save(); });
                     try { x.Run(craft, sort); }
                     finally { r.Count = craft ? x.Crafted : x.Sorted; r.Left = x.Left; r.Used = x.UsedBy; Log("Total: " + x.Totals()); }
                 }
