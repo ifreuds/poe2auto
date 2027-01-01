@@ -1,1 +1,2 @@
-Price check: the quality of a catalyst counts, so +3 skill levels that the game shows as +4 are searched as +4. You can leave the quality out with one click.
+Crafting log: after you anoint an amulet, F7 fills in the three liquids with today's prices, also when you replace an anoint.
+Crafting log: the steps now say which skill was anointed.
