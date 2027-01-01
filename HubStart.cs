@@ -201,7 +201,7 @@ namespace AutoCraft
             }
             TabletPlan plan = MakePlan(tab);
             int at = 0;
-            foreach (TabletKind k in TabletPlan.InOrder(rolled.Select(x => plan.Kind(x)))) { foreach (TabletItem it in rolled.Where(x => plan.Kind(x) == k)) o.Add(it, at++, o.Found.Count < 40 ? "n" : o.Found.Count < 52 ? "m" : "r", true); at = (at + 23) / 24 * 24; }
+            foreach (TabletKind k in plan.InOrder(rolled.Select(x => plan.Kind(x)))) { foreach (TabletItem it in rolled.Where(x => plan.Kind(x) == k)) o.Add(it, at++, o.Found.Count < 40 ? "n" : o.Found.Count < 52 ? "m" : "r", true); at = (at + 23) / 24 * 24; }
             tab.List.Last = o;
             take("25-tab-found");
             List<Came> came = CameOut(plan);
@@ -276,6 +276,13 @@ namespace AutoCraft
             Press(this, "Undo"); toast.Child = null;
             if (tab.Lists.Count != listsBefore) throw new Exception("undo keeps the list of the friend");
             o = tab.List.Last;
+            // the list follows the tab, whatever the prices are by now
+            view = "found"; Render(); UpdateLayout();
+            List<Came> lie = CameOut(MakePlan(tab)).Where(x => x.Kind.Good).ToList();
+            if (!asInTab || !lie.Select(x => x.All.Min(t => t.Slot)).SequenceEqual(lie.Select(x => x.All.Min(t => t.Slot)).OrderBy(s => s))) throw new Exception("the list is not in the order of the tab");
+            List<TabletPrice> beforeStack = tab.List.Prices.Select(p => ser.Deserialize<TabletPrice>(ser.Serialize(p))).ToList();
+            foreach (Came x in lie.Take(3)) tab.List.Put(new TabletPrice { Mods = x.Kind.Mods, Magic = x.Kind.Magic, Price = 30, Coin = TabletConfig.Chaos, Date = DateTime.Now.ToString("yyyy-MM-dd"), League = app.League });
+            take("29-tab-found-stack"); tab.List.Prices = beforeStack;
             // one tablet of the picture
             view = "found"; Render(); UpdateLayout();
             TabletSeen square = CameOut(MakePlan(tab)).First(x => x.Kind.Good).All[0];

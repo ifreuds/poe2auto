@@ -351,7 +351,7 @@ namespace AutoCraft
 
     public class TabletRunner
     {
-        class Tab { public int Slot; public TabletItem Item; public string From = ""; public bool Made { get { return From.Length > 0; } } public int Group, Place; } // Place: see Places
+        class Tab { public int Slot; public TabletItem Item; public string From = ""; public bool Made { get { return From.Length > 0; } } public int Kind, Group, Place; } // Kind: in kinds, Group: see stack, Place: see Places
 
         readonly TabletConfig cfg;
         readonly TabletMods mods;
@@ -677,10 +677,12 @@ namespace AutoCraft
 
         // ---------- sorting ----------
 
-        List<TabletKind> kinds = new List<TabletKind>(); // the groups that are there, the best first
+        List<TabletKind> kinds = new List<TabletKind>(); // the combinations that are there, the best first
+        int[] stack = new int[0];  // by kind: its group in the tab. Combinations with the same price share one
+        public int Stacks;         // how many groups have a tablet
 
-        // Groups by price, then nothing good, then everything that is not finished.
-        int GroupOf(TabletItem it)
+        // Combinations by price, then nothing good, then everything that is not finished.
+        int KindOf(TabletItem it)
         {
             if (!cfg.Finished(it, mods)) return kinds.Count + 1;
             TabletKind k = cfg.Plan.Kind(it);
@@ -689,20 +691,31 @@ namespace AutoCraft
 
         int[] Count(List<Tab> which)
         {
-            kinds = TabletPlan.InOrder(which.Where(t => cfg.Finished(t.Item, mods)).Select(t => cfg.Plan.Kind(t.Item)).Where(k => k.Good));
+            kinds = cfg.Plan.InOrder(which.Where(t => cfg.Finished(t.Item, mods)).Select(t => cfg.Plan.Kind(t.Item)).Where(k => k.Good));
             int n = kinds.Count;
             var counts = new int[n + 2];
-            foreach (Tab t in which) counts[t.Group = GroupOf(t.Item)]++;
+            stack = new int[n + 2];
+            for (int i = 1; i < n + 2; i++) stack[i] = stack[i - 1] + (i < n && TabletPlan.SamePrice(kinds[i - 1], kinds[i]) ? 0 : 1);
+            foreach (Tab t in which) { counts[t.Kind = KindOf(t.Item)]++; t.Group = stack[t.Kind]; }
             Groups = Enumerable.Range(0, n + 2).Select(i => new TabletGroup
             {
                 Name = i == n ? TabletGroup.Nothing : i == n + 1 ? TabletGroup.Rest : "", Mods = i < n ? kinds[i].Mods : new List<WantedMod>(), Start = -1,
-                Count = counts[i], Made = which.Count(t => t.Made && t.Group == i), Chaos = i < n ? kinds[i].Sure : i == n ? cfg.Plan.NothingWorth : 0, Priced = i < n && kinds[i].Own != null
+                Count = counts[i], Made = which.Count(t => t.Made && t.Kind == i), Chaos = i < n ? kinds[i].Sure : i == n ? cfg.Plan.NothingWorth : 0, Priced = i < n && kinds[i].Own != null
             }).ToList();
             Left = counts[n + 1];
-            return counts;
+            var sums = new int[stack[n + 1] + 1];
+            for (int i = 0; i < n + 2; i++) sums[stack[i]] += counts[i];
+            Stacks = sums.Count(x => x > 0);
+            return sums;
         }
 
-        // Inside a group the best rolls come first. A place is one or more slots in a row for tablets that are equally good.
+        // start: of each group. The combinations in it lie behind each other.
+        void SetStarts(Func<int, int> start)
+        {
+            for (int i = 0; i < Groups.Count; i++) if (Groups[i].Count > 0) Groups[i].Start = start(stack[i]) + Enumerable.Range(0, i).Where(k => stack[k] == stack[i]).Sum(k => Groups[k].Count);
+        }
+
+        // Inside a combination the best rolls come first. A place is one or more slots in a row for tablets that are equally good.
         // slots: the slots of each group. Returns the slots of each place.
         List<int>[] Places(List<Tab> which, Func<int, List<int>> slots)
         {
@@ -711,7 +724,7 @@ namespace AutoCraft
             {
                 List<int> mine = slots(g.Key);
                 int at = 0;
-                foreach (IGrouping<long, Tab> same in g.GroupBy(t => g.Key > kinds.Count ? 0 : cfg.Plan.Quality(t.Item)).OrderByDescending(s => s.Key))
+                foreach (var same in g.GroupBy(t => new { t.Kind, Rolls = t.Kind > kinds.Count ? 0 : cfg.Plan.Quality(t.Item) }).OrderBy(s => s.Key.Kind).ThenByDescending(s => s.Key.Rolls))
                 {
                     foreach (Tab t in same) t.Place = places.Count;
                     places.Add(mine.Skip(at).Take(same.Count()).ToList());
@@ -739,7 +752,7 @@ namespace AutoCraft
                 List<int> slots = tablets.Select(t => t.Slot).OrderBy(i => i).ToList();
                 List<int>[] holes = Places(tablets, g => slots.Skip(counts.Take(g).Sum()).Take(counts[g]).ToList());
                 // the picture of the tab only knows groups in one piece
-                if (slots[slots.Count - 1] - slots[0] == slots.Count - 1) for (int g = 0; g < counts.Length; g++) if (counts[g] > 0) Groups[g].Start = slots[counts.Take(g).Sum()];
+                if (slots[slots.Count - 1] - slots[0] == slots.Count - 1) SetStarts(g => slots[counts.Take(g).Sum()]);
                 if (MoveAll(tablets, holes, round == 0 ? Math.Max(60, cfg.ActionDelayMs) : 250)) { Sorted = tablets.Count - Left; log("Sorted in their own slots: " + string.Join(", ", counts.Select(c => c.ToString()).ToArray()) + "."); return; }
                 log("Not every tablet is in its place, reading them again.");
                 all = all.Except(tablets).ToList();
@@ -765,7 +778,7 @@ namespace AutoCraft
                 int[] counts = Count(all), start = TabletLayout.Starts(counts, total, cfg.GridSize, gaps);
                 List<int>[] holes = Places(all, g => Enumerable.Range(start[g], counts[g]).ToList());
                 Keep(holes.SelectMany(l => l).Concat(all.Select(t => t.Slot)).ToList()); // a run that stops in the middle leaves some in the old and some in the new slots
-                for (int i = 0; i < Groups.Count; i++) if (counts[i] > 0) Groups[i].Start = start[i];
+                SetStarts(i => start[i]);
                 if (MoveAll(all, holes, round == 0 ? Math.Max(60, cfg.ActionDelayMs) : 250)) { Keep(all.Select(t => t.Slot)); Sorted = all.Count - Left; log("Sorted: " + string.Join(", ", counts.Select(c => c.ToString()).ToArray()) + "."); return; }
                 log("Not every tablet is in its place, reading the tab again.");
                 // the tablets that were crafted in this run are found again by their text
@@ -996,7 +1009,7 @@ namespace AutoCraft
                 int fit = free.Count(i => i != scrollAt || scrollOwn);
                 if (most > fit) { most = fit; Note = "Your inventory has room for " + fit + " gaps only, so some groups have no gap."; log(Note); }
                 int[] start = TabletLayout.Starts(counts, total, cfg.GridSize, TabletLayout.Scroll, most);
-                for (int i = 0; i < Groups.Count; i++) if (counts[i] > 0) Groups[i].Start = start[i];
+                SetStarts(i => start[i]);
                 List<int> gaps = TabletLayout.Between(counts, start);
                 // the goals lie close together, so everything up to the last one is read before a click
                 int last = Enumerable.Range(0, counts.Length).Where(i => counts[i] > 0).Max(i => start[i] + counts[i] - 1), seen = here.Count + scrolls.Count;

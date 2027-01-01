@@ -1,4 +1,3 @@
-Tablets: shared combinations. Add one with modifiers that every tablet can have, like Monster Effectiveness + Experience + Extra Shrine, and every list looks for it when it crafts and sorts.
-Tablets: when such a combination sells well on one tablet type, the app offers "Use on every tablet". One click searches its price on all types or on one of them.
-Tablets, picture of your tab: point at a tablet to see its modifiers. Click it for a trade search with exactly these modifiers, or "Add price", where you can take modifiers out before you save it.
-Tablets: every price shows when you typed it and in which league. Old ones are yellow, and "Still right" dates them today with one click.
+Tablets, step 3: the list has the same order as your tab now. Top to bottom in the list is left to right in the tab, also after you type new prices.
+Tablets: combinations with the same price share one column in the tab, so you can list the whole column at once. In the list they stand under one price, and each keeps its colour.
+Tablets: when new prices change the order, the page says so. "Sort the tab again" moves the tablets, and the list follows.
