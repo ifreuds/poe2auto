@@ -68,9 +68,12 @@ namespace AutoCraft
         public string Corrupted { get; set; }              // Yes, No or ""
         public string Type { get; set; }                   // tablet type or item class, or ""
 
+        public string Uses { get; set; }                   // of a tablet: Full, Part or ""
+        public const string Full = "full", Part = "part";
+
         public StashSearch()
         {
-            Id = ""; Name = ""; Kind = Way; Rarity = ""; Corrupted = ""; Type = "";
+            Id = ""; Name = ""; Kind = Way; Rarity = ""; Corrupted = ""; Type = ""; Uses = "";
             Want = new List<string>(); Avoid = new List<string>(); Min = new Dictionary<string, int>(); Props = new Dictionary<string, int>(); Tiers = new List<int>();
         }
 
@@ -78,7 +81,7 @@ namespace AutoCraft
         {
             return new StashSearch
             {
-                Id = Id, Name = Name, Kind = Kind, All = All, Rarity = Rarity, Corrupted = Corrupted, Type = Type, Want = Want.ToList(), Avoid = Avoid.ToList(), Tiers = Tiers.ToList(),
+                Id = Id, Name = Name, Kind = Kind, All = All, Rarity = Rarity, Corrupted = Corrupted, Type = Type, Uses = Uses, Want = Want.ToList(), Avoid = Avoid.ToList(), Tiers = Tiers.ToList(),
                 Min = new Dictionary<string, int>(Min), Props = new Dictionary<string, int>(Props)
             };
         }
@@ -130,6 +133,9 @@ namespace AutoCraft
             var all = new List<string>();
             if (Type.Length > 0 && Kind == Gear) all.Add(Quote("s: " + Type.ToLowerInvariant()));
             if (Type.Length > 0 && Kind == Tab) all.Add(Quote(Type.ToLowerInvariant() + " tab"));
+            // the line is "10 uses remaining" or "1 use remaining", and 10 is a new tablet
+            if (Kind == Tab && Uses == Full) all.Add(Quote("10 use"));
+            if (Kind == Tab && Uses == Part) all.Add(Quote("(^|\\D)\\d use"));
             if (Rarity.Length > 0) all.Add(Quote("y: " + char.ToLowerInvariant(Rarity[0])));
             if (Kind == Way && Tiers.Count > 0)
             {

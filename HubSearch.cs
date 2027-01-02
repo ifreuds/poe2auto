@@ -192,6 +192,7 @@ namespace AutoCraft
                 b.MinWidth = 190;
                 all.Children.Add(part("Item type", b));
             }
+            if (s.Kind == StashSearch.Tab) all.Children.Add(part("Uses left", Ui.Seg(s.Uses, v => { s.Uses = v; again(); }, "", "Any", StashSearch.Full, "All 10", StashSearch.Part, "1 to 9")));
             all.Children.Add(part("Rarity", Ui.Seg(s.Rarity, v => { s.Rarity = v; again(); }, "", "Any", "Normal", "Normal", "Magic", "Magic", "Rare", "Rare")));
             all.Children.Add(part("Corrupted", Ui.Seg(s.Corrupted, v => { s.Corrupted = v; again(); }, "", "Any", "Yes", "Yes", "No", "No")));
             if (s.Kind != StashSearch.Way) return Ui.Box(all, 14, null, 18);
@@ -415,6 +416,8 @@ namespace AutoCraft
             root.Width = 1920; root.Height = 1009; take("67-search-big");
             foreach (string k in kinds) { press(k); take("67-search-" + k.ToLowerInvariant() + "-big"); }
             root.Width = MenuWidth + PageWidth; root.Height = 740;
+            press("Tablets"); press("All 10"); if (SearchNow().Build(searchBook) != "\"10 use\"") throw new Exception("All 10 gives " + SearchNow().Build(searchBook));
+            take("67-search-uses"); root.Width = FoldedWidth + SmallPage; root.Height = 600; take("67-search-uses-small"); root.Width = MenuWidth + PageWidth; root.Height = 740; press("Clear"); press("Gear");
             SearchNow().Type = "Rings"; press("Want: +# to maximum Life");
             if (SearchNow().Build(searchBook) != "\"s: rings\" \"o maximum lif\"") throw new Exception("Want gives " + SearchNow().Build(searchBook));
             TextBox low = Inside<TextBox>(this).First(b => AutomationProperties.GetName(b) == "Lowest roll for +# to maximum Life");

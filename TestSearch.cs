@@ -31,15 +31,15 @@ namespace AutoCraft
         static readonly Random random = new Random(7); // always the same items
         static readonly Regex Numbers = new Regex("\\((\\d+)-(\\d+)\\)|#");
 
-        class Made { public string Text = "", Class = "", Type = "", Rarity = ""; public int Tier; public bool Corrupted; public int[] Props; public Dictionary<string, int> Rolls = new Dictionary<string, int>(); }
+        class Made { public string Text = "", Class = "", Type = "", Rarity = ""; public int Tier, Uses; public bool Corrupted; public int[] Props; public Dictionary<string, int> Rolls = new Dictionary<string, int>(); }
 
         static Made Item(SearchBook book, string kind, IEnumerable<SearchMod> mods)
         {
-            var x = new Made { Tier = random.Next(14, 17), Class = book.Classes[random.Next(book.Classes.Count)], Type = TabletMods.Types[random.Next(TabletMods.Types.Length)], Rarity = new[] { "Normal", "Magic", "Rare" }[random.Next(3)], Corrupted = random.Next(2) == 0, Props = new[] { random.Next(200), random.Next(60), random.Next(60), random.Next(60), random.Next(60) } };
+            var x = new Made { Uses = random.Next(2) == 0 ? 10 : random.Next(1, 10), Tier = random.Next(14, 17), Class = book.Classes[random.Next(book.Classes.Count)], Type = TabletMods.Types[random.Next(TabletMods.Types.Length)], Rarity = new[] { "Normal", "Magic", "Rare" }[random.Next(3)], Corrupted = random.Next(2) == 0, Props = new[] { random.Next(200), random.Next(60), random.Next(60), random.Next(60), random.Next(60) } };
             var s = new StringBuilder();
             string line = "--------\n";
             if (kind == StashSearch.Way) s.Append("Item Class: Waystones\nRarity: " + x.Rarity + "\nRotting Resolve\nWaystone (Tier " + x.Tier + ")\n" + line + "Monster Level: 79\nRevives Available: 2 (augmented)\n" + string.Concat(new[] { 1, 2, 3, 4, 0 }.Select(i => book.Props[i].Text + ": +" + x.Props[i] + "% (augmented)\n")) + line + "Item Level: 82\n" + line);
-            else if (kind == StashSearch.Tab) s.Append("Item Class: Tablet\nRarity: " + x.Rarity + "\nVoidtouched Mandate\n" + x.Type + " Tablet\n" + line + "Item Level: 80\n" + line + "Adds Abysses to a Map\n10 uses remaining\n" + line);
+            else if (kind == StashSearch.Tab) s.Append("Item Class: Tablet\nRarity: " + x.Rarity + "\nVoidtouched Mandate\n" + x.Type + " Tablet\n" + line + "Item Level: 80\n" + line + "Adds Abysses to a Map\n" + x.Uses + (x.Uses == 1 ? " use" : " uses") + " remaining\n" + line);
             else s.Append("Item Class: " + x.Class + "\nRarity: " + x.Rarity + "\nDusk Loop\nGold Ring\n" + line + "Item Level: 80\n" + line);
             foreach (SearchMod m in mods)
             {
@@ -107,10 +107,11 @@ namespace AutoCraft
                     if (random.Next(3) == 0) s.Corrupted = random.Next(2) == 0 ? "Yes" : "No";
                     if (k == StashSearch.Way) { if (random.Next(2) == 0) s.Tiers = new List<int> { 16, 15 }; if (random.Next(2) == 0) s.Props[book.Props[0].Text] = random.Next(1, 150); if (random.Next(3) == 0) s.Props[book.Props[3].Text] = random.Next(1, 50); }
                     else if (random.Next(2) == 0) s.Type = random.Next(4) > 0 ? k == StashSearch.Tab ? x.Type : x.Class : k == StashSearch.Tab ? "Breach" : "Boots";
+                    if (k == StashSearch.Tab && random.Next(2) == 0) s.Uses = random.Next(2) == 0 ? StashSearch.Full : StashSearch.Part;
                     int low, roll;
                     Func<string, bool> has = m => x.Rolls.TryGetValue(m, out roll) && (!s.Min.TryGetValue(m, out low) || roll >= low);
                     bool should = (s.All ? s.Want.All(has) : s.Want.Any(has)) && !s.Avoid.Any(x.Rolls.ContainsKey) && (s.Rarity == "" || s.Rarity == x.Rarity) && (s.Corrupted == "" || s.Corrupted == "Yes" == x.Corrupted)
-                        && (s.Tiers.Count == 0 || s.Tiers.Contains(x.Tier)) && s.Props.All(p => x.Props[book.Props.FindIndex(q => q.Text == p.Key)] >= p.Value) && (s.Type == "" || s.Type == (k == StashSearch.Tab ? x.Type : x.Class));
+                        && (s.Uses == "" || s.Uses == StashSearch.Full == (x.Uses == 10)) && (s.Tiers.Count == 0 || s.Tiers.Contains(x.Tier)) && s.Props.All(p => x.Props[book.Props.FindIndex(q => q.Text == p.Key)] >= p.Value) && (s.Type == "" || s.Type == (k == StashSearch.Tab ? x.Type : x.Class));
                     if (should) hits++;
                     string text = s.Copy().Build(book);
                     if (Finds(text, x.Text) != should) bad = text + (should ? " misses " : " finds ") + x.Text;
@@ -136,6 +137,9 @@ namespace AutoCraft
             Check(back.Want.Count == 0 && back.Lost(book) == 1 && back.Build(book) == "\"s: boots\"", "taken back, and a modifier that no longer exists");
             back.Pick("gone", true); Check(back.Want.Count == 1 && back.Avoid.Count == 0, "want replaces don't want");
             Check(new StashSearch().Build(book) == "", "nothing chosen, no text");
+            StashSearch full = new StashSearch { Kind = StashSearch.Tab, Uses = StashSearch.Full }.Copy(), used = new StashSearch { Kind = StashSearch.Tab, Uses = StashSearch.Part };
+            Check(Enumerable.Range(1, 10).All(n => { string t = "Adds Abysses to a Map\n" + n + (n == 1 ? " use" : " uses") + " remaining\n"; return Finds(full.Build(book), t) == (n == 10) && Finds(used.Build(book), t) == (n < 10); }), "tablets with all 10 uses, or fewer: " + full.Build(book) + " and " + used.Build(book));
+            Check(ser.Deserialize<StashSearch>("{\"Kind\":\"tab\"}").Build(book) == "", "a search from before has no uses");
 
             // ---------- the quick wheel ----------
             Func<double, double, int, int> at = (x, y, n) => WheelShape.At(x, y, n, 30);
