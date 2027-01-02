@@ -1,5 +1,5 @@
 // Console test for the waystone crafter, run against a simulated stash. Not part of AutoCraft.exe.
-// Build: csc /target:exe /main:AutoCraft.WaystoneTest /out:WaystoneTest.exe /r:System.Web.Extensions.dll AutoCraft.cs Waystone.cs WaystoneForm.cs Tablet.cs TabletForm.cs TestWaystone.cs
+// Build: csc /target:exe /main:AutoCraft.WaystoneTest /out:WaystoneTest.exe /r:System.Web.Extensions.dll AutoCraft.cs Waystone.cs WaystoneForm.cs Tablet.cs TestWaystone.cs
 using System;
 using System.Collections.Generic;
 using System.Drawing;
@@ -170,7 +170,16 @@ namespace AutoCraft
         static WaystoneConfig Config(int size)
         {
             var c = new WaystoneConfig { GridSize = size };
-            c.Rules = WaystoneConfig.DefaultRules();
+            c.Rules = new List<SortRule>
+            {
+                new SortRule { Target = "T16 sell", Tier = 16, MinDrop = 140, MinEffectiveness = 40 },
+                new SortRule { Target = "T16", Tier = 16 },
+                new SortRule { Target = "T14", Tier = 14 },
+                new SortRule { Target = "T15 bossing", Tier = 15, MinDrop = 140 },
+                new SortRule { Target = "T15 juiced", Tier = 15, MinEffectiveness = 40 },
+                new SortRule { Target = "T15 8-mod", Tier = 15, MinMods = 8 },
+                new SortRule { Target = "T15 corrupt", Tier = 15 }
+            };
             c.Source.Folder = new Pt(750, 128); c.Source.Tab = new Pt(73, 145);
             c.Currency.Tab = new Pt(750, 104);
             int y = 0;

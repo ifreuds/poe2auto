@@ -32,7 +32,6 @@ namespace AutoCraft
         public string group { get; set; }
         public int tier { get; set; }
         public int ilvl { get; set; }
-        public int weight { get; set; }
         public string values { get; set; }
     }
 
@@ -114,7 +113,9 @@ namespace AutoCraft
     {
         public string Affix;   // "prefix" / "suffix"
         public string Name;    // e.g. Beryl
+        public string Special = ""; // "fractured", "desecrated", "crafted", or "" for a normal one
         public int Tier;       // 0 = unknown
+        public string Head = ""; // the whole "{ ... }" line; it can also name the kinds of the modifier, and what quality adds
         public List<string> Lines = new List<string>();
         public List<string> Norm = new List<string>();
 
@@ -130,13 +131,14 @@ namespace AutoCraft
     public static class CraftParser
     {
         static readonly Regex HeaderRe = new Regex(
-            "^\\{\\s*(Prefix|Suffix)\\s+Modifier(?:\\s+\"([^\"]*)\")?(?:\\s*\\(\\s*Tier:\\s*(\\d+)\\s*\\))?",
+            "^\\{\\s*((?:[a-z]+\\s+)*)(Prefix|Suffix)\\s+Modifier(?:\\s+\"([^\"]*)\")?(?:\\s*\\(\\s*Tier:\\s*(\\d+)\\s*\\))?",
             RegexOptions.IgnoreCase);
         static readonly Regex TagRe = new Regex(
             "\\s*\\((augmented|desecrated|fractured|crafted|rune|enchant|implicit|unmet)\\)\\s*$",
             RegexOptions.IgnoreCase);
         static readonly Regex RangeRe = new Regex(
             "\\(\\s*-?\\d+(?:\\.\\d+)?\\s*[-–—]\\s*-?\\d+(?:\\.\\d+)?\\s*\\)");
+        public static readonly Regex FixedRe = new Regex("\\s*[-\u2013\u2014]\\s*Unscalable Value\\s*$", RegexOptions.IgnoreCase); // "Greater Forgemark - Unscalable Value"
         static readonly Regex NumRe = new Regex("\\d+(?:\\.\\d+)?");
         static readonly Regex WsRe = new Regex("\\s+");
 
@@ -145,10 +147,19 @@ namespace AutoCraft
         {
             string s = (line ?? "").Trim();
             s = TagRe.Replace(s, "");
+            s = FixedRe.Replace(s, "");
             s = RangeRe.Replace(s, "");
             s = NumRe.Replace(s, "#");
             s = WsRe.Replace(s, " ").Trim();
             return s.ToLowerInvariant();
+        }
+
+        // "146(135-154)% increased Physical Damage" -> "135 to 154", all ranges of the line
+        public static string Ranges(string line)
+        {
+            var l = new List<string>();
+            foreach (Match m in RangeRe.Matches(line ?? "")) l.Add(Regex.Replace(m.Value.Trim('(', ')', ' '), "(?<=\\d)\\s*[-\u2013\u2014]\\s*", " to "));
+            return string.Join(", ", l.ToArray());
         }
 
         public static List<AffixBlock> Parse(string clipboardText)
@@ -167,10 +178,11 @@ namespace AutoCraft
                 Match m = HeaderRe.Match(line);
                 if (m.Success)
                 {
-                    cur = new AffixBlock();
-                    cur.Affix = m.Groups[1].Value.ToLowerInvariant();
-                    cur.Name = m.Groups[2].Success ? m.Groups[2].Value : "";
-                    cur.Tier = m.Groups[3].Success ? int.Parse(m.Groups[3].Value) : 0;
+                    cur = new AffixBlock { Head = line };
+                    cur.Special = m.Groups[1].Value.Trim().ToLowerInvariant();
+                    cur.Affix = m.Groups[2].Value.ToLowerInvariant();
+                    cur.Name = m.Groups[3].Success ? m.Groups[3].Value : "";
+                    cur.Tier = m.Groups[4].Success ? int.Parse(m.Groups[4].Value) : 0;
                     blocks.Add(cur);
                     continue;
                 }
@@ -294,8 +306,12 @@ namespace AutoCraft
         public const ushort VK_MENU = 0x12; // Alt
         public const ushort VK_C = 0x43;
 
+        static volatile bool leftDown, rightDown; // pressed by the app and not let go yet
+
         static void SendMouse(int dx, int dy, uint flags)
         {
+            if (flags == MOUSEEVENTF_LEFTDOWN || flags == MOUSEEVENTF_LEFTUP) leftDown = flags == MOUSEEVENTF_LEFTDOWN;
+            if (flags == MOUSEEVENTF_RIGHTDOWN || flags == MOUSEEVENTF_RIGHTUP) rightDown = flags == MOUSEEVENTF_RIGHTDOWN;
             var inp = new INPUT[1];
             inp[0].type = INPUT_MOUSE;
             inp[0].U.mi.dx = dx;
@@ -389,8 +405,9 @@ namespace AutoCraft
             SendKey(VK_SHIFT, true);
             SendKey(VK_MENU, true);
             SendKey(VK_C, true);
-            SendMouse(0, 0, MOUSEEVENTF_LEFTUP);
-            SendMouse(0, 0, MOUSEEVENTF_RIGHTUP);
+            // only a button that is really down: the game could take a release alone for a click on the item under the mouse
+            if (leftDown) SendMouse(0, 0, MOUSEEVENTF_LEFTUP);
+            if (rightDown) SendMouse(0, 0, MOUSEEVENTF_RIGHTUP);
         }
     }
 
@@ -479,7 +496,6 @@ namespace AutoCraft
         TextBox txtSearch, txtLog;
         ListView lvMods, lvHistory;
         WaystoneForm waystones;
-        TabletForm tablets;
 
         public MainForm()
         {
@@ -497,6 +513,7 @@ namespace AutoCraft
         void BuildUi()
         {
             Text = "AutoCraft — clipboard craft watcher";
+            Icon = Icon.ExtractAssociatedIcon(Application.ExecutablePath);
             Font = new Font("Segoe UI", 9f);
             FormBorderStyle = FormBorderStyle.FixedSingle;
             MaximizeBox = false;
@@ -669,12 +686,13 @@ namespace AutoCraft
             lblHistorySummary = new Label { Text = "", Location = new Point(258, 570), AutoSize = true, ForeColor = Color.Gray };
             Controls.Add(lblHistorySummary);
 
+            // waystones and tablets live in the hub now; /old still shows the waystone window
+            if (!Program.GearOnly)
+            {
             var btnWaystones = new Button { Text = "Waystones...", Bounds = new Rectangle(870, 566, 110, 24) };
             btnWaystones.Click += delegate { ShowWaystones(); };
             Controls.Add(btnWaystones);
-            var btnTablets = new Button { Text = "Tablets...", Bounds = new Rectangle(754, 566, 110, 24) };
-            btnTablets.Click += delegate { ShowTablets(); };
-            Controls.Add(btnTablets);
+            }
 
             // log
             txtLog = new TextBox
@@ -706,26 +724,12 @@ namespace AutoCraft
             Controls.Add(lvHistory);
         }
 
-        // The waystone or tablet window takes over F6 and F8 while it is open. Only one of them is shown.
+        // The waystone window takes over F6 and F8 while it is open.
         bool WaystonesOpen { get { return waystones != null && waystones.Visible; } }
-
-        bool TabletsOpen { get { return tablets != null && tablets.Visible; } }
-
-        void ShowTablets()
-        {
-            if (waystones != null && waystones.Running) { Log("The waystone run is still active. Stop it first (F9)."); return; }
-            if (WaystonesOpen) waystones.Close();
-            if (tablets == null) tablets = new TabletForm(this, () => running || waystones != null && waystones.Running);
-            tablets.TopMost = TopMost;
-            tablets.Show();
-            tablets.Activate();
-        }
 
         void ShowWaystones()
         {
-            if (tablets != null && tablets.Running) { Log("The tablet run is still active. Stop it first (F9)."); return; }
-            if (TabletsOpen) tablets.Close();
-            if (waystones == null) waystones = new WaystoneForm(this, () => running || tablets != null && tablets.Running);
+            if (waystones == null) waystones = new WaystoneForm(this, () => running);
             waystones.TopMost = TopMost;
             waystones.Show();
             waystones.Activate();
@@ -754,13 +758,12 @@ namespace AutoCraft
             {
                 switch (m.WParam.ToInt32())
                 {
-                    case HK_CAP_CURRENCY: if (WaystonesOpen) waystones.CaptureSelected(); else if (TabletsOpen) tablets.CaptureSelected(); else CapturePosition(true); break;
-                    case HK_CAP_ITEM: if (!WaystonesOpen && !TabletsOpen) CapturePosition(false); break;
-                    case HK_START: if (WaystonesOpen) waystones.Start(true, true); else if (TabletsOpen) tablets.Start(true, true); else StartRun(); break;
+                    case HK_CAP_CURRENCY: if (WaystonesOpen) waystones.CaptureSelected(); else CapturePosition(true); break;
+                    case HK_CAP_ITEM: if (!WaystonesOpen) CapturePosition(false); break;
+                    case HK_START: if (WaystonesOpen) waystones.Start(true, true); else StartRun(); break;
                     case HK_STOP:
                         RequestStop("F9 hotkey");
                         if (waystones != null) waystones.RequestStop();
-                        if (tablets != null) tablets.RequestStop();
                         break;
                 }
             }
@@ -779,7 +782,6 @@ namespace AutoCraft
                 try { w.Join(2500); } catch { }
             }
             if (waystones != null) { waystones.StopAndWait(); waystones.SaveConfig(); }
-            if (tablets != null) { tablets.StopAndWait(); tablets.SaveConfig(); }
             Inp.ReleaseAllInputs();
             SaveConfig();
             Native.UnregisterHotKey(Handle, HK_CAP_CURRENCY);
@@ -1075,7 +1077,6 @@ namespace AutoCraft
         void StartRun()
         {
             if (waystones != null && waystones.Running) { Log("The waystone run is still active. Stop it first (F9)."); return; }
-            if (tablets != null && tablets.Running) { Log("The tablet run is still active. Stop it first (F9)."); return; }
             if (running) { Log("Already running — press F9 to stop."); return; }
             // no MessageBox on hotkey-reachable failure paths: a modal dialog pumps messages,
             // so repeated F8 presses (often with the game covering the dialog) would stack
@@ -1750,9 +1751,16 @@ namespace AutoCraft
 
     public static class Program
     {
+        public static bool GearOnly; // the gear window, opened from the hub
+
+        // No argument = the hub. /gear = the gear crafter, /old = the old windows for everything,
+        // /shots <folder> = saves a picture of every page of the hub (used by the Windows check on GitHub).
         [STAThread]
-        public static void Main()
+        public static int Main(string[] args)
         {
+            // a Thai or Arabic Windows counts other years. The app writes down dates, so it needs the same ones everywhere
+            var words = (System.Globalization.CultureInfo)System.Globalization.CultureInfo.CurrentCulture.Clone();
+            if (!(words.DateTimeFormat.Calendar is System.Globalization.GregorianCalendar)) try { words.DateTimeFormat.Calendar = new System.Globalization.GregorianCalendar(); System.Globalization.CultureInfo.DefaultThreadCurrentCulture = System.Threading.Thread.CurrentThread.CurrentCulture = words; } catch (ArgumentException) { }
             // Per-monitor-v2 DPI awareness: on mixed-DPI multi-monitor setups, plain
             // system-DPI awareness makes GetCursorPos return virtualized coordinates that
             // don't match SendInput's physical coordinate space — clicks would land at the
@@ -1764,7 +1772,18 @@ namespace AutoCraft
             if (!dpiOk) { try { Native.SetProcessDPIAware(); } catch { } }
             Application.EnableVisualStyles();
             Application.SetCompatibleTextRenderingDefault(false);
-            Application.Run(new MainForm());
+            string mode = args.Length > 0 ? args[0].ToLowerInvariant() : "";
+            if (mode == "/shots") return HubShots.Run(args.Length > 1 ? args[1] : "shots");
+            if (mode == "/times" && args.Length > 1) return HubTimes.Run(args[1]);
+            if (mode == "/updated" && args.Length > 1) // started by the version before, see HubUpdate.cs
+            {
+                try { System.Diagnostics.Process.GetProcessById(int.Parse(args[1])).WaitForExit(15000); } catch { } // already closed
+            }
+            Updater.CleanUp(AppDomain.CurrentDomain.BaseDirectory);
+            GearOnly = mode == "/gear";
+            if (GearOnly || mode == "/old") Application.Run(new MainForm());
+            else HubStart.Run();
+            return 0;
         }
     }
 }

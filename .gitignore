@@ -11,6 +11,29 @@ waystones.jsonl
 waystone.log
 tablet.json*
 tablet.log
+tablet-rolls.json*
+tablet-odds.json*
+jewel.json*
+jewel-log.json*
+craft-log.json*
+craft-folders.json*
+prices.json*
+searches.json*
+jewel.log
+settings.json*
+error.log
+
+# Game icons, downloaded on first start. They belong to Grinding Gear Games.
+icons/
+
+# Pictures of the pages, see /shots
+shots/
 
 # Local tool settings
 .claude/settings.local.json
+
+# Made by an update, and by package.ps1
+previous/
+*.replaced
+*.incoming
+dist/

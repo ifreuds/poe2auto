@@ -18,7 +18,7 @@ namespace AutoCraft
     // Mouse, keyboard and clipboard. Every wait checks for a stop request.
     public class RealGame : IGame
     {
-        const int VK_F9 = 0x78;
+        public static volatile HotKey StopKey = HotKey.Parse("F9"); // the hub sets the key that was chosen
         readonly WaystoneConfig cfg;
         readonly Func<bool> stopRequested;
         readonly ushort[] copyMods;
@@ -38,7 +38,7 @@ namespace AutoCraft
 
         void CheckStop()
         {
-            if (stopRequested() || (Native.GetAsyncKeyState(VK_F9) & 0x8000) != 0) throw new StopRun("Stopped by you.", false);
+            if (stopRequested() || StopKey.Down()) throw new StopRun("Stopped by you.", false);
         }
 
         public void Pause(int ms)
@@ -82,9 +82,12 @@ namespace AutoCraft
 
         int slowest = 50;  // ms the game recently needed to answer a copy
         bool shiftDown;
+        long clicked = -1000; // when the last click was sent
         public void HoldShift(bool down)
         {
             if (down == shiftDown) return;
+            // the game handles a click a little later. Without Shift by then, it would pick the item up instead of using the orb
+            if (!down) while (NowMs - clicked < 200) Thread.Sleep(5);
             if (down) Inp.KeyDown(Inp.VK_SHIFT); else Inp.KeyUp(Inp.VK_SHIFT);
             shiftDown = down;
             Thread.Sleep(20);
@@ -95,6 +98,7 @@ namespace AutoCraft
             CheckTarget(p);
             Inp.HoverAt(p.X, p.Y);
             Pause(cfg.ActionDelayMs);
+            clicked = NowMs;
             switch (kind)
             {
                 case ClickKind.Right: Inp.Click(true); break;
@@ -107,6 +111,14 @@ namespace AutoCraft
                     break;
             }
             Pause(cfg.ActionDelayMs);
+        }
+
+        // The end of a run: the mouse only points at the name of the tab, so it rests on no item. No click.
+        public void Rest(Point p)
+        {
+            if (stopRequested() || Native.GetForegroundWindow() != gameWindow || WindowAt(p) != gameWindow) return;
+            while (NowMs - clicked < 200) Thread.Sleep(5);
+            Inp.HoverAt(p.X, p.Y);
         }
 
         public string Read(Point p, ReadMode mode)
@@ -140,6 +152,55 @@ namespace AutoCraft
                 }
             }
             return null;
+        }
+
+        // For a single item the player points at, in the stash, worn, on the ground or in a shop. The mouse stays still at first,
+        // because moving it can close the text of the item. "how" says what worked, for the log.
+        public string ReadOne(Point p, out string how)
+        {
+            how = "";
+            var ways = new List<ushort[]> { copyMods };
+            foreach (ushort[] m in new[] { new ushort[] { Inp.VK_CONTROL, Inp.VK_MENU }, new ushort[] { Inp.VK_CONTROL } })
+                if (!m.SequenceEqual(copyMods)) ways.Add(m);
+            // Keys the player still holds would change the copy.
+            var held = new ushort[] { Inp.VK_CONTROL, Inp.VK_MENU, Inp.VK_SHIFT };
+            long until = NowMs + 600;
+            while (NowMs < until && held.Any(k => HotKey.Held(k))) Pause(10);
+            foreach (ushort k in held) if (HotKey.Held(k)) Inp.KeyUp(k);
+
+            string plain = null, plainHow = "";
+            for (int round = 0; round < 2; round++)
+            {
+                if (round > 0)
+                {
+                    CheckTarget(p);
+                    Inp.HoverAt(p.X, p.Y);
+                    Pause(150);
+                }
+                foreach (ushort[] mods in ways)
+                {
+                    CheckTarget(p);
+                    uint before = Native.GetClipboardSequenceNumber();
+                    long sent = NowMs;
+                    Inp.SendCombo(mods, Inp.VK_C);
+                    string t = null;
+                    for (long end = NowMs + (round == 0 ? 200 : 350); NowMs < end && string.IsNullOrWhiteSpace(t); Pause(5))
+                        if (Native.GetClipboardSequenceNumber() != before) t = ClipboardUtil.GetText();
+                    if (string.IsNullOrWhiteSpace(t)) continue;
+                    string way = string.Join("+", mods.Select(m => m == Inp.VK_CONTROL ? "Ctrl" : m == Inp.VK_MENU ? "Alt" : "Shift").ToArray()) + "+C, " + (NowMs - sent) + " ms, round " + (round + 1);
+                    if (HasTiers(t)) { how = way; return t; }
+                    if (plain == null) { plain = t; plainHow = way + ", without tiers"; }
+                }
+                if (plain != null) break;
+            }
+            how = plainHow;
+            return plain;
+        }
+
+        // Some keys copy magic and rare items without the lines that name the tier of each modifier.
+        public static bool HasTiers(string text)
+        {
+            return text.Contains("{ ") || !text.Contains("Rarity: Rare") && !text.Contains("Rarity: Magic");
         }
     }
 
@@ -289,6 +350,7 @@ namespace AutoCraft
             FormBorderStyle = FormBorderStyle.FixedSingle;
             MaximizeBox = false;
             ShowInTaskbar = true;
+            Icon = Icon.ExtractAssociatedIcon(Application.ExecutablePath);
             ClientSize = new Size(990, 700);
             StartPosition = FormStartPosition.CenterScreen;
 

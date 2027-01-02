@@ -1,0 +1,1 @@
+Stash search (Regex): find tablets with all 10 uses left, or the ones that were already used.

@@ -1,0 +1,129 @@
+name: Build and test on Windows
+
+on:
+  push:
+    branches: [main, "claude/**"]
+    paths: ["**.cs", "**.xaml", "**.ico", "**.json", "tools/market-sample.json.gz", "**.ps1", "notes.txt", "build.bat", ".github/workflows/build.yml"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: build-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: windows-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build with the compiler that ships with Windows
+        shell: cmd
+        run: build.bat nopause
+      - name: Test
+        shell: cmd
+        run: |
+          set FW=%WINDIR%\Microsoft.NET\Framework64\v4.0.30319
+          set SRC=AutoCraft.cs Waystone.cs WaystoneForm.cs Tablet.cs TabletPlan.cs Jewel.cs Odds.cs Book.cs Keys.cs Setup.cs Market.cs Ui.cs Hub.cs HubHome.cs HubPlaces.cs HubRun.cs HubPick.cs HubTablet.cs TabletBook.cs HubBook.cs HubShared.cs HubPast.cs HubSaved.cs HubSlot.cs HubOdds.cs Rolls.cs LogFile.cs HubJewel.cs HubMods.cs HubBuy.cs Craft.cs Fit.cs HubCraft.cs HubFolders.cs HubFinish.cs Story.cs Gif.cs HubStory.cs HubGuide.cs HubKeys.cs HubStart.cs HubTimes.cs Update.cs HubUpdate.cs Price.cs HubPrice.cs MarketList.cs HubMarket.cs Search.cs HubSearch.cs Wheel.cs HubWheel.cs
+          set REF=/lib:"%FW%\WPF" /r:System.Web.Extensions.dll /r:System.IO.Compression.dll /r:PresentationFramework.dll /r:PresentationCore.dll /r:WindowsBase.dll /r:System.Xaml.dll
+          for %%T in (Waystone Tablet Jewel Craft Price Setup Update Market Search) do (
+            %FW%\csc.exe /nologo /target:exe /main:AutoCraft.%%TTest /out:%%TTest.exe %REF% %SRC% Test%%T.cs || exit /b 1
+            %%TTest.exe || exit /b 1
+          )
+      - name: Start every window, and take over old settings
+        shell: pwsh
+        run: |
+          $old = '{"StartTier":15,"GridSize":24,"TabWaitMs":700,"Currency":{"Folder":{},"Tab":{"X":750,"Y":104,"Set":true}},"OrbSlots":{"Exalted Orb":{"X":64,"Y":383,"Set":true}},"Rules":[{"Enabled":true,"Target":"T16","Tier":16,"Corrupted":"Any","Avoid":""}]}'
+          Set-Content waystone.json $old
+          Add-Type -AssemblyName System.Drawing
+          Add-Type -Name Msg -Namespace Win -MemberDefinition '[DllImport("user32.dll")] public static extern IntPtr SendMessage(IntPtr h, uint m, IntPtr w, IntPtr l);'
+          New-Item shots -ItemType Directory -Force | Out-Null
+          [Drawing.Icon]::ExtractAssociatedIcon("$PWD/AutoCraft.exe").ToBitmap().Save("$PWD/shots/icon-exe.png")
+          foreach ($mode in '', '/gear', '/old') {
+            $p = if ($mode) { Start-Process .\AutoCraft.exe $mode -PassThru } else { Start-Process .\AutoCraft.exe -PassThru }
+            # a slow machine can need more than 5 seconds to show the window, and only a shown window can be closed
+            $w = [Diagnostics.Stopwatch]::StartNew()
+            while (-not $p.HasExited -and $w.Elapsed.TotalSeconds -lt 40) { $p.Refresh(); if ($p.MainWindowHandle -ne 0) { break }; Start-Sleep -Milliseconds 200 }
+            Write-Host "AutoCraft.exe $mode shows its window after $($w.ElapsedMilliseconds) ms"
+            Start-Sleep 5
+            # the window (and with it the taskbar) must carry the app's own icon, not the plain one of Windows
+            $h = [Win.Msg]::SendMessage($p.MainWindowHandle, 0x7F, [IntPtr]1, [IntPtr]::Zero)
+            if ($h -eq [IntPtr]::Zero) { throw "the window of AutoCraft.exe $mode has no icon" }
+            [Drawing.Icon]::FromHandle($h).ToBitmap().Save("$PWD/shots/icon-window$($mode.Replace('/', '-')).png")
+            if ($p.HasExited) { Get-Content error.log -ErrorAction Ignore; throw "AutoCraft.exe $mode closed by itself" }
+            $p.CloseMainWindow() | Out-Null
+            if (-not $p.WaitForExit(8000)) { $p.Kill(); throw "AutoCraft.exe $mode did not close" }
+          }
+          if (Test-Path error.log) { Get-Content error.log; throw "error.log was written" }
+          $s = Get-Content settings.json -Raw | ConvertFrom-Json
+          if ($s.TabWaitMs -ne 700 -or $s.Currency.Tab.X -ne 750) { Get-Content settings.json; throw "old settings were not taken over" }
+          Remove-Item waystone.json*, tablet.json*, settings.json*, config.json -ErrorAction Ignore
+      - name: Take a picture of every page
+        shell: pwsh
+        run: |
+          $p = Start-Process .\AutoCraft.exe '/shots','shots' -PassThru -Wait
+          Get-ChildItem shots | Format-Table Name, Length
+          if (Test-Path shots/error.txt) { Get-Content shots/error.txt; exit 1 }
+          if ($p.ExitCode -ne 0) { exit 1 }
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: Pictures
+          path: shots
+      - name: Pack
+        shell: pwsh
+        run: ./package.ps1
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Package
+          path: dist
+      - uses: actions/upload-artifact@v4
+        with:
+          name: AutoCraft
+          path: |
+            AutoCraft.exe
+            mods.json
+            waystone-mods.json
+            tablet-mods.json
+            gear-data.json
+            materials.json
+            anoints.json
+            gear-library.json
+            trade-stats.json
+            search-mods.json
+            icons.json
+            fonts
+
+  # Its own job, because it builds other versions. Nothing from here is handed out.
+  update:
+    runs-on: windows-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - name: Update from an old version to a new one
+        shell: pwsh
+        run: ./test-update.ps1
+
+  # Merging to main with a higher version in Hub.cs gives everyone the update.
+  publish:
+    needs: [build, update]
+    if: github.ref == 'refs/heads/main' && !github.event.repository.private
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: Package
+          path: dist
+      - name: Publish, if this version is not out yet
+        run: |
+          version=$(jq -r .Version dist/latest.json)
+          if gh release view "v$version" >/dev/null 2>&1; then echo "$version is already out"; exit 0; fi
+          jq -r '.Notes[] | "- " + .' dist/latest.json > notes.md
+          gh release create "v$version" "dist/AutoCraft-$version.zip" dist/latest.json --target "$GITHUB_SHA" --title "AutoCraft $version" --notes-file notes.md --latest

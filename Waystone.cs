@@ -24,11 +24,12 @@ namespace AutoCraft
         public int Drop, Effectiveness, ItemRarity, PackSize, MonsterRarity;
         public int ModCount;
         public List<string> ModLines = new List<string>();
+        public List<string> ModNames = new List<string>(); // "Infernal", "of Smothering"
         public string Text = "";
 
         static readonly Regex TierRe = new Regex("Waystone \\(Tier (\\d+)\\)");
         static readonly Regex PropRe = new Regex("^(Waystone Drop Chance|Monster Effectiveness|Item Rarity|Pack Size|Monster Rarity): \\+?(-?\\d+)%");
-        static readonly Regex ModRe = new Regex("^\\{.*\\b(Prefix|Suffix) Modifier\\b");
+        static readonly Regex ModRe = new Regex("^\\{.*\\b(Prefix|Suffix) Modifier\\b(?: \"([^\"]*)\")?");
 
         public static WaystoneItem Parse(string text)
         {
@@ -45,8 +46,9 @@ namespace AutoCraft
                 if (line == "Corrupted" || line == "Twice Corrupted") { it.Corrupted = true; continue; }
                 if (line.StartsWith("{"))
                 {
-                    inMod = ModRe.IsMatch(line);
-                    if (inMod) it.ModCount++;
+                    Match h = ModRe.Match(line);
+                    inMod = h.Success;
+                    if (inMod) { it.ModCount++; it.ModNames.Add(h.Groups[2].Value.Trim()); }
                     continue;
                 }
                 if (inMod) { it.ModLines.Add(line); continue; }
@@ -224,8 +226,11 @@ namespace AutoCraft
         public bool NeedAll { get; set; }      // false = reaching one limit is enough
         public string Corrupted { get; set; }  // Any / Yes / No
         public string Avoid { get; set; }      // modifier texts, separated by ;
+        public List<string> Must { get; set; }  // modifier names picked from the list
+        public bool MustAll { get; set; }       // false = one of them is enough
+        public List<string> Never { get; set; } // modifier names picked from the list
 
-        public SortRule() { Enabled = true; Target = ""; Corrupted = "Any"; Avoid = ""; }
+        public SortRule() { Enabled = true; Target = ""; Corrupted = "Any"; Avoid = ""; Must = new List<string>(); Never = new List<string>(); }
 
         public bool Matches(WaystoneItem it)
         {
@@ -233,6 +238,8 @@ namespace AutoCraft
             if (Tier > 0 && it.Tier != Tier) return false;
             if (Corrupted == "Yes" && !it.Corrupted) return false;
             if (Corrupted == "No" && it.Corrupted) return false;
+            if (Never.Any(n => it.ModNames.Contains(n))) return false;
+            if (Must.Count > 0 && !(MustAll ? Must.All(n => it.ModNames.Contains(n)) : Must.Any(n => it.ModNames.Contains(n)))) return false;
             foreach (string term in (Avoid ?? "").Split(';'))
             {
                 string t = CraftParser.Normalize(term);
@@ -246,6 +253,33 @@ namespace AutoCraft
             if (MinMods > 0) checks.Add(it.ModCount >= MinMods);
             if (checks.Count == 0) return true;
             return NeedAll ? checks.All(c => c) : checks.Any(c => c);
+        }
+
+        int[] Limits() { return new[] { MinDrop, MinEffectiveness, MinRarity, MinPackSize, MinMods }; }
+
+        // True when every stone that fits "other" also fits this rule. Such a rule must not stand above "other".
+        public bool Covers(SortRule other)
+        {
+            if (!Enabled || !other.Enabled || string.IsNullOrEmpty(Target)) return false;
+            if (Tier > 0 && Tier != other.Tier) return false;
+            if (Corrupted != "Any" && Corrupted != other.Corrupted) return false;
+            if ((Avoid ?? "").Trim().Length > 0 && Avoid != other.Avoid) return false;
+            if (Never.Any(n => !other.Never.Contains(n))) return false;
+            if (Must.Count > 0)
+            {
+                if (other.Must.Count == 0) return false;
+                bool otherAll = other.MustAll || other.Must.Count == 1;
+                if (MustAll && Must.Count > 1) { if (!otherAll || Must.Any(n => !other.Must.Contains(n))) return false; }
+                else if (otherAll ? !other.Must.Any(n => Must.Contains(n)) : other.Must.Any(n => !Must.Contains(n))) return false;
+            }
+            int[] a = Limits(), b = other.Limits();
+            List<int> mine = Enumerable.Range(0, a.Length).Where(i => a[i] > 0).ToList(), theirs = Enumerable.Range(0, b.Length).Where(i => b[i] > 0).ToList();
+            if (mine.Count == 0) return true;
+            if (theirs.Count == 0) return false;
+            Func<int, bool> met = i => a[i] > 0 && b[i] >= a[i];
+            bool theirsAll = other.NeedAll || theirs.Count == 1;
+            if (NeedAll && mine.Count > 1) return theirsAll && mine.All(met);
+            return theirsAll ? theirs.Any(met) : theirs.All(met);
         }
     }
 
@@ -266,6 +300,7 @@ namespace AutoCraft
         public int CheckEvery { get; set; }          // while crafting, wait for the result on every n-th stone; 1 = all
         public int StoneLimit { get; set; }          // 0 = all stones, otherwise only the first ones, for a test
 
+        public bool GridManual { get; set; }         // the player set the stash grid, so the app must not calculate it
         public Pt GridFirst { get; set; }
         public Pt GridLast { get; set; }
         public Pt InvFirst { get; set; }
@@ -304,13 +339,9 @@ namespace AutoCraft
         {
             return new List<SortRule>
             {
-                new SortRule { Target = "T16 sell", Tier = 16, MinDrop = 140, MinEffectiveness = 40 },
+                new SortRule { Target = "T15", Tier = 15 },
                 new SortRule { Target = "T16", Tier = 16 },
-                new SortRule { Target = "T14", Tier = 14 },
-                new SortRule { Target = "T15 bossing", Tier = 15, MinDrop = 140 },
-                new SortRule { Target = "T15 juiced", Tier = 15, MinEffectiveness = 40 },
-                new SortRule { Target = "T15 8-mod", Tier = 15, MinMods = 8 },
-                new SortRule { Target = "T15 corrupt", Tier = 15 }
+                new SortRule { Target = "T14", Tier = 14 }
             };
         }
 
@@ -420,6 +451,8 @@ namespace AutoCraft
         int sameStoneGap = 60; // extra ms between two orbs on one stone, grows when the second one gets lost
 
         public int Crafted, Sorted, Left, Used;
+        public readonly Dictionary<string, int> UsedBy = new Dictionary<string, int>();   // per currency
+        public readonly Dictionary<string, int> SortedTo = new Dictionary<string, int>(); // per target tab
         public readonly SortedDictionary<string, int> Outcomes = new SortedDictionary<string, int>();
         public Action<WaystoneItem, WaystoneItem, string> OnVaal;
         public Action<string> OnProgress;
@@ -448,6 +481,8 @@ namespace AutoCraft
             }
             finally { game.HoldShift(false); }
         }
+
+        static void Add(Dictionary<string, int> to, string key, int by) { int n; to.TryGetValue(key, out n); to[key] = n + by; }
 
         void Progress(string s) { if (OnProgress != null) OnProgress(s); }
 
@@ -704,7 +739,7 @@ namespace AutoCraft
                 if (i > 0) game.Pause(sameStoneGap);
                 game.Click(p, ClickKind.Left);
             }
-            Used += uses;
+            Used += uses; Add(UsedBy, orb, uses);
             heldLeft -= uses;
             if (heldLeft <= 0) held = null; // used up, so the cursor is empty
             if (orb == Orbs.Vaal) s.BeforeVaal = before;
@@ -736,7 +771,7 @@ namespace AutoCraft
                     if (again)
                         throw new StopRun(orb + " did not change the stone at " + Where(s.Slot) + ". You may be out of it, or the game is lagging.", true);
                     // The click got lost. If it still arrives now, the game refuses the extra one.
-                    Used -= lost; heldLeft += lost; held = orb;
+                    Used -= lost; Add(UsedBy, orb, -lost); heldLeft += lost; held = orb;
                     if (uses > 1) sameStoneGap = Math.Min(400, sameStoneGap + 60);
                     log(orb + " was lost at " + Where(s.Slot) + ", trying once more.");
                     s.Item = it;
@@ -773,7 +808,7 @@ namespace AutoCraft
                     stuck = stayed.Count == batch.Count ? stuck + 1 : 0;
                     if (stuck == 3) throw new StopRun("The stones for " + target + " do not move into the inventory.", true);
                     queue.AddRange(stayed);
-                    Sorted += batch.Count - stayed.Count;
+                    Sorted += batch.Count - stayed.Count; Add(SortedTo, target, batch.Count - stayed.Count);
                     first = false;
                 }
                 log(mine.Count + " stone(s) moved to " + target + ".");
@@ -824,7 +859,7 @@ namespace AutoCraft
             // the last gap, or the slot the last stone came from.
             foreach (int slot in new[] { gaps[gaps.Count - 1], from[gaps.Count - 1] })
             {
-                if (Read(cfg.GridSlot(slot), ReadMode.Normal) != null) continue;
+                if (Read(cfg.GridSlot(slot), ReadMode.Sure) != null) continue; // a slow answer must not count as empty: the click would pick the stone up
                 game.Click(cfg.GridSlot(slot), ClickKind.Left);
                 break;
             }
