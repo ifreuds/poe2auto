@@ -178,19 +178,16 @@ namespace AutoCraft
                 }
                 all.Children.Add(part("Tier", new Border { Background = Ui.Raised, CornerRadius = new CornerRadius(12), Padding = new Thickness(3), Child = row, HorizontalAlignment = HorizontalAlignment.Left }));
             }
-            if (s.Kind == StashSearch.Tab)
+            if (s.Kind != StashSearch.Way)
             {
-                var names = new List<object> { "", "Any" };
-                foreach (string t in TabletMods.Types) { names.Add(t); names.Add(t); }
-                all.Children.Add(part("Tablet", Ui.Seg(s.Type, v => { s.Type = v; Render(); }, names.ToArray())));
-            }
-            if (s.Kind == StashSearch.Gear)
-            {
+                // a menu, because all types next to each other leave no room for the modifiers
+                bool tab = s.Kind == StashSearch.Tab;
+                string any = tab ? "Any tablet" : "Any item";
                 Button b = null;
-                b = Ui.Second(s.Type.Length > 0 ? s.Type : "Any item", () => ClassMenu(b, s));
-                AutomationProperties.SetName(b, "Item type: " + (s.Type.Length > 0 ? s.Type : "any"));
-                b.MinWidth = 190;
-                all.Children.Add(part("Item type", b));
+                b = Ui.Second(s.Type.Length > 0 ? s.Type : any, () => TypeMenu(b, s, any, tab ? TabletMods.Types : (IEnumerable<string>)searchBook.Classes));
+                AutomationProperties.SetName(b, (tab ? "Tablet: " : "Item type: ") + (s.Type.Length > 0 ? s.Type : "any"));
+                b.MinWidth = tab ? 124 : 190;
+                all.Children.Add(part(tab ? "Tablet" : "Item type", b));
             }
             if (s.Kind == StashSearch.Tab) all.Children.Add(part("Uses left", Ui.Seg(s.Uses, v => { s.Uses = v; again(); }, "", "Any", StashSearch.Full, "All 10", StashSearch.Part, "1 to 9")));
             all.Children.Add(part("Rarity", Ui.Seg(s.Rarity, v => { s.Rarity = v; again(); }, "", "Any", "Normal", "Normal", "Magic", "Magic", "Rare", "Rare")));
@@ -207,10 +204,10 @@ namespace AutoCraft
             return Ui.Box(Ui.Col(all, props), 14, null, 18);
         }
 
-        void ClassMenu(Button at, StashSearch s)
+        void TypeMenu(Button at, StashSearch s, string any, IEnumerable<string> types)
         {
-            List<string> all = new[] { "" }.Concat(searchBook.Classes).ToList();
-            PopupList(at, all.Select(c => c.Length > 0 ? c : "Any item").ToList(), all.IndexOf(s.Type), i => { s.Type = all[i]; Render(); });
+            List<string> all = new[] { "" }.Concat(types).ToList();
+            PopupList(at, all.Select(c => c.Length > 0 ? c : any).ToList(), all.IndexOf(s.Type), i => { s.Type = all[i]; Render(); });
         }
 
         static void PopupList(Button at, List<string> names, int now, Action<int> pick)
