@@ -1,1 +1,1 @@
-Tablets: all your prices count now. Before, the app silently left out the cheapest ones when a list had more than 64 different modifiers and lowest rolls.
+Stash search (Regex): find tablets with all 10 uses left, or the ones that were already used.
